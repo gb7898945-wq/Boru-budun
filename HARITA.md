@@ -40,7 +40,7 @@ Bir aşama telefonda temel haliyle denenip onaylanmadan bir sonrakine geçilmez.
 
 ## 5) Dosya haritası (şu an)
 
-- `index.html` — giriş noktası, three.js importmap'i.
+- `index.html` — giriş noktası, three.js importmap'i. Tarayıcı önbelleği sorunu için her açılışta modül adreslerine `?v=<zaman>` ekler; **yeni bir .js dosyası eklenince adı index.html'deki `moduller` listesine yazılmalı.**
 - `ana.js` — sahne/kamera/ışık/render döngüsü kurulumu. Yeni aşama eklendikçe burada sadece bir `import` + `sahne.add(...)` satırı büyür.
 - `kontrol.js` — birinci şahıs yürüme/bakma (masaüstü: WASD + fare, mobil: sol yarı joystick, sağ yarı bakış). `kontrolOlustur(kamera, alan, yukseklik)` → `{ guncelle(dt) }`.
 - `cim.js` — çim (aşama 2'nin ilk parçası): kameranın çevresinde dönen, GPU'da sallanan çim alanı. MIT lisanslı GrassSystemThreeJS'ten (achrefelouafi) uyarlandı; telif notu dosya başında. `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Telefonda FPS düşükse `yogunlukAyarla` ya da `yaprakSayisi` düşürülür.
