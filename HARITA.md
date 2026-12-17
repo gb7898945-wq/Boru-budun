@@ -65,18 +65,29 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Telefon testi bekliyor: çimde dalga dalga rüzgâr hamlesi (`cim.js`, `uHamleGuc`/`uHamleHiz`; bakılacak: dalga görünüyor mu, FPS).
 - Headless Chromium + SwiftShader varsa sahne gerçekten çizdirilebilir (FPS ölçülemez). Yoksa yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
-## 5) Kuyruk (sırayla, bitenler silinir)
-1. Dağlar/tepeler
-2. Nehirler
-3. Yerleşim yerleri
-4. Karakterler (insan, hayvan)
-5. Olay hikâyeleri, konuşmalar, görevler
+## 5) Kuyruk (sırayla, bitenler silinir; her alt iş tek tek yapılır)
+1. **Harita / arazi (dünya)** ← SIRADAKİ
+   - Zemin çeşitliliği: çayır, kuru bozkır, çıplak toprak, çakıl, tuzla, kumluk, bataklık; yol, patika, hayvan izi
+   - Zemin şekli: küçük çukur ve sırtlar, kuru dere yatakları, oba düzlükleri, doku tekrarını kıran çeşitleme
+   - Gökyüzü ve zaman: gökyüzü, bulut, pus, gece-gündüz, mevsim, kar, yağmurda ıslanma/çamur, büyüyen harita (parça parça)
+   - Ayrıntı: su birikintisi, toz, kalıcı ayak izi (çamur/kar/kum), çatlak toprak, karınca yuvası, köstebek tümseği, kemik, kuru kütük
+   - Oyuna etkisi: yüzeye göre hız ve adım sesi, kazıda katmanlar (toprak/kil/taş), kazıda eski eşyalar
+   - Düzen: adlandırılmış bölgeler (yaylak, kışlak, kutlu alan), küçük harita ve pusula, güneş/yıldızla yön, yalnız ağaç ve dikili taş
+   - Görsel: `Sky` gökyüzü, ACES ton eşleme ve pozlama, ortam ışığı, pus, yumuşak gölge, kodla normal/pürüzlülük, büyük ölçekli renk değişimi, yakın çakıl/ot kırıntısı, bulut gölgesi, polen/toz, çimde arkadan ışık; bloom/SSAO en sona (FPS)
+2. **Dağlar/tepeler**
+   - Şekil: kenarda halka dağ (40–60 m), tırmanılabilir tepeler, geçit/vadi, yamaç boyaması (ot/kaya/kar), dik yamaç engeli ve yavaşlama
+   - Görsel ve doğa: uzak sıradağ silueti, kaya çıkıntısı ve döküntü, ardıç/çam, sabah sisi, şelale/pınar, tepede sert rüzgâr, kartal, taş yuvarlama
+   - Kültür ve oynanış: gözetleme tepesi, kutsal dağ, mağara ağzı, nehir vadileri, oba taş yığını, yazıt, balbal/kurgan, kaya resmi, gizli vadi, patika, haberleşme ateşi
+3. Nehirler
+4. Yerleşim yerleri
+5. Karakterler (insan, hayvan)
+6. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Dağlar/tepeler (`harita.js`)
-- Önce kullanıcıdan aşama 2 (çim, bitki, taş, böcek) telefon onayını al.
-- `yukseklik(x,z)` adı ve imzası değişmez; kenara doğru yükselen tepeler/dağlar, orta alan yumuşak kalır.
-- `tas.js` içindeki `araziYuzeyi` arazi bölmesine (160) bağlı; bölme değişirse o da güncellenir.
+## 6) SIRADAKİ İŞ: Bölge bölge farklı zemin (`harita.js`)
+- Yalnız bu alt iş: çayır, kuru bozkır, çıplak toprak ve çakıl bölgeleri yumuşak geçişle.
+- `yukseklik(x,z)` adı ve imzası değişmez; kazma (`kazma.js`) arazi malzemesini yamalıyor, bozulmamalı.
+- Teslimde bekleyen telefon testlerini de iste.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.
