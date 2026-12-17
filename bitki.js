@@ -78,29 +78,35 @@ function cicekGeometrisi(rastgele, tacRengi) {
   const sapRengi = new THREE.Color(0x56702f);
   const taclar = new THREE.Color(tacRengi);
   const gobek = new THREE.Color(0xd9a414);
-  for (let s = 0; s < 6; s++) {
+  for (let s = 0; s < 4; s++) {
     const taban = vektor((rastgele() - 0.5) * 0.35, 0, (rastgele() - 0.5) * 0.35);
-    const bas = taban.clone().add(vektor((rastgele() - 0.5) * 0.08, 0.22 + rastgele() * 0.2, (rastgele() - 0.5) * 0.08));
-    dalEkle(kurucu, taban, bas, 0.006, sapRengi);
+    const bas = taban.clone().add(vektor((rastgele() - 0.5) * 0.08, 0.45 + rastgele() * 0.25, (rastgele() - 0.5) * 0.08));
+    dalEkle(kurucu, taban, bas, 0.009, sapRengi);
     for (let p = 0; p < 6; p++) {
       const aci = (p / 6) * Math.PI * 2;
-      const sol = bas.clone().add(vektor(Math.cos(aci - 0.4) * 0.045, 0.012, Math.sin(aci - 0.4) * 0.045));
-      const sag = bas.clone().add(vektor(Math.cos(aci + 0.4) * 0.045, 0.012, Math.sin(aci + 0.4) * 0.045));
+      const sol = bas.clone().add(vektor(Math.cos(aci - 0.4) * 0.09, 0.03, Math.sin(aci - 0.4) * 0.09));
+      const sag = bas.clone().add(vektor(Math.cos(aci + 0.4) * 0.09, 0.03, Math.sin(aci + 0.4) * 0.09));
       kurucu.ucgen(bas, sag, sol, taclar);
-      kurucu.ucgen(bas.clone().add(vektor(0, 0.018, 0)), sag.clone().lerp(bas, 0.7), sol.clone().lerp(bas, 0.7), gobek);
+      kurucu.ucgen(bas.clone().add(vektor(0, 0.045, 0)), sag.clone().lerp(bas, 0.7), sol.clone().lerp(bas, 0.7), gobek);
     }
   }
   return kurucu.bitir();
 }
 
 // Bitkileri kümeler halinde serper; başlangıç noktasının çevresini boş bırakır.
-function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaricapi, olcekAraligi }) {
+function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaricapi, olcekAraligi, yakinKume = 0 }) {
   const mesh = new THREE.InstancedMesh(geometri, malzeme, adet);
   const yardimci = new THREE.Object3D();
   let kumeX = 0, kumeZ = 0;
   for (let i = 0; i < adet; i++) {
     if (i % kumeBoyu === 0) {
-      do {
+      // İlk öbekler başlangıçta görülsün diye oyuncunun 7-20 m yakınına konur.
+      if (i / kumeBoyu < yakinKume) {
+        const aci = rastgele() * Math.PI * 2;
+        const uzaklik = 7 + rastgele() * 13;
+        kumeX = Math.cos(aci) * uzaklik;
+        kumeZ = Math.sin(aci) * uzaklik;
+      } else do {
         kumeX = (rastgele() * 2 - 1) * yariAlan;
         kumeZ = (rastgele() * 2 - 1) * yariAlan;
       } while (Math.hypot(kumeX, kumeZ) < kumeYaricapi + 4);
@@ -135,8 +141,8 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
   // Mor, sarı ve beyaz bozkır çiçekleri.
   for (const renk of [0x8a5cc2, 0xe8c52e, 0xe9e6da]) {
     const cicekler = serp({
-      geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: Math.round(360 * oran), rastgele,
-      yariAlan, kumeBoyu: 18, kumeYaricapi: 4, olcekAraligi: [0.8, 1.3],
+      geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: Math.round(900 * oran), rastgele,
+      yariAlan, kumeBoyu: 18, kumeYaricapi: 3, yakinKume: 3, olcekAraligi: [0.8, 1.3],
     });
     cicekler.receiveShadow = true;
     grup.add(cicekler);
