@@ -31,6 +31,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 ## 3) Dosyalar (okumadan bilmen yeterli)
 - `index.html` — importmap + her açılışta `?v=<zaman>` ile önbellek aşma. **Yeni .js dosyası eklenince adını `moduller` listesine yaz.**
 - `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Güneş gölgesi `golgeyiTasi` ile oyuncuyu izler; ışık yönü için `gunesYonu` kullan (`gunes.position` yön değildir). Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
+- `dunya.js` — `dunyaOlustur({arazi, menzil})` → `{ mesh, guncelle(konum, enCok) }`; merkez dışı zemin parçaları.
 - `harita.js` — `yukseklik(x,z)` (zemin yüksekliği, her yerden çağrılır), `araziOlustur({genislik=300, derinlik=300, segment=160})`. Harita x,z ∈ [-150,150], yükseklik ≈ 0–10 m. **Bölgeler:** `bolgeAgirliklari(x,z,hedef)` → `{kuru, ciplak, cakil}` (0-1; kalanı çayır), `bolgeRengi(x,z,THREE.Color)` (doğrusal renk, doku düzeltmesi dahil). Renk köşe rengi (`vertexColors`) olarak araziye yazılır; zemin dokusu nötr griye çevrildi (yalnız ince detay). Oba çevresi (r<18 m) çayır.
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
@@ -40,6 +41,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- `dunya-1`: açık dünya 1. adım. Merkez 300×300 dışında zemin 150 m parçalarla yüklenip siliniyor (`dunya.js`), yürüme sınırı kalktı, sis sonu 300 m. Çim, çiçek, çalı, taş ve kazma henüz yalnız merkezde. Telefon testi bekliyor: ek yeri, yürürken takılma, FPS.
 - `bolge-1`: arazi bölgelere ayrıldı (`harita.js`): çayır ~%52, kuru bozkır ~%20, çıplak toprak ~%17, çakıl ~%10; geçişler yumuşak. `kazma.js` aynı `bolgeRengi` ile köşe rengi alır (kazılan kare çevresiyle aynı renkte kalır; `customProgramCacheKey` `kazma-toprak-5`). Henüz yalnız zemin rengi değişti: çim/çiçek her yerde yeşil ve aynı boyda. Telefon testi bekliyor: bölge renkleri, geçişler, kazılan karenin kenarında renk atlaması, FPS.
 - `kazma-3`: kazılan yer artık resim/Canvas dokusu olmadan, gölgelendiricide 3B prosedürel toprakla boyanıyor (duvarda uzama/bükülme yok); toprak oranı piksel başına derinlikten hesaplanıyor (dik duvarda çim çizgisi kalmadı); en derin sınır 1.2 m → 4.8 m (4 kat). Vuruş başına kazı (0.15 m) aynı. Telefon testi bekliyor (görünüm, derin çukurda yürüme, FPS).
 - `kazma-2`: kazılan yerde ayrı kesekli toprak dokusu ve pütürlü yüzey (`kazma.js`). `kazma-1` telefonda kazıyor; `kazma-2` testi bekliyor (çizgiler, pütür, FPS).
@@ -85,11 +87,10 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 6. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Çim ve bitkiyi bölgeye uydur (`cim.js`, `bitki.js`)
-- Yalnız bu alt iş: `harita.js`'in `bolgeAgirliklari(x,z)` çıktısına göre çim rengi/boyu/sıklığı: kuru bozkırda sarımsı ve kısa-seyrek, çıplak toprakta çok seyrek, çakılda yok denecek kadar az; çayırda şimdiki hal. Çiçek ve çalı yoğunluğu da bölgeye uysun.
-- Çim maskesi asla tam 0 olmaz kuralı (bkz. 4. bölüm geri bildirimi) çıplak/çakıl dışında sürer; çakıl ve çıplakta seyrek ot kalsın.
-- `yukseklik(x,z)` ve `bolgeRengi` imzaları değişmez; taş altı çim maskesi ve ezilme bozulmamalı.
-- Teslimde bekleyen telefon testlerini de iste (özellikle `bolge-1`).
+## 6) SIRADAKİ İŞ: Açık dünya 2. adım, çim merkez dışında da çıksın (`cim.js`)
+- Yalnız bu alt iş: çim 300×300 dışında da görünsün (yükseklik dokusu, engel ve ezik haritaları oyuncuyu izleyen pencereye çevrilecek).
+- Sonraki adımlar (tek tek): çiçek/çalı, taş, kazma merkez dışında; ardından çim ve bitkiyi bölgeye uydurma (`bolgeAgirliklari`).
+- Teslimde bekleyen telefon testlerini de iste (özellikle `dunya-1`, `bolge-1`).
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.

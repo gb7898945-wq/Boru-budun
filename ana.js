@@ -10,10 +10,11 @@ import { bitkiOlustur } from "./bitki.js";
 import { tasOlustur } from "./tas.js";
 import { bocekOlustur } from "./bocek.js";
 import { kazmaOlustur } from "./kazma.js";
+import { dunyaOlustur } from "./dunya.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
-sahne.fog = new THREE.Fog(0x8fb8d9, 60, 420);
+sahne.fog = new THREE.Fog(0x8fb8d9, 60, 300);
 
 const kamera = new THREE.PerspectiveCamera(
   60,
@@ -70,6 +71,11 @@ sahne.add(dolguIsik);
 const arazi = araziOlustur();
 sahne.add(arazi);
 
+// Acik dunya: merkez arazinin disi parca parca yuklenir (menzil = sis sonu).
+const dunya = dunyaOlustur({ arazi, menzil: 300 });
+sahne.add(dunya.mesh);
+dunya.guncelle({ x: 0, z: 0 }, Infinity);
+
 const cim = cimOlustur({ gunesIsigi: { position: gunesYonu } }); // çim yalnız ışık yönünü kullanır
 sahne.add(cim.mesh);
 
@@ -90,7 +96,7 @@ const kazma = kazmaOlustur({
 });
 sahne.add(kazma.mesh);
 
-const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin);
+const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity });
 
 document.getElementById("yukleniyor").remove();
 
@@ -108,6 +114,7 @@ function dongu() {
   const gecen = saat.getDelta();
   oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen);
+  dunya.guncelle(kamera.position);
   bitki.engelle(kamera.position, oncekiKonum);
   if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler]);
   bitki.guncelle(kamera.position);

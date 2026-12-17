@@ -175,6 +175,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
     daireler,
     // Kazilmis hali de hesaba katan zemin yuksekligi.
     zemin(x, z) {
+      if (Math.abs(x) >= BOY / 2 || Math.abs(z) >= BOY / 2) return yukseklik(x, z);
       const gx = (x + BOY / 2) / ADIM, gz = (z + BOY / 2) / ADIM;
       const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
       const derin = (oku(i, j) * (1 - u) + oku(i + 1, j) * u) * (1 - v) +
