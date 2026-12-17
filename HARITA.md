@@ -40,6 +40,8 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- `kazma-1`: toprak kazma (`kazma.js`; `kazmaOlustur` → `mesh, daireler, zemin`; Kaz düğmesi / E tuşu). Kazılanlar sayfa yenilenince sıfırlanır; taş ve çiçek henüz çukura uymuyor. Telefon testi bekliyor.
+- Taş işleri başka sohbette yapılacak, şimdilik beklemede.
 - `bitki-1`: çalı ve çiçekler parça parça yükleniyor (`bitki.js`; dokunmatik çalı 100 m, çiçek 50 m). Telefon testi bekliyor: belirme, ezilen çiçeğin ezik kalması, FPS.
 - `çim-2` telefonda: kullanıcı "çok daha iyi, FPS sorunsuz" dedi.
 - `çim-2`: çim artık toplu büyüyüp küçülmüyor (`cim.js`), uzak zemin ot rengine yaklaştırıldı (`harita.js`). Telefon testi bekliyor: büyüme dalgası, uzakta çıplaklık, zemin rengi, FPS.

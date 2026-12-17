@@ -9,6 +9,7 @@ import { cimOlustur } from "./cim.js";
 import { bitkiOlustur } from "./bitki.js";
 import { tasOlustur } from "./tas.js";
 import { bocekOlustur } from "./bocek.js";
+import { kazmaOlustur } from "./kazma.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -83,7 +84,13 @@ sahne.add(bitki.mesh);
 const bocek = bocekOlustur({ cicekler: bitki.mesh.children.slice(1) });
 sahne.add(bocek.mesh);
 
-const kontrol = kontrolOlustur(kamera, olusturucu.domElement, yukseklik);
+const kazma = kazmaOlustur({
+  arazi, kamera, yukseklik,
+  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler]),
+});
+sahne.add(kazma.mesh);
+
+const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin);
 
 document.getElementById("yukleniyor").remove();
 
@@ -102,7 +109,7 @@ function dongu() {
   oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen);
   bitki.engelle(kamera.position, oncekiKonum);
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler]);
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler]);
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
