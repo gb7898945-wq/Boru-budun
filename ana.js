@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { araziOlustur, yukseklik } from "./harita.js";
 import { kontrolOlustur } from "./kontrol.js";
+import { cimOlustur } from "./cim.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -45,6 +46,9 @@ sahne.add(dolguIsik);
 const arazi = araziOlustur();
 sahne.add(arazi);
 
+const cim = cimOlustur({ gunesIsigi: gunes });
+sahne.add(cim.mesh);
+
 const kontrol = kontrolOlustur(kamera, olusturucu.domElement, yukseklik);
 
 document.getElementById("yukleniyor").remove();
@@ -60,6 +64,7 @@ const saat = new THREE.Clock();
 function dongu() {
   requestAnimationFrame(dongu);
   kontrol.guncelle(saat.getDelta());
+  cim.guncelle(kamera.position, saat.elapsedTime);
   olusturucu.render(sahne, kamera);
 }
 dongu();
