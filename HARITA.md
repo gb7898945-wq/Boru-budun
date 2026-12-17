@@ -1,60 +1,70 @@
-# BOZKIR OBASI — v2 (sıfırdan, gerçekçi)
+# BOZKIR OBASI — DEVİR TESLİM (HARITA.md)
+Son güncelleme: 17.12.2026
 
-**Anahtar kelime:** `HARITA`
+## 0) OKUYAN YAPAY ZEKÂ / GELİŞTİRİCİ İÇİN: NE YAPACAKSIN
+Kullanıcı sana büyük olasılıkla yalnızca bu deponun bağlantısını gönderdi. **SORU SORMA, sohbeti uzatma.**
+1. Bu dosyayı oku. Başka dosya okuma; 3. bölüm hangi dosyanın ne verdiğini zaten anlatıyor. Yalnızca değiştireceğin dosyayı oku.
+2. **6. bölümdeki "SIRADAKİ İŞ"i** yap.
+3. Teslim et (7. bölüm), HARITA.md'yi güncelle (8. bölüm).
+Önceki işin telefon testi sonucu yazılı değilse sorma; teslimde onu da test etmesini iste.
 
-> Bu dosya projenin tek master metni. Yeni bir sohbete (hangi yapay zeka olursa olsun) başlarken bu dosyanın tam içeriğini yapıştırın ya da linkini verin, ardından "HARITA kurallarına göre devam et" deyin. Anahtar kelimenin tek başına bir anlamı yok; onu anlamlı kılan bu dosyanın o sohbete verilmiş olmasıdır.
-
-Bu, v1'in (eski, stilize, tek harfli değişkenli kod) tamamen yerine geçer. v1'e veya eski HARITA.md/ANAYASA.md'ye referans vermeyin — proje hiç yapılmamış gibi kabul edilir.
+Depoya erişim (herkese açık): `git clone --depth 1 https://github.com/gb7898945-wq/Boru-budun.git`
+Git yoksa ham dosya: `https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/<dosya>`
+Bazı ortamlar yalnızca kullanıcının mesajındaki bağlantıları açar; o durumda kullanıcıdan ilgili dosyanın ham bağlantısını iste (tek istek).
 
 ## 1) Oyun
+Göktürk/bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan, **gerçekçi** (stilize değil) 3B oyun.
+Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonra güncellenir)
 
-Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B bir oyun. Görsel hedef: **gerçekçi**, stilize/karikatür değil.
+## 2) Sabit kurallar (bozma)
+- three.js **0.160.0** (CDN, ES module importmap). Yeni bir THREE sınıfı/sabiti kullanmadan önce bu sürümde var olduğunu doğrula (`npm i three@0.160.0` + `grep`).
+- Okunabilir **Türkçe** isimler; tek harfli/sıkıştırılmış kod yok. GLSL dizeleri içinde **yalnızca ASCII** (Türkçe karakter yok, yorumlarda bile).
+- **Harici resim/doku/model yok.** Tüm dokular Canvas ile kodda üretilir. Gerçek PBR (`MeshStandardMaterial`). İlgili her parçada `castShadow`/`receiveShadow`.
+- Her seferinde **tek özellik**; çalışan işi bozma; `export` edilen ad değişmez (yalnızca yeni export eklenir).
+- Mobil FPS: poligon/çizim çağrısı bilinçli tutulur (çok nesne → `InstancedMesh`/`InstancedBufferGeometry`; dokunmatikte daha az örnek: `matchMedia("(pointer: coarse)")`).
+- Hazır depodan alınan kodun lisansı kontrol edilir; MIT ise telif notu dosya başına yazılır. Doku/model alınmaz, yalnızca teknik uyarlanır.
 
-## 2) Teknoloji
+## 3) Dosyalar (okumadan bilmen yeterli)
+- `index.html` — importmap + her açılışta `?v=<zaman>` ile önbellek aşma. **Yeni .js dosyası eklenince adını `moduller` listesine yaz.**
+- `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
+- `harita.js` — `yukseklik(x,z)` (zemin yüksekliği, her yerden çağrılır), `araziOlustur({genislik=300, derinlik=300, segment=160})`. Harita x,z ∈ [-150,150], yükseklik ≈ 0–10 m.
+- `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
+- `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
-- three.js, CDN üzerinden tam (küçültülmemiş) ve sabitlenmiş sürüm: `three@0.160.0`, ES module importmap ile (`index.html`'e bakın). Sürüm yükseltilecekse bilinçli bir karar olarak yapılır, rastgele değil.
-- Modüller okunabilir Türkçe isimlerle yazılır (`arazi`, `yukseklik`, `olustur` gibi) — v1'deki tek harfli/aşırı sıkıştırılmış stil **yok**.
-- Harici resim/doku dosyası yok; her doku Canvas ile kodda üretilir (CanvasTexture).
-- Gerçek PBR malzemeler kullanılır (`MeshStandardMaterial` vb.) — bu motorda mevcut, v1'deki "yok" kısıtı bu projeye taşınmaz.
-- `castShadow` / `receiveShadow` her ilgili parçada aktif edilir.
+## 4) Durum
+- Telefonda doğrulandı: arazi, yürüme/bakma, çim.
+- Denenmedi: çim boyunun küçültülmesi (`uBoy` 0.32, `uEn` 0.035) — kullanıcıdan "çok seyrek mi?" geri bildirimi bekleniyor; seyrekse `yaprakSayisi`/`alan` artırılır.
+- Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
-## 3) İnşa sırası (bu sırayı bozma)
+## 5) Kuyruk (sırayla, bitenler silinir)
+1. Taş ve kayalar  ← SIRADAKİ
+2. Çalılar ve yabani çiçekler
+3. Böcekler (kelebek, çekirge)
+4. Yerleşim yerleri, dağlar/tepeler, nehirler
+5. Karakterler (insan, hayvan)
+6. Olay hikâyeleri, konuşmalar, görevler
+Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez; aynı aşamanın sonraki parçasına geçmek için beklenmez.
 
-1. **Harita / arazi** — ✅ ilk taslak bu teslimde (`harita.js`).
-2. Bitki, böcek, küçük nesneler.
-3. Yerleşim yerleri, dağlar, tepeler, nehirler.
-4. Karakterler (insan, hayvan).
-5. Olay hikâyeleri, konuşmalar, görevler.
+## 6) SIRADAKİ İŞ: Taş ve kayalar → yeni dosya `tas.js`
+- `export function tasOlustur({ haritaBoyutu = 300 } = {})` → `{ mesh }` (varsa grup). `guncelle` gerekmez (statik).
+- 3 taş çeşidi: `IcosahedronGeometry` (detail 1) köşeleri gürültüyle bozulmuş, düzleştirilmiş; her biri ~300–500 üçgen. Çeşit başına bir `InstancedMesh`, toplam ~400 taş (dokunmatikte ~200).
+- Dağılım: tohumlu rastgele (aynı açılış = aynı dağılım); küme küme (gürültü maskesi); çoğu 0.1–0.5 m, birkaç kaya 1–2.5 m; rastgele dönüş/ölçek; zemine `yukseklik(x,z)` ile oturt, hafifçe göm; başlangıç noktasının (0,0) 6 m çevresi boş.
+- Malzeme: Canvas ile üretilmiş gri-kahve kaya dokusu (gürültü + çatlak çizgileri), `roughness ≈ 0.9`, `castShadow` + `receiveShadow`.
+- `ana.js`'e entegre et, `index.html` `moduller` listesine `"tas"` ekle.
+- Bitti sayılır: söz dizimi geçer, three 0.160 sınıfları doğrulanmış, FPS bütçesi korunmuş (toplam ≲ 150k üçgen ek yük).
 
-Bir aşama telefonda temel haliyle denenip onaylanmadan bir sonrakine geçilmez.
+## 7) Teslim biçimi
+- Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.
+- Kullanıcıya en fazla ~8 satır: ne yapıldı, hangi dosyalar GitHub'a yüklenecek, telefonda neye bakılacak (her seferinde "gerçek tarayıcıda denenmedi" uyarısı). Uzun açıklama yok.
+- Kullanıcı sesle yazıyor: yazım hataları olabilir, niyeti anla. Kullanıcı telefondan GitHub web arayüzüyle yüklüyor; kaç dosya değiştiyse hepsini açıkça say.
 
-## 4) Çalışma kuralları
+## 8) HARITA.md'yi güncelleme kuralı (iş bitince)
+- 3. bölüme yeni/değişen dosya ve export'ları ekle; 4. bölümde durumu güncelle (neyin telefonda doğrulandığı, neyin beklendiği).
+- 5. bölümden bitmiş işi **sil**, sıradakini "← SIRADAKİ" yap, 6. bölümü yeni sıradaki işin ayrıntılı tarifiyle **değiştir** (bu dosyada tamamlanmış işlerin geçmişi tutulmaz).
+- Dosyayı kısa tut (hedef ≲ 6 KB); gereksiz hiçbir şey ekleme.
 
-1. Yeni sohbette önce yalnız bu dosya okunur, sonra yalnız o an üzerinde çalışılan tek dosya.
-2. Her seferinde tek özellik; önceki çalışan işler bozulmaz.
-3. Bir modülün dışa açtığı fonksiyon/değişken adı (`export` edilenler), onu çağıran başka dosyalar olduğu sürece değiştirilmez.
-4. Mobil FPS için segment/poligon sayısı bilinçli tutulur (bkz. `harita.js` içindeki not).
-5. Yeni bir THREE sınıfı/özelliği kullanılmadan önce bu three.js sürümünde gerçekten var olduğu doğrulanır.
-6. Çıktı: gereksiz açıklamayla yer kaplamadan, yalnızca değişen/eklenen dosyaların eksiksiz hali verilir; bu dosya (HARITA.md) değiştiyse o da ayrı dosya olarak verilir.
-7. Dosyalar GitHub'a yüklenmeden önce tarayıcıda/telefonda denenmesi gerektiği her seferinde açıkça belirtilir (bu geliştirme ortamında gerçek bir tarayıcı/WebGL çalıştırılamıyor, sadece JS söz dizimi doğrulanabiliyor).
-
-## 5) Dosya haritası (şu an)
-
-- `index.html` — giriş noktası, three.js importmap'i. Tarayıcı önbelleği sorunu için her açılışta modül adreslerine `?v=<zaman>` ekler; **yeni bir .js dosyası eklenince adı index.html'deki `moduller` listesine yazılmalı.**
-- `ana.js` — sahne/kamera/ışık/render döngüsü kurulumu. Yeni aşama eklendikçe burada sadece bir `import` + `sahne.add(...)` satırı büyür.
-- `kontrol.js` — birinci şahıs yürüme/bakma (masaüstü: WASD + fare, mobil: sol yarı joystick, sağ yarı bakış). `kontrolOlustur(kamera, alan, yukseklik)` → `{ guncelle(dt) }`.
-- `cim.js` — çim (aşama 2'nin ilk parçası): kameranın çevresinde dönen, GPU'da sallanan çim alanı. MIT lisanslı GrassSystemThreeJS'ten (achrefelouafi) uyarlandı; telif notu dosya başında. `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Telefonda FPS düşükse `yogunlukAyarla` ya da `yaprakSayisi` düşürülür.
-- `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
-
-## 6) Son durum (17.12.2026)
-
-- Yürüme (`kontrol.js`) ve çim (`cim.js`) eklendi, ikisi de **tarayıcıda/telefonda denenmedi** (gölgelendiriciler GLSL derleyicisiyle doğrulandı, ama gerçek WebGL'de çalışması test edilmedi).
-- Aşağıdaki eski notlar arazi taslağı içindir:
-
-- Aşama 1 (harita/arazi) ilk taslağı oluşturuldu: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler aktif. **Tarayıcıda/telefonda denenmedi.**
-- Sırada: bu taslağın test edilmesi, ardından aşama 2 (bitki/böcek/küçük nesneler).
-
-## 7) GitHub'a yükleme
-
-- Depo temizlenip bu 4 dosyayla (index.html, ana.js, harita.js, HARITA.md) değiştirilecek: `gb7898945-wq/Boru-budun`.
-- Oyun: `https://gb7898945-wq.github.io/Boru-budun/` (yükleme sonrası birkaç dakika bekleyin).
+## 9) Bilinen tuzaklar
+- Yarım-kayan (half float) doku: `unpackAlignment = 2` olmalı (satır genişliği 4'ün katı değilse).
+- `onBeforeCompile` ile `MeshStandardMaterial` yamalarken `customProgramCacheKey` ver; `frustumCulled=false` gerekebilir.
+- GitHub Pages ve tarayıcı önbelleği: `index.html` aşıyor, yine de eski görüntü varsa gizli sekmede aç.
+- Çim modülü MIT: GrassSystemThreeJS © 2026 mohamedachrefelouafi (telif notu `cim.js` başında durmalı).
