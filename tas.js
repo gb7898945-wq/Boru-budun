@@ -710,10 +710,37 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     ) + tasi.yariCap * tasi.yassilik * 0.6 + 0.005;
 
   // Zemin ya da altta kalan taşlar: hangisi yüksekse taş orada durur.
-  function durusu(tasi) {
-    const altlar = daireler.filter((diger) => diger !== tasi && diger.konum.y <= tasi.konum.y - 0.01
-      && Math.hypot(diger.x - tasi.x, diger.z - tasi.z) <= (tasi.yariCap + diger.yariCap) * 2);
-    return durusBul(tasi.x, tasi.z, profilAl(tasi), altlar, oturmaYuksekligi(tasi), profilAl);
+  // Taş (x,z,y)'de olsaydı altındakilere göre nasıl dururdu?
+  function durusu(tasi, x, z, y) {
+    const altlar = daireler.filter((diger) => diger !== tasi && diger.konum.y <= y - 0.01
+      && Math.hypot(diger.x - x, diger.z - z) <= (tasi.yariCap + diger.yariCap) * 2);
+    return durusBul(x, z, profilAl(tasi), altlar, oturmaYuksekligi({ x, z, yariCap: tasi.yariCap, yassilik: tasi.yassilik }), profilAl);
+  }
+
+  // Taşın varacağı yer bir kerede hesaplanır. Yol boyunca yükseklik hiç artmaz:
+  // taş tırmanamaz, iki yön arasında titreyemez; inecek yer kalmadıysa sıkışıp durur.
+  function inisPlanla(tasi) {
+    const zeminY = oturmaYuksekligi(tasi);
+    if (tasi.konum.y < zeminY) return { x: tasi.x, z: tasi.z, y: zeminY }; // çukurdan çıkan taş
+    let x = tasi.x, z = tasi.z, y = tasi.konum.y;
+    let durum = durusu(tasi, x, z, y);
+    y = Math.min(y, durum.y);
+    for (let adim = 0; adim < 40 && !durum.dengeli; adim++) {
+      let ilerledi = false;
+      for (const sapma of [0, 0.8, -0.8, 1.57, -1.57]) {
+        const yonX = durum.kacX * Math.cos(sapma) - durum.kacZ * Math.sin(sapma);
+        const yonZ = durum.kacX * Math.sin(sapma) + durum.kacZ * Math.cos(sapma);
+        const px = Math.max(-sinir, Math.min(sinir, x + yonX * 0.04));
+        const pz = Math.max(-sinir, Math.min(sinir, z + yonZ * 0.04));
+        const aday = durusu(tasi, px, pz, y);
+        if (aday.y > y + 0.005) continue;
+        x = px; z = pz; y = Math.min(y, aday.y); durum = aday;
+        ilerledi = true;
+        break;
+      }
+      if (!ilerledi) break;
+    }
+    return { x, z, y };
   }
 
   // Hareket eden taşların çevresi: oradaki üst taşlar aralıklarla yeniden denetlenir.
@@ -725,12 +752,13 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     for (const diger of daireler) {
       if (diger.aktif || diger.konum.y <= oturmaYuksekligi(diger) + 0.03) continue;
       if (!bolgeler.some((b) => Math.hypot(diger.x - b.x, diger.z - b.z) < 2)) continue;
-      const durum = durusu(diger);
-      if (!durum.dengeli || diger.konum.y > durum.y + 0.02) uyandir(diger);
+      const plan = inisPlanla(diger);
+      if (diger.konum.y - plan.y > 0.02) uyandir(diger);
     }
   }
 
   function uyandir(tasi) {
+    tasi.hedef = null;
     if (tasi.aktif) return;
     tasi.aktif = true;
     aktifler.add(tasi);
@@ -828,46 +856,49 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
 
     const degisen = new Set();
     for (const tasi of aktifler) {
+      sarsilanlar.set(Math.round(tasi.x) + "_" + Math.round(tasi.z), { x: tasi.x, z: tasi.z });
+      let x = tasi.x, z = tasi.z, y = tasi.konum.y, bitti = false;
       const hiz = Math.hypot(tasi.vx, tasi.vz);
       if (hiz > 0.05) {
         kaydir(tasi, tasi.vx * gecen, tasi.vz * gecen);
         const surtunme = Math.exp(-4 * gecen);
         tasi.vx *= surtunme;
         tasi.vz *= surtunme;
+        x = tasi.x; z = tasi.z;
       } else tasi.vx = tasi.vz = 0;
 
-      sarsilanlar.set(Math.round(tasi.x) + "_" + Math.round(tasi.z), { x: tasi.x, z: tasi.z });
-      const durum = durusu(tasi);
-      const hedefY = durum.y;
-      // Çukurdan çıkan taş bir anda zıplamaz, yavaşça yükselir.
-      let y = Math.min(hedefY, tasi.konum.y + 0.9 * gecen);
-      if (tasi.konum.y > hedefY + 0.02) { // düşüyor
-        tasi.dususHizi += 9.8 * gecen;
-        y = Math.max(hedefY, tasi.konum.y - tasi.dususHizi * gecen);
-        maskeEskidi = true;
-        // Bu taşın üstünde duranlar da desteğini kaybeder.
-        for (const diger of daireler) {
-          if (diger.aktif || diger.konum.y <= tasi.konum.y) continue;
-          if (Math.hypot(diger.x - tasi.x, diger.z - tasi.z) < tasi.yaricap + diger.yaricap) uyandir(diger);
-        }
+      const kaydi = Math.hypot(x - tasi.konum.x, z - tasi.konum.z) > 1e-5;
+      if (kaydi) {
+        // İtilen taş: önü yüksekse tırmanmaz, olduğu yerde kalır.
+        tasi.hedef = null;
+        const zeminY = oturmaYuksekligi(tasi);
+        const durum = durusu(tasi, x, z, y);
+        if (durum.y > Math.max(y, zeminY) + 0.04) {
+          x = tasi.x = tasi.konum.x;
+          z = tasi.z = tasi.konum.z;
+          tasi.vx = tasi.vz = 0;
+        } else if (y < zeminY) y = Math.min(zeminY, y + 0.9 * gecen);
+      } else if (tasi.vx === 0 && tasi.vz === 0) {
+        tasi.hedef ??= inisPlanla(tasi);
+        const hedef = tasi.hedef;
+        const kalan = Math.hypot(hedef.x - x, hedef.z - z), adim = 1.2 * gecen;
+        if (kalan <= adim) { x = hedef.x; z = hedef.z; }
+        else { x += (hedef.x - x) / kalan * adim; z += (hedef.z - z) / kalan * adim; }
+        tasi.x = x; tasi.z = z;
+        if (y > hedef.y) {
+          tasi.dususHizi += 9.8 * gecen;
+          y = Math.max(hedef.y, y - tasi.dususHizi * gecen);
+        } else y = Math.min(hedef.y, y + 0.9 * gecen);
+        if (kalan > 1e-4 || y !== hedef.y) maskeEskidi = true;
+        bitti = x === hedef.x && z === hedef.z && y === hedef.y;
       }
-      if (y === hedefY) tasi.dususHizi = 0;
-      tasi.konum.set(tasi.x, y, tasi.z);
+
+      tasi.konum.set(x, y, z);
       ornekler[tasi.c].setMatrixAt(tasi.sira, matris.compose(tasi.konum, tasi.donus, tasi.olcek));
       degisen.add(ornekler[tasi.c]);
-      // Dengesiz oturan taş, boş tarafa doğru yuvarlanarak kayar.
-      if (!durum.dengeli && y <= hedefY + 0.02) {
-        const adim = 0.9 * gecen;
-        tasi.x = Math.max(-sinir, Math.min(sinir, tasi.x + durum.kacX * adim));
-        tasi.z = Math.max(-sinir, Math.min(sinir, tasi.z + durum.kacZ * adim));
-        if (tasi.c !== 2) {
-          eksen.set(durum.kacZ, 0, -durum.kacX).normalize();
-          tasi.donus.premultiply(yuvarlanma.setFromAxisAngle(eksen, adim / tasi.yariCap));
-          tasi.profil = null;
-        }
-        maskeEskidi = true;
-      }
-      if (tasi.vx === 0 && tasi.vz === 0 && y === hedefY && durum.dengeli) {
+      if (bitti) {
+        tasi.dususHizi = 0;
+        tasi.hedef = null;
         tasi.aktif = false;
         aktifler.delete(tasi);
       }
