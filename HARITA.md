@@ -38,6 +38,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- Telefon testi (17.12.2026): takılma yok. Havada taş vardı ve taşlar yuvarlanmıyordu → `tas.js` düzeltildi (zemin = çizilen arazi üçgeni; itilen her taş hız alır, yokuşta hızlanır), yeniden test bekliyor. Kelebek/çekirge henüz görülemedi (kullanıcı için sorun değil).
 - Telefonda doğrulandı: arazi, yürüme/bakma. Çim ve çiçek, kullanıcı geri bildirimiyle (çok uzun, seyrek, bazı yerler çıplak) yeniden ayarlandı: çim ~10-24 cm, her yerde var (maske asla 0 değil), ~255/m² (dokunmatik ~125/m²); çiçek ~20-33 cm, baş ~5-8 cm. Yeniden telefon testi bekliyor.
 - Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `yiginSayisi` azaltılır).
 - Telefon testi bekliyor: kelebek ve çekirgeler (`bocek.js`; bakılacak: kanat çırpma, boyut, yaklaşınca zıplama, FPS).
@@ -52,7 +53,8 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Headless Chromium + SwiftShader varsa sahne gerçekten çizdirilebilir (FPS ölçülemez). Yoksa yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Dağlar/tepeler  ← SIRADAKİ (aşama 2 telefonda onaylanınca)
+0. Çim: yürürken az ileride zemin boş görünüyor (`cim.js`; kullanıcı ekran görüntüsü atacak)  ← SIRADAKİ (taş düzeltmesi onaylanınca)
+1. Dağlar/tepeler
 2. Nehirler
 3. Yerleşim yerleri
 4. Karakterler (insan, hayvan)

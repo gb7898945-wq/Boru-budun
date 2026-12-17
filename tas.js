@@ -254,6 +254,10 @@ function araziYuzeyi(x, z, haritaBoyutu, normal) {
   return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
 }
 
+// Taşın oturacağı zemin: formül (yukseklik) değil, ekranda çizilen arazi üçgeni.
+const gecici = new THREE.Vector3();
+const zeminYuzeyi = (x, z, haritaBoyutu) => araziYuzeyi(x, z, haritaBoyutu, gecici);
+
 // ---------------------------------------------------------------------------
 // Taş-taş teması: her taşın üst ve alt yüzeyi küçük bir yükseklik ızgarasına çıkarılır.
 // Bir taş, altındakilere değdiği ilk yükseklikte durur; böylece iç içe girmez.
@@ -408,11 +412,11 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     const cesit = KAYA_CESITLERI[c];
     const yariCap = boyut * 0.5;
     const zeminAl = (px, pz) => Math.min(
-      yukseklik(px, pz),
-      yukseklik(px + yariCap, pz),
-      yukseklik(px - yariCap, pz),
-      yukseklik(px, pz + yariCap),
-      yukseklik(px, pz - yariCap)
+      zeminYuzeyi(px, pz, haritaBoyutu),
+      zeminYuzeyi(px + yariCap * 0.6, pz, haritaBoyutu),
+      zeminYuzeyi(px - yariCap * 0.6, pz, haritaBoyutu),
+      zeminYuzeyi(px, pz + yariCap * 0.6, haritaBoyutu),
+      zeminYuzeyi(px, pz - yariCap * 0.6, haritaBoyutu)
     );
 
     const egim = boyut > 1 ? 0.18 : 0.4;
@@ -694,7 +698,6 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   // ---- Hareket: kütle yarıçapın küpüyle artar ----
   const OYUNCU_YARICAPI = 0.25;
   const AGIR = 0.3; // bu yarıçaptan büyük taş kımıldamaz
-  const UFAK = 0.12; // bundan küçük taş tekmelenince kayıp yuvarlanır
   const aktifler = new Set();
   const eksen = new THREE.Vector3();
   const yuvarlanma = new THREE.Quaternion();
@@ -702,11 +705,11 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
 
   const oturmaYuksekligi = (tasi) =>
     Math.min(
-      yukseklik(tasi.x, tasi.z),
-      yukseklik(tasi.x + tasi.yariCap, tasi.z),
-      yukseklik(tasi.x - tasi.yariCap, tasi.z),
-      yukseklik(tasi.x, tasi.z + tasi.yariCap),
-      yukseklik(tasi.x, tasi.z - tasi.yariCap)
+      zeminYuzeyi(tasi.x, tasi.z, haritaBoyutu),
+      zeminYuzeyi(tasi.x + tasi.yariCap * 0.6, tasi.z, haritaBoyutu),
+      zeminYuzeyi(tasi.x - tasi.yariCap * 0.6, tasi.z, haritaBoyutu),
+      zeminYuzeyi(tasi.x, tasi.z + tasi.yariCap * 0.6, haritaBoyutu),
+      zeminYuzeyi(tasi.x, tasi.z - tasi.yariCap * 0.6, haritaBoyutu)
     ) + tasi.yariCap * tasi.yassilik * 0.6 + 0.005;
 
   // Zemin ya da altta kalan taşlar: hangisi yüksekse taş orada durur.
@@ -846,11 +849,13 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       oyuncu.x -= nx * binme * direnc;
       oyuncu.z -= nz * binme * direnc;
       if (direnc >= 1) continue;
+      const gomuluydu = tasi.gomme > 0;
       kaydir(tasi, nx * binme * (1 - direnc), nz * binme * (1 - direnc));
-      const carpma = hizX * nx + hizZ * nz;
-      if (tasi.yaricap < UFAK && carpma > 0.5) {
-        tasi.vx = nx * carpma * 0.9;
-        tasi.vz = nz * carpma * 0.9;
+      const carpma = Math.min(5, hizX * nx + hizZ * nz);
+      const tekme = carpma * 1.25 * (1 - direnc) * (gomuluydu ? 0.5 : 1);
+      if (carpma > 0.5 && tekme > tasi.vx * nx + tasi.vz * nz) {
+        tasi.vx = nx * tekme;
+        tasi.vz = nz * tekme;
       }
     }
 
@@ -861,9 +866,15 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       const hiz = Math.hypot(tasi.vx, tasi.vz);
       if (hiz > 0.05) {
         kaydir(tasi, tasi.vx * gecen, tasi.vz * gecen);
-        const surtunme = Math.exp(-4 * gecen);
-        tasi.vx *= surtunme;
-        tasi.vz *= surtunme;
+        // Yokuş aşağı hızlanır; yassı taş çabuk durur, diğerleri yuvarlanır.
+        zeminYuzeyi(tasi.x, tasi.z, haritaBoyutu);
+        tasi.vx += gecici.x * 7 * gecen;
+        tasi.vz += gecici.z * 7 * gecen;
+        const yeniHiz = Math.hypot(tasi.vx, tasi.vz);
+        const yassi = tasi.c === 2;
+        const kalanHiz = Math.max(0, yeniHiz * Math.exp(-(yassi ? 4 : 1.2) * gecen) - (yassi ? 2 : 0.8) * gecen);
+        tasi.vx *= kalanHiz / (yeniHiz || 1);
+        tasi.vz *= kalanHiz / (yeniHiz || 1);
         x = tasi.x; z = tasi.z;
       } else tasi.vx = tasi.vz = 0;
 
@@ -877,7 +888,16 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
           x = tasi.x = tasi.konum.x;
           z = tasi.z = tasi.konum.z;
           tasi.vx = tasi.vz = 0;
-        } else if (y < zeminY) y = Math.min(zeminY, y + 0.9 * gecen);
+        } else {
+          const hedefY = Math.max(durum.y, zeminY);
+          if (y > hedefY) {
+            tasi.dususHizi += 9.8 * gecen;
+            y = Math.max(hedefY, y - tasi.dususHizi * gecen);
+          } else {
+            y = Math.min(hedefY, y + 2 * gecen);
+            tasi.dususHizi = 0;
+          }
+        }
       } else if (tasi.vx === 0 && tasi.vz === 0) {
         tasi.hedef ??= inisPlanla(tasi);
         const hedef = tasi.hedef;
