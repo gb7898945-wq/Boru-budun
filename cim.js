@@ -64,20 +64,22 @@ function yukseklikDokusuUret(haritaBoyutu, segment) {
  * @param {THREE.DirectionalLight} secenekler.gunesIsigi  güneş (yaprak ışık geçirgenliği için)
  * @param {number} [secenekler.haritaBoyutu=300]  araziOlustur'daki genislik/derinlik ile aynı olmalı
  * @param {number} [secenekler.haritaSegment=160] araziOlustur'daki segment ile aynı olmalı
- * @param {number} [secenekler.yaprakSayisi]      dokunmatik cihazda 40 bin, masaüstünde 110 bin
- * @param {number} [secenekler.alan=40]           kameranın çevresindeki kare alanın kenarı
- * @param {number} [secenekler.kesit=3]           yaprak dilimi sayısı (eğrinin yumuşaklığı)
+ * @param {number} [secenekler.yaprakSayisi]      dokunmatik cihazda 72 bin, masaüstünde 200 bin
+ * @param {number} [secenekler.alan]              kameranın çevresindeki kare alanın kenarı (dokunmatik 24, masaüstü 28)
+ * @param {number} [secenekler.kesit=2]           yaprak dilimi sayısı (kısa yaprakta 2 yeter)
  */
 export function cimOlustur({
   gunesIsigi,
   haritaBoyutu = 300,
   haritaSegment = 160,
   yaprakSayisi,
-  alan = 34,
-  kesit = 3,
+  alan,
+  kesit = 2,
 } = {}) {
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
-  const toplamYaprak = yaprakSayisi ?? (dokunmatik ? 52000 : 140000);
+  // Yapraklar kısaldı: aynı sayı daha küçük alana yayılır, çim daha sık görünür.
+  if (alan === undefined) alan = dokunmatik ? 24 : 28;
+  const toplamYaprak = yaprakSayisi ?? (dokunmatik ? 72000 : 200000);
 
   // ---- Temel yaprak geometrisi: dikey şerit, x∈[-0.5,0.5], y∈[0,1] ----
   const konumlar = [];
@@ -153,14 +155,14 @@ export function cimOlustur({
     uHaritaBoyutu: { value: haritaBoyutu },
     uHaritaSegment: { value: haritaSegment },
     uAlan: { value: alan },
-    uSolmaBaslangic: { value: alan * 0.28 }, // bu mesafeden sonra yapraklar küçülmeye başlar
-    uSolmaBitis: { value: alan * 0.48 }, // bu mesafede tamamen kaybolur
-    // Örtü maskesi: çimin nerelerde (yamalar halinde) büyüdüğü
+    uSolmaBaslangic: { value: alan * 0.34 }, // bu mesafeden sonra yapraklar küçülmeye başlar
+    uSolmaBitis: { value: alan * 0.49 }, // bu mesafede tamamen kaybolur
+    // Örtü maskesi: çim her yerde var; yamalar yalnızca boy/sıklık farkı yaratır (çıplak zemin yok)
     uMaskeOlcek: { value: 0.11 },
     uMaskeEsik: { value: 0.36 },
     // Yaprak görünümü (bozkır: kuru, sarımsı-yeşil)
-    uBoy: { value: 0.32 }, // metre; yapraklar 0.6x-1.4x ile çarpılır (yaklaşık 20-45 cm)
-    uEn: { value: 0.022 },
+    uBoy: { value: 0.17 }, // metre; yapraklar 0.6x-1.4x ile çarpılır (yaklaşık 10-24 cm, bozkır çimi)
+    uEn: { value: 0.016 },
     uEgrilik: { value: 1.0 },
     uRenkTaban: { value: new THREE.Color(0x4c5a27) },
     uRenkUc: { value: new THREE.Color(0xb9b56c) },
@@ -262,7 +264,7 @@ export function cimOlustur({
 
           // Orttu maskesi: yamalar halinde buyuyen cim.
           float n = katmanliGurultu(dunyaXZ * uMaskeOlcek + vec2(3.7, 9.1));
-          float maske = smoothstep(uMaskeEsik - 0.1, uMaskeEsik + 0.1, n);
+          float maske = mix(0.7, 1.0, smoothstep(uMaskeEsik - 0.1, uMaskeEsik + 0.1, n)); // asla 0 olmaz
           float olcek = maske * yakinlik * haritaIci;
 
           float boy = uBoy * iBoy * olcek;
@@ -361,7 +363,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v4";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v5";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor

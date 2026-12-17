@@ -133,28 +133,29 @@ function cicekGeometrisi(rastgele, tacRengi) {
   const taclar = new THREE.Color(tacRengi);
   const gobek = new THREE.Color(0xc98f12);
   for (let s = 0; s < 4; s++) {
-    const taban = vektor((rastgele() - 0.5) * 0.35, 0, (rastgele() - 0.5) * 0.35);
-    const orta = taban.clone().add(vektor((rastgele() - 0.5) * 0.08, 0.2 + rastgele() * 0.1, (rastgele() - 0.5) * 0.08));
-    const bas = orta.clone().add(vektor((rastgele() - 0.5) * 0.14, 0.18 + rastgele() * 0.12, (rastgele() - 0.5) * 0.14));
-    dalEkle(kurucu, taban, orta, 0.005, sapRengi);
-    dalEkle(kurucu, orta, bas, 0.0035, sapRengi);
+    const taban = vektor((rastgele() - 0.5) * 0.28, 0, (rastgele() - 0.5) * 0.28);
+    // Bozkır çiçeği kısa boyludur: sap toplam ~17-26 cm (çimin biraz üstünde).
+    const orta = taban.clone().add(vektor((rastgele() - 0.5) * 0.05, 0.09 + rastgele() * 0.04, (rastgele() - 0.5) * 0.05));
+    const bas = orta.clone().add(vektor((rastgele() - 0.5) * 0.08, 0.08 + rastgele() * 0.05, (rastgele() - 0.5) * 0.08));
+    dalEkle(kurucu, taban, orta, 0.003, sapRengi);
+    dalEkle(kurucu, orta, bas, 0.002, sapRengi);
     const egim = vektor((rastgele() - 0.5) * 0.7, 1, (rastgele() - 0.5) * 0.7).normalize();
     const saga = vektor(1, 0, 0).cross(egim).normalize();
     const ileri = egim.clone().cross(saga);
-    const boyut = 0.05 + rastgele() * 0.025;
+    const boyut = 0.026 + rastgele() * 0.014; // çiçek başı ~5-8 cm
     kurucu.kare(bas, saga.clone().multiplyScalar(boyut), ileri.clone().multiplyScalar(boyut), taclar, yukariYon, 0.5, 0.75);
     const capraz = saga.clone().add(ileri).multiplyScalar(boyut * 0.6);
     const capraz2 = ileri.clone().sub(saga).multiplyScalar(boyut * 0.6);
-    kurucu.kare(bas.clone().addScaledVector(egim, -0.008), capraz, capraz2, taclar.clone().multiplyScalar(0.75), yukariYon, 0.5, 0.75);
+    kurucu.kare(bas.clone().addScaledVector(egim, -0.005), capraz, capraz2, taclar.clone().multiplyScalar(0.75), yukariYon, 0.5, 0.75);
     // Sap yapragi
-    const yaprakYonu = vektor(rastgele() - 0.5, 0.4, rastgele() - 0.5).setLength(0.06);
-    const yaprakEni = vektor(-yaprakYonu.z, 0, yaprakYonu.x).setLength(0.012);
+    const yaprakYonu = vektor(rastgele() - 0.5, 0.4, rastgele() - 0.5).setLength(0.035);
+    const yaprakEni = vektor(-yaprakYonu.z, 0, yaprakYonu.x).setLength(0.007);
     const yaprakOrta = orta.clone().add(yaprakYonu);
     const yaprakUcu = yaprakOrta.clone().add(yaprakYonu);
     kurucu.ucgen([orta, yaprakOrta.clone().add(yaprakEni), yaprakUcu], sapRengi, yukariYon);
     kurucu.ucgen([orta, yaprakUcu, yaprakOrta.clone().sub(yaprakEni)], sapRengi, yukariYon);
-    const tepe = bas.clone().addScaledVector(egim, 0.02);
-    const halka = (k) => bas.clone().addScaledVector(egim, 0.006)
+    const tepe = bas.clone().addScaledVector(egim, 0.012);
+    const halka = (k) => bas.clone().addScaledVector(egim, 0.004)
       .addScaledVector(saga, Math.cos(k) * boyut * 0.3).addScaledVector(ileri, Math.sin(k) * boyut * 0.3);
     for (let k = 0; k < 6; k++) {
       kurucu.ucgen([tepe, halka((k / 6) * Math.PI * 2), halka(((k + 1) / 6) * Math.PI * 2)], gobek, yukariYon);
