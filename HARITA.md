@@ -11,7 +11,7 @@ Kullanıcı sana büyük olasılıkla yalnızca bu deponun bağlantısını gön
 
 Depoya erişim (herkese açık): `git clone --depth 1 https://github.com/gb7898945-wq/Boru-budun.git`
 Git yoksa ham dosya: `https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/<dosya>`
-Bazı ortamlar yalnızca kullanıcının mesajındaki bağlantıları açar; o durumda kullanıcıdan ilgili dosyanın ham bağlantısını iste (tek istek).
+Bazı ortamlar yalnızca kullanıcının mesajındaki ve daha önce açılmış sayfalardaki bağlantıları açar: bu dosya açıldığı için 3. bölümdeki ham bağlantılar da açılabilir (tahmin edilen bağlantı reddedilir). Yine açılmıyorsa kullanıcıdan dosyayı yüklemesini iste (tek istek).
 
 ## 1) Oyun
 Göktürk/bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan, **gerçekçi** (stilize değil) 3B oyun.
@@ -29,6 +29,17 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - **Parça parça yükleme (chunk streaming):** dünyadaki her nesne/yer/olay yalnızca oyuncu yaklaşınca kodla oluşur, uzaklaşınca kaldırılır; değişen durumu saklanır. Yeni her modül böyle yazılır.
 
 ## 3) Dosyalar (okumadan bilmen yeterli)
+- **Ham bağlantılar** (bu dosya açılınca bunlar da açılabilir; yalnız değiştireceğin dosyayı aç):
+  - `index.html`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/index.html
+  - `ana.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/ana.js
+  - `harita.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/harita.js
+  - `dunya.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/dunya.js
+  - `kontrol.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/kontrol.js
+  - `cim.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/cim.js
+  - `bitki.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/bitki.js
+  - `tas.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/tas.js
+  - `bocek.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/bocek.js
+  - `kazma.js`: https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/kazma.js
 - `index.html` — importmap + her açılışta `?v=<zaman>` ile önbellek aşma. **Yeni .js dosyası eklenince adını `moduller` listesine yaz.**
 - `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Güneş gölgesi `golgeyiTasi` ile oyuncuyu izler; ışık yönü için `gunesYonu` kullan (`gunes.position` yön değildir). Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
 - `dunya.js` — `dunyaOlustur({arazi, menzil})` → `{ mesh, guncelle(konum, enCok) }`; merkez dışı zemin parçaları.
@@ -113,6 +124,7 @@ Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya ge�
 ## 8) HARITA.md'yi güncelleme kuralı (iş bitince)
 - 3. bölüme yeni/değişen dosya ve export'ları ekle; 4. bölümde durumu güncelle (neyin telefonda doğrulandığı, neyin beklendiği).
 - 5. bölümden bitmiş işi **sil**, sıradakini "← SIRADAKİ" yap, 6. bölümü yeni sıradaki işin ayrıntılı tarifiyle **değiştir** (bu dosyada tamamlanmış işlerin geçmişi tutulmaz).
+- Yeni .js dosyası eklenirse 3. bölümdeki ham bağlantı listesine ve `index.html` `moduller` listesine adını yaz.
 - Dosyayı kısa tut (hedef ≲ 6 KB); gereksiz hiçbir şey ekleme.
 
 ## 9) Bilinen tuzaklar
