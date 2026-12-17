@@ -79,14 +79,25 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
    - Oyuna etkisi: yüzeye göre hız ve adım sesi, kazıda katmanlar (toprak/kil/taş), kazıda eski eşyalar
    - Düzen: adlandırılmış bölgeler (yaylak, kışlak, kutlu alan), küçük harita ve pusula, güneş/yıldızla yön, yalnız ağaç ve dikili taş
    - Görsel: `Sky` gökyüzü, ACES ton eşleme ve pozlama, ortam ışığı, pus, yumuşak gölge, kodla normal/pürüzlülük, büyük ölçekli renk değişimi, yakın çakıl/ot kırıntısı, bulut gölgesi, polen/toz, çimde arkadan ışık; bloom/SSAO en sona (FPS)
-2. **Dağlar/tepeler**
+2. **Bitki, böcek, küçük nesneler (aşama 2 ayrıntıları)** — yapılmış: çalı, 3 renk çiçek, kelebek, çekirge, taş
+   - Bitki çeşitliliği: kılçıklı/tüylü bozkır otu (rüzgârda dalgalanan başak), ak yavşan, geven (dikenli yastık çalı), adaçayı, kekik, sığırkuyruğu, devedikeni; gelincik, papatya/çobanyastığı, yabani lale, mor çan çiçeği; kuşburnu, alıç, yabani erik, böğürtlen; mantar, yosun, taş üstünde liken, yosunlu kütük; küçük ağaçlar (ardıç, söğüt, kavak, huş) çoğunlukla aşama 3 ile; bölgeye göre bitki (çayırda yeşil, kuru bozkırda sarı, çakılda seyrek)
+   - Bitki yaşam döngüsü: filiz, genç, olgun, kuruma, tohum bırakma; rüzgârla yayılan tohum/karahindiba tüyü ve yeni bitki çıkması; sık basılan yerde ot seyrelsin, patika kendiliğinden oluşsun; kazılan yerde zamanla ot çıkması; taş kalkınca altındaki soluk otun yeşermesi
+   - Rüzgâr ve mevsim: çalı/çiçek rüzgârda sallansın (şimdi yalnız çim); ilkbaharda çiçek, yazın kuruma, sonbaharda sararma, kışın kar altında kuru sap; yağmurda çiçek başını eğsin, yağmur sonrası mantar ve ıslak parlaklık; don sabahı kırağı; kuraklıkta çatlak toprak ve solan çiçek; savrulan ot yumağı; gece çiçekler kapansın; yanma (ateş sistemi gelince)
+   - Böcek ve küçük canlılar: arı, bombus, yusufçuk, sinek, ateşböceği (gece), karınca (sıra halinde, koloni), uğur böceği, gübre böceği, kara böcek, örümcek ve ağı (çiy damlalı); cırcır böceği, çekirge ve arı sesleri (gece/gündüze göre); sıcak akşam sivrisinek/tatarcık bulutu (nemli yerde yoğun); çiçekten çiçeğe konan arı, kaçan çekirge, ışığa gelen güve, yağmurda saklanma; kertenkele/fare/köstebek aşama 4'e ait, burada yalnız izleri
+   - Etkileşim: çekirge/kelebeği kovalayıp yakalama, kelebeğin elde durması, böcek yaklaşınca kaçsın, çiçekten uçurma; çiçekten bal alan arıya yaklaşınca kızıp kovalaması; çalıya girince yaprak sallanması/dökülmesi; utangaç (küsküsen) bitki yaprağını kapatsın; ezilen otun yavaş doğrulması, çalı dalı kırılması
+   - Küçük nesneler: kuru dal/çalı yığını, kütük, kesik ağaç dibi, ot yumağı, kemik, boynuz, kuş tüyü, yumurta kabuğu, kuş yuvası, yaban arısı kovanı; hayvan izi ve dışkısı, kurumuş çamur çatlağı, su kenarı çamuru; kuru ot demeti, otlanmış alan, eski ateş yeri (kül, yanık taş); yosunlu taş, taş altı böceği, taş arasında biten ot
+   - Oyuna etkisi: çiçek/kekik toplama, çanta, bitki rehberi (ad, özellik, nerede biter); şifalı otla iyileşme, zehirli/dikenli bitkiye değince yavaşlama veya can kaybı; boya, ip, ok sapı, çıra; yenebilir (kuşburnu, mantar), kuru otla ateş; uzun otta çömelince gizlenme; çiçeğin güneşe dönmesi ve böcek sesinden saat/yön anlama; hayvanın yediği otu izleyip yem bulma (aşama 4 ile)
+   - Oba ve kültür: obaya yakın yenmiş ot, çiğnenmiş patika, toplanmış çalı izi; kuru ot yığını ve kışlık yem deposu; adak bağlanmış çalı/ağaç (tüy, bez), kutlu ağaç; kımız için bozkır otları, yavşan otu, ardıç dumanı, kekik
+   - Görsel: yaprak/çiçekte ışık geçirme, sabah çiyi, polen/toz parçacığı, çiçek/böcek gölgeleri, yakın plan detay (yaprak damarı, çiçek tozu, kanat şeffaflığı); mobil FPS için uzaklık kademeleri (yakında ayrıntılı, uzakta sade)
+   - Sistem: ayarlar menüsü (bitki yoğunluğu, uzaklık, gölge kalitesi), FPS düşünce yoğunluğu kendiliğinden azalsın, ezilen/toplanan yerlerin kaydı, zemine göre ses (otta, taşta, kuru dalda) ve ot hışırtısı
+3. **Dağlar/tepeler**
    - Şekil: kenarda halka dağ (40–60 m), tırmanılabilir tepeler, geçit/vadi, yamaç boyaması (ot/kaya/kar), dik yamaç engeli ve yavaşlama
    - Görsel ve doğa: uzak sıradağ silueti, kaya çıkıntısı ve döküntü, ardıç/çam, sabah sisi, şelale/pınar, tepede sert rüzgâr, kartal, taş yuvarlama
    - Kültür ve oynanış: gözetleme tepesi, kutsal dağ, mağara ağzı, nehir vadileri, oba taş yığını, yazıt, balbal/kurgan, kaya resmi, gizli vadi, patika, haberleşme ateşi
-3. Nehirler
-4. Yerleşim yerleri
-5. Karakterler (insan, hayvan)
-6. Olay hikâyeleri, konuşmalar, görevler
+4. Nehirler
+5. Yerleşim yerleri
+6. Karakterler (insan, hayvan)
+7. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
 ## 6) SIRADAKİ İŞ: Açık dünya 4. adım, taşlar merkez dışında da çıksın (`tas.js`)
