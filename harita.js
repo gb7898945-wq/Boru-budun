@@ -35,11 +35,18 @@ function katmanliGurultu(x, y, katmanSayisi = 4) {
 }
 
 // Dünya koordinatında (x,z) için zemin yüksekliği.
-// Düşük frekans: geniş bozkır dalgalanmaları. Yüksek frekans: ince pürüz.
+// Geniş düzlükler ile engebeli tepelik alanlar, ufak tümsekler; obası düzce, patikalar hafif çökük.
 export function yukseklik(x, z) {
   const genis = katmanliGurultu(x * 0.012, z * 0.012, 4);
   const ince = katmanliGurultu(x * 0.08, z * 0.08, 2);
-  return genis * 9 + ince * 0.6;
+  const obaUzagi = duzgun(15, 60, Math.hypot(x, z));
+  const engebe = duzgun(0.4, 0.65, katmanliGurultu(x * 0.006 + 12.3, z * 0.006 - 4.7, 2)) * obaUzagi;
+  const yol = yolAgirligi(x, z);
+  const tumsek = duzgun(0.62, 0.85, degerGurultusu(x * 0.11 - 19.4, z * 0.11 + 27.8));
+  return 5
+    + (genis - 0.5) * (6 + 10 * engebe)
+    + ((ince - 0.5) * (0.3 + 0.7 * engebe) + tumsek * 0.45 * obaUzagi) * (1 - yol)
+    - 0.15 * yol;
 }
 
 

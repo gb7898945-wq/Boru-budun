@@ -36,8 +36,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 ### 1. aşama alt başlıkları
 
-- [ ] 1.1 Zemin çeşitliliği (yollar / patikalar dahil) ← **sıradaki**
-- [ ] 1.2 Zemin şekli
+- [x] 1.1 Zemin çeşitliliği (yollar / patikalar dahil) ✅
+- [ ] 1.2 Zemin şekli ← **sıradaki**
 - [ ] 1.3 Gökyüzü / zaman / hava
 - [ ] 1.4 İnce detaylar
 - [ ] 1.5 Oynanış etkileri (yüzeye göre hız/ses, kazma katmanları)
@@ -65,7 +65,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 ## 6) Son durum (17.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- Sırada: **1.1 Zemin çeşitliliği**.
+- 1.1 onaylandı (patikalar eklendi). Sırada: **1.2 Zemin şekli** (onay bekliyor).
 
 ## 7) GitHub
 
