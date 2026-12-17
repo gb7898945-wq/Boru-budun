@@ -1,0 +1,113 @@
+# BOZKIR OBASI — DEVİR TESLİM (HARITA.md)
+Son güncelleme: 17.12.2026
+
+## 0) OKUYAN YAPAY ZEKÂ / GELİŞTİRİCİ İÇİN: NE YAPACAKSIN
+Kullanıcı sana büyük olasılıkla yalnızca bu deponun bağlantısını gönderdi. **SORU SORMA, sohbeti uzatma.**
+1. Bu dosyayı oku. Başka dosya okuma; 3. bölüm hangi dosyanın ne verdiğini zaten anlatıyor. Yalnızca değiştireceğin dosyayı oku.
+2. İşe başlamadan **10. bölümden** o aşamanın deposunu indir ve incele.
+3. **6. bölümdeki "SIRADAKİ İŞ"i** yap.
+4. Teslim et (7. bölüm), HARITA.md'yi güncelle (8. bölüm).
+Önceki işin telefon testi sonucu yazılı değilse sorma; teslimde onu da test etmesini iste.
+
+Depoya erişim (herkese açık): `git clone --depth 1 https://github.com/gb7898945-wq/Boru-budun.git`
+Git yoksa ham dosya: `https://raw.githubusercontent.com/gb7898945-wq/Boru-budun/main/<dosya>`
+Bazı ortamlar yalnızca kullanıcının mesajındaki bağlantıları açar; o durumda kullanıcıdan ilgili dosyanın ham bağlantısını iste (tek istek).
+
+## 1) Oyun
+Göktürk/bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan, **gerçekçi** (stilize değil) 3B oyun.
+Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonra güncellenir)
+
+## 2) Sabit kurallar (bozma)
+- three.js **0.160.0** (CDN, ES module importmap). Yeni bir THREE sınıfı/sabiti kullanmadan önce bu sürümde var olduğunu doğrula (`npm i three@0.160.0` + `grep`).
+- Okunabilir **Türkçe** isimler; tek harfli/sıkıştırılmış kod yok. GLSL dizeleri içinde **yalnızca ASCII** (Türkçe karakter yok, yorumlarda bile).
+- **Harici resim/doku/model yok.** Tüm dokular kodda üretilir. **Eğilen/uzayan yüzeylerde (kazı, çukur, duvar) Canvas dokusu da kullanılmaz:** renk gölgelendiricide dünya konumunun 3B gürültüsünden üretilir (doku uzamaz, bükülmez). Gerçek PBR (`MeshStandardMaterial`). İlgili her parçada `castShadow`/`receiveShadow`.
+- Kullanıcı tek mesajda birkaç istek yazsa bile **yalnız biri** yapılır; kalanlar 5. bölüme ayrı maddeler olarak yazılır.
+- Her seferinde **tek özellik**; çalışan işi bozma; `export` edilen ad değişmez (yalnızca yeni export eklenir).
+- Mobil FPS: poligon/çizim çağrısı bilinçli tutulur (çok nesne → `InstancedMesh`/`InstancedBufferGeometry`; dokunmatikte daha az örnek: `matchMedia("(pointer: coarse)")`).
+- Hazır depodan alınan kodun lisansı kontrol edilir; MIT ise telif notu dosya başına yazılır. Doku/model alınmaz, yalnızca teknik uyarlanır.
+
+- **Parça parça yükleme (chunk streaming):** dünyadaki her nesne/yer/olay yalnızca oyuncu yaklaşınca kodla oluşur, uzaklaşınca kaldırılır; değişen durumu saklanır. Yeni her modül böyle yazılır.
+
+## 3) Dosyalar (okumadan bilmen yeterli)
+- `index.html` — importmap + her açılışta `?v=<zaman>` ile önbellek aşma. **Yeni .js dosyası eklenince adını `moduller` listesine yaz.**
+- `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Güneş gölgesi `golgeyiTasi` ile oyuncuyu izler; ışık yönü için `gunesYonu` kullan (`gunes.position` yön değildir). Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
+- `harita.js` — `yukseklik(x,z)` (zemin yüksekliği, her yerden çağrılır), `araziOlustur({genislik=300, derinlik=300, segment=160})`. Harita x,z ∈ [-150,150], yükseklik ≈ 0–10 m.
+- `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
+- `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
+- Taş alanı: `tas.daireler` (`{x,z,yaricap}`) → `cim.engelAyarla(daireler)` (taş hareket edince yeniden çağır) ve `bitkiOlustur({tasDaireleri})`.
+- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh, daireler, izler, araziyeBagla(arazi), guncelle(konum, oncekiKonum, dt) }` (true dönerse çim maskesi yenilenir). Temas/devrilme/yuvarlanma **Rapier** fizik motoruyla (`@dimforge/rapier3d-compat@0.14.0`, Apache-2.0, `index.html` importmap). Her taş dışbükey gövde; yığınlar açılışta benzetilip oturtulur; yarıçap ≥0.3 m oyuncuyu durdurur. Instanced, ~900 (dokunmatik ~500), yığın (3,-11)'de.
+- `bocek.js` — `bocekOlustur({haritaBoyutu, cicekler})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`. Kelebek 30 (dokunmatik 15), çekirge 25 (12); oyuncunun çevresinde tutulur.
+- `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
+
+## 4) Durum
+- `kazma-3`: kazılan yer artık resim/Canvas dokusu olmadan, gölgelendiricide 3B prosedürel toprakla boyanıyor (duvarda uzama/bükülme yok); toprak oranı piksel başına derinlikten hesaplanıyor (dik duvarda çim çizgisi kalmadı); en derin sınır 1.2 m → 4.8 m (4 kat). Vuruş başına kazı (0.15 m) aynı. Telefon testi bekliyor (görünüm, derin çukurda yürüme, FPS).
+- `kazma-2`: kazılan yerde ayrı kesekli toprak dokusu ve pütürlü yüzey (`kazma.js`). `kazma-1` telefonda kazıyor; `kazma-2` testi bekliyor (çizgiler, pütür, FPS).
+- `kazma-1`: toprak kazma (`kazma.js`; `kazmaOlustur` → `mesh, daireler, zemin`; Kaz düğmesi / E tuşu). Kazılanlar sayfa yenilenince sıfırlanır; taş ve çiçek henüz çukura uymuyor. Telefon testi bekliyor.
+- Taş işleri başka sohbette yapılacak, şimdilik beklemede.
+- `bitki-1`: çalı ve çiçekler parça parça yükleniyor (`bitki.js`; dokunmatik çalı 100 m, çiçek 50 m). Telefon testi bekliyor: belirme, ezilen çiçeğin ezik kalması, FPS.
+- `çim-2` telefonda: kullanıcı "çok daha iyi, FPS sorunsuz" dedi.
+- `çim-2`: çim artık toplu büyüyüp küçülmüyor (`cim.js`), uzak zemin ot rengine yaklaştırıldı (`harita.js`). Telefon testi bekliyor: büyüme dalgası, uzakta çıplaklık, zemin rengi, FPS.
+- `çim-1`: çime uzak halka eklendi (`cim.js`; dokunmatik +36 bin geniş yaprak, 64 m alan). Telefon testi bekliyor: ileride boşluk, halka geçişi, FPS. FPS düştüyse `uzakYaprak` azaltılır.
+- `taş-4`: taş gövdeleri ve çizimi parça parça yüklenir (dokunmatik 70 m, masaüstü 100 m); açılışta yalnız hafif tarif listesi çıkar. Telefon testi bekliyor.
+- Sürüm etiketi `taş-3` (`index.html`; her teslimde artır). Taşlar görselde en çok 7 cm oturtulur (`tas.js` `oturmaPayi`). Kullanıcı süzülen taş bildirdi; `taş-3` ile telefonda doğrulanacak.
+- Taşlar elle yazılmış temas hesabından Rapier'a geçirildi (üst üste taşlar havada kalıyordu). Aşağıdaki eski taş maddelerinin yerine geçer; telefon testi bekliyor (temas, devrilme, tekme, açılış süresi, FPS).
+- Telefon testi (17.12.2026): takılma yok. Havada taş vardı ve taşlar yuvarlanmıyordu → `tas.js` düzeltildi (zemin = çizilen arazi üçgeni; itilen her taş hız alır, yokuşta hızlanır), yeniden test bekliyor. Kelebek/çekirge henüz görülemedi (kullanıcı için sorun değil).
+- Telefonda doğrulandı: arazi, yürüme/bakma. Çim ve çiçek, kullanıcı geri bildirimiyle (çok uzun, seyrek, bazı yerler çıplak) yeniden ayarlandı: çim ~10-24 cm, her yerde var (maske asla 0 değil), ~255/m² (dokunmatik ~125/m²); çiçek ~20-33 cm, baş ~5-8 cm. Yeniden telefon testi bekliyor.
+- Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `yiginSayisi` azaltılır).
+- Telefon testi bekliyor: kelebek ve çekirgeler (`bocek.js`; bakılacak: kanat çırpma, boyut, yaklaşınca zıplama, FPS).
+- Telefon testi bekliyor: zemindeki çizik izleri için gölge düzeltmesi (`ana.js`; bakılacak: iz kayboldu mu, gölge titriyor mu).
+- Telefon testi bekliyor: taş altında ot/çiçek yok, kenardaki otlar dışa eğik (`cim.js`, `bitki.js`).
+- Telefon testi bekliyor: taş itme/tekmeleme, yığından düşen taşlar, büyük kayada durma, hareket sonrası takılma (`tas.js`).
+- Telefon testi bekliyor: taş kalkınca toprak izi (nemli/kuru tonlar, zemine oturuyor mu, üstünde çim yok).
+- Telefon testi bekliyor: gömülü taşlar (orta/büyüklerin ~%40'ı) ve kalkınca çukur (en çok 32 açık çukur; arazi gölgelendiricisi yamalandı).
+- Telefon testi bekliyor: taş-taş çarpışması (itilen taş diğerini iter, büyük/gömülüde durur, yığın kendiliğinden dağılmaz).
+- Telefon testi bekliyor: yığınlarda taşlar iç içe geçmiyor ve havada kalmıyor (`tas.js`; `durusBul`: ağırlık merkezi desteklenmeyen taş kayıp düşer, hareket çevresindeki üst taşlar yeniden denetlenir; bakılacak: asılı taş var mı, tekmeleyince düşüş, FPS).
+- Telefon testi bekliyor: çimde dalga dalga rüzgâr hamlesi (`cim.js`, `uHamleGuc`/`uHamleHiz`; bakılacak: dalga görünüyor mu, FPS).
+- Headless Chromium + SwiftShader varsa sahne gerçekten çizdirilebilir (FPS ölçülemez). Yoksa yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
+
+## 5) Kuyruk (sırayla, bitenler silinir)
+1. Dağlar/tepeler
+2. Nehirler
+3. Yerleşim yerleri
+4. Karakterler (insan, hayvan)
+5. Olay hikâyeleri, konuşmalar, görevler
+Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
+
+## 6) SIRADAKİ İŞ: Dağlar/tepeler (`harita.js`)
+- Önce kullanıcıdan aşama 2 (çim, bitki, taş, böcek) telefon onayını al.
+- `yukseklik(x,z)` adı ve imzası değişmez; kenara doğru yükselen tepeler/dağlar, orta alan yumuşak kalır.
+- `tas.js` içindeki `araziYuzeyi` arazi bölmesine (160) bağlı; bölme değişirse o da güncellenir.
+
+## 7) Teslim biçimi
+- Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.
+- Kullanıcıya en fazla ~8 satır: ne yapıldı, hangi dosyalar GitHub'a yüklenecek, telefonda neye bakılacak (her seferinde "gerçek tarayıcıda denenmedi" uyarısı). Uzun açıklama yok.
+- Kullanıcı sesle yazıyor: yazım hataları olabilir, niyeti anla. Kullanıcı telefondan GitHub web arayüzüyle yüklüyor; kaç dosya değiştiyse hepsini açıkça say.
+
+## 8) HARITA.md'yi güncelleme kuralı (iş bitince)
+- 3. bölüme yeni/değişen dosya ve export'ları ekle; 4. bölümde durumu güncelle (neyin telefonda doğrulandığı, neyin beklendiği).
+- 5. bölümden bitmiş işi **sil**, sıradakini "← SIRADAKİ" yap, 6. bölümü yeni sıradaki işin ayrıntılı tarifiyle **değiştir** (bu dosyada tamamlanmış işlerin geçmişi tutulmaz).
+- Dosyayı kısa tut (hedef ≲ 6 KB); gereksiz hiçbir şey ekleme.
+
+## 9) Bilinen tuzaklar
+- Yarım-kayan (half float) doku: `unpackAlignment = 2` olmalı (satır genişliği 4'ün katı değilse).
+- `onBeforeCompile` ile `MeshStandardMaterial` yamalarken `customProgramCacheKey` ver; `frustumCulled=false` gerekebilir.
+- GitHub Pages ve tarayıcı önbelleği: `index.html` aşıyor, yine de eski görüntü varsa gizli sekmede aç.
+- Çim modülü MIT: GrassSystemThreeJS © 2026 mohamedachrefelouafi (telif notu `cim.js` başında durmalı).
+
+## 10) Hazır depolar (hepsi MIT, 17.12.2026'da kontrol edildi)
+İndirme: `git clone --depth 1 https://github.com/<sahip/depo>.git /tmp/<depo>` (oyun deposunun içine klonlama, yükleme yapılmasın). Yalnızca gereken dosyayı oku; 2. bölümdeki lisans ve doku/model kuralı geçerli.
+
+| İş | Depo | Ne alınır |
+|---|---|---|
+| Taş, çalı, çiçek dağıtımı | `mrdoob/three.js` (`examples/jsm/`) | `math/SimplexNoise.js`, `math/ImprovedNoise.js`, `math/MeshSurfaceSampler.js`, `geometries/ConvexGeometry.js`, `utils/BufferGeometryUtils.js` |
+| Çalı/ağaç | `dgreenheck/ez-tree` (`src/lib/`) | Yalnızca dallanma tekniği; dokularını alma |
+| Dağ/tepe | `IceCreamYou/THREE.Terrain` | Yalnızca yükseklik algoritmaları (eski kod, doğrudan ekleme) |
+| Nehir, gökyüzü | `mrdoob/three.js` | `objects/Water.js`, `objects/Sky.js` (normal dokusu Canvas ile üretilir) |
+| Çarpışma | `gkjohnson/three-mesh-bvh` | Işın/çarpışma hızlandırma (gerekirse) |
+| Hayvan/insan davranışı | `Mugen87/yuka` 0.7.8 | Sürü, takip, durum makinesi |
+| Yerleşimde yol bulma | `donmccurdy/three-pathfinding` | Navmesh (navmesh kodda üretilmeli) |
+| Karakter kopyalama | `mrdoob/three.js` | `utils/SkeletonUtils.js` |
+
+- three.js eklentileri depodan **r160** sürümünden kullanılır (ana dal farklıdır): `git fetch --depth 1 origin tag r160 && git checkout r160`.
+- Eklentiyi oyunda `three/addons/...` ile çağırmak için `index.html` `eslemeler`e ekle: `"three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"`.
+- Diğer kütüphaneler CDN'den sabit sürümle bağlanır; eklemeden önce 0.160.0 uyumunu doğrula.
