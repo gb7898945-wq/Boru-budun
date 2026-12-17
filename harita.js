@@ -44,7 +44,7 @@ export function yukseklik(x, z) {
   const yol = yolAgirligi(x, z);
   const tumsek = duzgun(0.62, 0.85, degerGurultusu(x * 0.11 - 19.4, z * 0.11 + 27.8));
   return 5
-    + (genis - 0.5) * (6 + 10 * engebe)
+    + (genis - 0.5) * (4.5 + 4.5 * engebe)
     + ((ince - 0.5) * (0.3 + 0.7 * engebe) + tumsek * 0.45 * obaUzagi) * (1 - yol)
     - 0.15 * yol;
 }
