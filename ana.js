@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { araziOlustur, yukseklik } from "./harita.js";
 import { kontrolOlustur } from "./kontrol.js";
 import { cimOlustur } from "./cim.js";
+import { bitkiOlustur } from "./bitki.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -48,6 +49,9 @@ sahne.add(arazi);
 
 const cim = cimOlustur({ gunesIsigi: gunes });
 sahne.add(cim.mesh);
+
+const bitki = bitkiOlustur();
+sahne.add(bitki.mesh);
 
 const kontrol = kontrolOlustur(kamera, olusturucu.domElement, yukseklik);
 

@@ -19,7 +19,7 @@
 -->
 <script>
   const surum = Date.now();
-  const moduller = ["harita", "kontrol", "cim"];
+  const moduller = ["harita", "kontrol", "cim", "bitki"];
   const eslemeler = { three: "https://unpkg.com/three@0.160.0/build/three.module.js" };
   for (const ad of moduller) eslemeler["./" + ad + ".js"] = "./" + ad + ".js?v=" + surum;
 
