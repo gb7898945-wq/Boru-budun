@@ -67,7 +67,9 @@ const saat = new THREE.Clock();
 
 function dongu() {
   requestAnimationFrame(dongu);
-  kontrol.guncelle(saat.getDelta());
+  const gecen = saat.getDelta();
+  kontrol.guncelle(gecen);
+  bitki.guncelle(kamera.position, gecen);
   cim.guncelle(kamera.position, saat.elapsedTime);
   olusturucu.render(sahne, kamera);
 }

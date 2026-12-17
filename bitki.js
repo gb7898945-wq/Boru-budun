@@ -107,17 +107,19 @@ function caliGeometrisi(rastgele) {
     const aci = rastgele() * Math.PI * 2;
     const acilma = 0.15 + rastgele() * 0.4;
     const uc = vektor(Math.cos(aci) * acilma, 0.35 + rastgele() * 0.4, Math.sin(aci) * acilma);
-    dalEkle(kurucu, taban, uc, 0.015, dalRengi);
-    for (let y = 0; y < 8; y++) {
+    const dirsek = uc.clone().multiplyScalar(0.55).add(vektor((rastgele() - 0.5) * 0.12, 0.05, (rastgele() - 0.5) * 0.12));
+    dalEkle(kurucu, taban, dirsek, 0.02, dalRengi);
+    dalEkle(kurucu, dirsek, uc, 0.01, dalRengi);
+    for (let y = 0; y < 9; y++) {
       const merkez = uc.clone().multiplyScalar(0.5 + rastgele() * 0.55);
       merkez.x += (rastgele() - 0.5) * 0.2;
       merkez.y += (rastgele() - 0.5) * 0.16;
       merkez.z += (rastgele() - 0.5) * 0.2;
-      const saga = vektor(rastgele() - 0.5, (rastgele() - 0.5) * 0.6, rastgele() - 0.5).setLength(0.11);
-      const yukari = vektor(rastgele() - 0.5, 0.8, rastgele() - 0.5).cross(saga).cross(saga).setLength(0.11);
+      const saga = vektor(rastgele() - 0.5, (rastgele() - 0.5) * 0.6, rastgele() - 0.5).setLength(0.07 + rastgele() * 0.035);
+      const yukari = vektor(rastgele() - 0.5, 0.8, rastgele() - 0.5).cross(saga).cross(saga).setLength(saga.length());
       // Normal dışa ve yukarı bakar: çalı tek bir yumuşak küme gibi aydınlanır.
       const normal = merkez.clone().sub(vektor(0, 0.3, 0)).normalize().add(yukariYon).normalize();
-      const renk = new THREE.Color(0x8a9a5b).offsetHSL((rastgele() - 0.5) * 0.04, 0, (merkez.y - 0.5) * 0.15);
+      const renk = new THREE.Color(0x8a9a5b).offsetHSL((rastgele() - 0.5) * 0.04, 0, (merkez.y - 0.5) * 0.3 + (Math.hypot(merkez.x, merkez.z) - 0.3) * 0.25);
       kurucu.kare(merkez, saga, yukari, renk, normal, 0, 0.5);
     }
   }
@@ -134,13 +136,23 @@ function cicekGeometrisi(rastgele, tacRengi) {
     const taban = vektor((rastgele() - 0.5) * 0.35, 0, (rastgele() - 0.5) * 0.35);
     const orta = taban.clone().add(vektor((rastgele() - 0.5) * 0.08, 0.2 + rastgele() * 0.1, (rastgele() - 0.5) * 0.08));
     const bas = orta.clone().add(vektor((rastgele() - 0.5) * 0.14, 0.18 + rastgele() * 0.12, (rastgele() - 0.5) * 0.14));
-    dalEkle(kurucu, taban, orta, 0.008, sapRengi);
-    dalEkle(kurucu, orta, bas, 0.006, sapRengi);
+    dalEkle(kurucu, taban, orta, 0.005, sapRengi);
+    dalEkle(kurucu, orta, bas, 0.0035, sapRengi);
     const egim = vektor((rastgele() - 0.5) * 0.7, 1, (rastgele() - 0.5) * 0.7).normalize();
     const saga = vektor(1, 0, 0).cross(egim).normalize();
     const ileri = egim.clone().cross(saga);
     const boyut = 0.05 + rastgele() * 0.025;
     kurucu.kare(bas, saga.clone().multiplyScalar(boyut), ileri.clone().multiplyScalar(boyut), taclar, yukariYon, 0.5, 0.75);
+    const capraz = saga.clone().add(ileri).multiplyScalar(boyut * 0.6);
+    const capraz2 = ileri.clone().sub(saga).multiplyScalar(boyut * 0.6);
+    kurucu.kare(bas.clone().addScaledVector(egim, -0.008), capraz, capraz2, taclar.clone().multiplyScalar(0.75), yukariYon, 0.5, 0.75);
+    // Sap yapragi
+    const yaprakYonu = vektor(rastgele() - 0.5, 0.4, rastgele() - 0.5).setLength(0.06);
+    const yaprakEni = vektor(-yaprakYonu.z, 0, yaprakYonu.x).setLength(0.012);
+    const yaprakOrta = orta.clone().add(yaprakYonu);
+    const yaprakUcu = yaprakOrta.clone().add(yaprakYonu);
+    kurucu.ucgen([orta, yaprakOrta.clone().add(yaprakEni), yaprakUcu], sapRengi, yukariYon);
+    kurucu.ucgen([orta, yaprakUcu, yaprakOrta.clone().sub(yaprakEni)], sapRengi, yukariYon);
     const tepe = bas.clone().addScaledVector(egim, 0.02);
     const halka = (k) => bas.clone().addScaledVector(egim, 0.006)
       .addScaledVector(saga, Math.cos(k) * boyut * 0.3).addScaledVector(ileri, Math.sin(k) * boyut * 0.3);
@@ -176,6 +188,8 @@ function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaric
     yardimci.scale.setScalar(olcekAraligi[0] + rastgele() * (olcekAraligi[1] - olcekAraligi[0]));
     yardimci.updateMatrix();
     mesh.setMatrixAt(i, yardimci.matrix);
+    // Her bitkiye hafif farkli ton (kuru - taze).
+    mesh.setColorAt(i, new THREE.Color().setHSL(0.13, 0.5, 0.78 + rastgele() * 0.2));
   }
   return mesh;
 }
@@ -199,7 +213,7 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
   // Mor, sarı ve beyaz bozkır çiçekleri.
   for (const renk of [0x8a5cc2, 0xe8c52e, 0xe9e6da]) {
     const cicekler = serp({
-      geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: Math.round(600 * oran), rastgele,
+      geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: Math.round(480 * oran), rastgele,
       yariAlan, kumeBoyu: 18, kumeYaricapi: 3, yakinKume: 3, olcekAraligi: [0.8, 1.3],
     });
     cicekler.receiveShadow = true;
@@ -207,5 +221,47 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
   }
 
   grup.userData.tip = "bitki";
-  return { mesh: grup };
+
+  // Cicek ezilmesi: her cicek obeginin ilk hali saklanir.
+  const cicekler = grup.children.slice(1).map((mesh) => {
+    const ogeler = [];
+    for (let i = 0; i < mesh.count; i++) {
+      const matris = new THREE.Matrix4();
+      mesh.getMatrixAt(i, matris);
+      const konum = new THREE.Vector3(), donus = new THREE.Quaternion(), olcek = new THREE.Vector3();
+      matris.decompose(konum, donus, olcek);
+      ogeler.push({ konum, donus, olcek, ezme: 0, sure: 0, eksen: new THREE.Vector3(1, 0, 0) });
+    }
+    return { mesh, ogeler };
+  });
+  const matris = new THREE.Matrix4(), devrilme = new THREE.Quaternion(), olcek = new THREE.Vector3();
+
+  return {
+    mesh: grup,
+    // Her karede: basilan cicek devrilir, 8 sn sonra yavasca dogrulur.
+    guncelle(oyuncu, gecen) {
+      for (const { mesh, ogeler } of cicekler) {
+        ogeler.forEach((oge, i) => {
+          const dx = oge.konum.x - oyuncu.x, dz = oge.konum.z - oyuncu.z;
+          let yeni = oge.ezme;
+          if (dx * dx + dz * dz < 0.5) {
+            if (oge.ezme < 0.05) oge.eksen.set(dz, 0, -dx).normalize();
+            yeni = 1;
+            oge.sure = 8;
+          } else if (oge.sure > 0) {
+            oge.sure -= gecen;
+          } else {
+            yeni = Math.max(0, oge.ezme - gecen / 6);
+          }
+          if (yeni === oge.ezme) return;
+          oge.ezme = yeni;
+          devrilme.setFromAxisAngle(oge.eksen, yeni * 1.25).multiply(oge.donus);
+          olcek.copy(oge.olcek);
+          olcek.y *= 1 - 0.5 * yeni;
+          mesh.setMatrixAt(i, matris.compose(oge.konum, devrilme, olcek));
+          mesh.instanceMatrix.needsUpdate = true;
+        });
+      }
+    },
+  };
 }

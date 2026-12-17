@@ -73,11 +73,11 @@ export function cimOlustur({
   haritaBoyutu = 300,
   haritaSegment = 160,
   yaprakSayisi,
-  alan = 40,
+  alan = 34,
   kesit = 3,
 } = {}) {
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
-  const toplamYaprak = yaprakSayisi ?? (dokunmatik ? 40000 : 110000);
+  const toplamYaprak = yaprakSayisi ?? (dokunmatik ? 52000 : 140000);
 
   // ---- Temel yaprak geometrisi: dikey şerit, x∈[-0.5,0.5], y∈[0,1] ----
   const konumlar = [];
@@ -107,9 +107,16 @@ export function cimOlustur({
   const iFaz = new Float32Array(toplamYaprak);
   const iEgrilik = new Float32Array(toplamYaprak);
   const iRenk = new Float32Array(toplamYaprak);
+  let obekX = 0, obekZ = 0;
   for (let i = 0; i < toplamYaprak; i++) {
-    iKonum[i * 2] = rastgele() * alan;
-    iKonum[i * 2 + 1] = rastgele() * alan;
+    // Yapraklarin cogu 9'lu obekler halinde, kalani serpistirilmis.
+    if (i % 14 === 0) {
+      obekX = rastgele() * alan;
+      obekZ = rastgele() * alan;
+    }
+    const obekte = i % 14 < 9;
+    iKonum[i * 2] = obekte ? obekX + (rastgele() - 0.5) * 0.22 : rastgele() * alan;
+    iKonum[i * 2 + 1] = obekte ? obekZ + (rastgele() - 0.5) * 0.22 : rastgele() * alan;
     iYon[i] = rastgele() * Math.PI * 2;
     iBoy[i] = 0.6 + rastgele() * 0.8;
     iEn[i] = 0.8 + rastgele() * 0.5;
@@ -130,6 +137,8 @@ export function cimOlustur({
   // ---- Ayarlar (gölgelendiriciye giden değerler) ----
   const uniformlar = {
     uZaman: { value: 0 },
+    // Ayak izleri: x, z, guc (0..1)
+    uIzler: { value: Array.from({ length: 32 }, () => new THREE.Vector3()) },
     uKameraXZ: { value: new THREE.Vector2() },
     uKameraKonum: { value: new THREE.Vector3() },
     uGunesYonu: { value: new THREE.Vector3(0, 1, 0) },
@@ -144,11 +153,11 @@ export function cimOlustur({
     uMaskeEsik: { value: 0.36 },
     // Yaprak görünümü (bozkır: kuru, sarımsı-yeşil)
     uBoy: { value: 0.32 }, // metre; yapraklar 0.6x-1.4x ile çarpılır (yaklaşık 20-45 cm)
-    uEn: { value: 0.035 },
+    uEn: { value: 0.022 },
     uEgrilik: { value: 1.0 },
-    uRenkTaban: { value: new THREE.Color(0x3b4220) },
-    uRenkUc: { value: new THREE.Color(0xa7ad58) },
-    uRenkVaryasyon: { value: 0.35 },
+    uRenkTaban: { value: new THREE.Color(0x4c5a27) },
+    uRenkUc: { value: new THREE.Color(0xb9b56c) },
+    uRenkVaryasyon: { value: 0.25 },
     uGecirgenlik: { value: 0.5 },
     // Rüzgâr
     uRuzgarYonu: { value: new THREE.Vector2(1, 0.35).normalize() },
@@ -181,6 +190,7 @@ export function cimOlustur({
         attribute float iRenk;
 
         uniform float uZaman;
+        uniform vec3  uIzler[32];
         uniform vec2  uKameraXZ;
         uniform sampler2D uYukseklikHaritasi;
         uniform float uHaritaBoyutu;
@@ -283,6 +293,19 @@ export function cimOlustur({
           gKonum = vec3(dunyaXZ.x + pD.x + ruzgarKaymasi.x,
                         zemin + pD.y,
                         dunyaXZ.y + pD.z + ruzgarKaymasi.y);
+          // Ezilme: ayak izine yakin yaprak yere yatar ve disa dogru devrilir.
+          float ezme = 0.0;
+          vec2 itme = vec2(0.0);
+          for (int i = 0; i < 32; i++) {
+            vec2 fark = dunyaXZ - uIzler[i].xy;
+            float e = uIzler[i].z * (1.0 - smoothstep(0.3, 0.65, length(fark)));
+            if (e > ezme) {
+              ezme = e;
+              itme = normalize(fark + vec2(0.001));
+            }
+          }
+          gKonum.y = mix(gKonum.y, zemin + 0.04 * t, ezme * 0.9);
+          gKonum.xz += itme * ezme * boy * t * 0.8;
           gNormal = normalize(nD);
           vT = t;
           vRenk = iRenk;
@@ -316,8 +339,16 @@ export function cimOlustur({
         /* glsl */ `#include <color_fragment>
         vec3 cimRengi = mix(uRenkTaban, uRenkUc, vT);
         cimRengi *= mix(1.0 - uRenkVaryasyon, 1.0 + uRenkVaryasyon, vRenk);
-        cimRengi *= mix(0.5, 1.0, smoothstep(0.0, 0.35, vT)); // tabanda golgelenme
+        cimRengi *= mix(0.85, 1.0, smoothstep(0.0, 0.35, vT)); // tabanda hafif golge
         diffuseColor.rgb = cimRengi;
+        `
+      )
+      .replace(
+        "#include <normal_fragment_begin>",
+        /* glsl */ `#include <normal_fragment_begin>
+        // Arka yuz siyah kalmasin: normali geri cevir ve yukariya dogru yumusat.
+        vec3 yukariGorus = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        normal = normalize(mix(normal * faceDirection, yukariGorus, 0.75));
         `
       )
       .replace(
@@ -329,7 +360,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v1";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v3";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor
@@ -337,9 +368,24 @@ export function cimOlustur({
   mesh.receiveShadow = true;
   mesh.userData.tip = "cim";
 
+  const izZamani = new Float32Array(32).fill(-100);
+  const sonIz = new THREE.Vector2(1e9, 1e9);
+  let sira = 0;
+
   return {
     mesh,
     guncelle(kameraKonumu, zaman) {
+      const izler = uniformlar.uIzler.value;
+      // Her 0.35 m'de yeni iz; izler 8 sn ezik kalir, sonraki 6 sn'de dogrulur.
+      if (Math.hypot(kameraKonumu.x - sonIz.x, kameraKonumu.z - sonIz.y) > 0.35) {
+        sonIz.set(kameraKonumu.x, kameraKonumu.z);
+        izler[sira].set(sonIz.x, sonIz.y, 1);
+        izZamani[sira] = zaman;
+        sira = (sira + 1) % 32;
+      }
+      for (let i = 0; i < 32; i++) {
+        izler[i].z = THREE.MathUtils.clamp((14 - (zaman - izZamani[i])) / 6, 0, 1);
+      }
       uniformlar.uZaman.value = zaman;
       uniformlar.uKameraXZ.value.set(kameraKonumu.x, kameraKonumu.z);
       uniformlar.uKameraKonum.value.copy(kameraKonumu);
