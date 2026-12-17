@@ -4,8 +4,9 @@ Son güncelleme: 17.12.2026
 ## 0) OKUYAN YAPAY ZEKÂ / GELİŞTİRİCİ İÇİN: NE YAPACAKSIN
 Kullanıcı sana büyük olasılıkla yalnızca bu deponun bağlantısını gönderdi. **SORU SORMA, sohbeti uzatma.**
 1. Bu dosyayı oku. Başka dosya okuma; 3. bölüm hangi dosyanın ne verdiğini zaten anlatıyor. Yalnızca değiştireceğin dosyayı oku.
-2. **6. bölümdeki "SIRADAKİ İŞ"i** yap.
-3. Teslim et (7. bölüm), HARITA.md'yi güncelle (8. bölüm).
+2. İşe başlamadan **10. bölümden** o aşamanın deposunu indir ve incele.
+3. **6. bölümdeki "SIRADAKİ İŞ"i** yap.
+4. Teslim et (7. bölüm), HARITA.md'yi güncelle (8. bölüm).
 Önceki işin telefon testi sonucu yazılı değilse sorma; teslimde onu da test etmesini iste.
 
 Depoya erişim (herkese açık): `git clone --depth 1 https://github.com/gb7898945-wq/Boru-budun.git`
@@ -32,8 +33,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
-- Telefonda doğrulandı: arazi, yürüme/bakma, çim.
-- Denenmedi: çim boyunun küçültülmesi (`uBoy` 0.32, `uEn` 0.035) — kullanıcıdan "çok seyrek mi?" geri bildirimi bekleniyor; seyrekse `yaprakSayisi`/`alan` artırılır.
+- Telefonda doğrulandı: arazi, yürüme/bakma, çim (çim tamamlandı).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
@@ -68,3 +68,21 @@ Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya ge�
 - `onBeforeCompile` ile `MeshStandardMaterial` yamalarken `customProgramCacheKey` ver; `frustumCulled=false` gerekebilir.
 - GitHub Pages ve tarayıcı önbelleği: `index.html` aşıyor, yine de eski görüntü varsa gizli sekmede aç.
 - Çim modülü MIT: GrassSystemThreeJS © 2026 mohamedachrefelouafi (telif notu `cim.js` başında durmalı).
+
+## 10) Hazır depolar (hepsi MIT, 17.12.2026'da kontrol edildi)
+İndirme: `git clone --depth 1 https://github.com/<sahip/depo>.git /tmp/<depo>` (oyun deposunun içine klonlama, yükleme yapılmasın). Yalnızca gereken dosyayı oku; 2. bölümdeki lisans ve doku/model kuralı geçerli.
+
+| İş | Depo | Ne alınır |
+|---|---|---|
+| Taş, çalı, çiçek dağıtımı | `mrdoob/three.js` (`examples/jsm/`) | `math/SimplexNoise.js`, `math/ImprovedNoise.js`, `math/MeshSurfaceSampler.js`, `geometries/ConvexGeometry.js`, `utils/BufferGeometryUtils.js` |
+| Çalı/ağaç | `dgreenheck/ez-tree` (`src/lib/`) | Yalnızca dallanma tekniği; dokularını alma |
+| Dağ/tepe | `IceCreamYou/THREE.Terrain` | Yalnızca yükseklik algoritmaları (eski kod, doğrudan ekleme) |
+| Nehir, gökyüzü | `mrdoob/three.js` | `objects/Water.js`, `objects/Sky.js` (normal dokusu Canvas ile üretilir) |
+| Çarpışma | `gkjohnson/three-mesh-bvh` | Işın/çarpışma hızlandırma (gerekirse) |
+| Hayvan/insan davranışı | `Mugen87/yuka` 0.7.8 | Sürü, takip, durum makinesi |
+| Yerleşimde yol bulma | `donmccurdy/three-pathfinding` | Navmesh (navmesh kodda üretilmeli) |
+| Karakter kopyalama | `mrdoob/three.js` | `utils/SkeletonUtils.js` |
+
+- three.js eklentileri depodan **r160** sürümünden kullanılır (ana dal farklıdır): `git fetch --depth 1 origin tag r160 && git checkout r160`.
+- Eklentiyi oyunda `three/addons/...` ile çağırmak için `index.html` `eslemeler`e ekle: `"three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"`.
+- Diğer kütüphaneler CDN'den sabit sürümle bağlanır; eklemeden önce 0.160.0 uyumunu doğrula.
