@@ -173,6 +173,8 @@ export function cimOlustur({
     uRuzgarGuc: { value: 0.22 },
     uRuzgarHiz: { value: 1.3 },
     uRuzgarOlcek: { value: 0.18 },
+    uHamleGuc: { value: 0.75 }, // bozkirda dalga dalga gecen ruzgar hamlesinin yatirma gucu
+    uHamleHiz: { value: 3.2 }, // hamlenin ilerleme hizi (m/sn)
   };
 
   // Tas maskesi: her piksel tasin kenarina uzakligi tutar (0.5 = tam kenar, buyuk = icerde).
@@ -246,8 +248,11 @@ export function cimOlustur({
         uniform float uRuzgarGuc;
         uniform float uRuzgarHiz;
         uniform float uRuzgarOlcek;
+        uniform float uHamleGuc;
+        uniform float uHamleHiz;
 
         varying float vT;
+        varying float vHamle;
         varying float vRenk;
         varying vec3  vCimDunya;
 
@@ -329,7 +334,14 @@ export function cimOlustur({
           float faz = dot(dunyaXZ, uRuzgarYonu) * uRuzgarOlcek + uZaman * uRuzgarHiz + iFaz * 0.3;
           float esinti = sin(faz) * 0.6 + sin(faz * 0.5 + 1.7) * 0.4;
           float titreme = sin(uZaman * 7.0 + iFaz * 3.0) * 0.12;
-          vec2 ruzgarKaymasi = uRuzgarYonu * (esinti + titreme) * uRuzgarGuc * (t * t) * boy;
+          // Hamle: ruzgar yonunde ilerleyen, ruzgara dik uzanan genis dalgalar.
+          vec2 ruzgarDik = vec2(-uRuzgarYonu.y, uRuzgarYonu.x);
+          vec2 hamleP = vec2((dot(dunyaXZ, uRuzgarYonu) - uZaman * uHamleHiz) * 0.11, dot(dunyaXZ, ruzgarDik) * 0.045);
+          float hamle = smoothstep(0.38, 0.72, katmanliGurultu(hamleP));
+          float yatma = (esinti + titreme) * uRuzgarGuc * (1.0 + hamle) + hamle * uHamleGuc;
+          vec2 ruzgarKaymasi = uRuzgarYonu * yatma * (t * t) * boy;
+          pD.y *= 1.0 - 0.38 * min(yatma * yatma, 1.0) * t; // yatan yaprak uzamasin
+          vHamle = hamle;
 
           float zemin = zeminYuksekligi(dunyaXZ) - 0.03; // hafif gom: arazi ucgenlerinden tasma olmasin
           gKonum = vec3(dunyaXZ.x + pD.x + ruzgarKaymasi.x,
@@ -375,6 +387,7 @@ export function cimOlustur({
         uniform vec3  uKameraKonum;
         varying float vT;
         varying float vRenk;
+        varying float vHamle;
         varying vec3  vCimDunya;
         `
       )
@@ -384,6 +397,7 @@ export function cimOlustur({
         vec3 cimRengi = mix(uRenkTaban, uRenkUc, vT);
         cimRengi *= mix(1.0 - uRenkVaryasyon, 1.0 + uRenkVaryasyon, vRenk);
         cimRengi *= mix(0.85, 1.0, smoothstep(0.0, 0.35, vT)); // tabanda hafif golge
+        cimRengi *= 1.0 + 0.22 * vHamle * vT; // yatan otlar isigi yakalar
         diffuseColor.rgb = cimRengi;
         `
       )
@@ -404,7 +418,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v5";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v6";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor

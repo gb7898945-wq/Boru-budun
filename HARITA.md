@@ -47,7 +47,9 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Telefon testi bekliyor: taş kalkınca toprak izi (nemli/kuru tonlar, zemine oturuyor mu, üstünde çim yok).
 - Telefon testi bekliyor: gömülü taşlar (orta/büyüklerin ~%40'ı) ve kalkınca çukur (en çok 32 açık çukur; arazi gölgelendiricisi yamalandı).
 - Telefon testi bekliyor: taş-taş çarpışması (itilen taş diğerini iter, büyük/gömülüde durur, yığın kendiliğinden dağılmaz).
-- Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
+- Telefon testi bekliyor: yığınlarda taşlar iç içe geçmiyor (`tas.js`; yerleşim ve düşme `temasYuksekligi` ile alttaki taşlara oturur; bakılacak: havada duran taş var mı, tekmeleyince düşüş, açılış süresi).
+- Telefon testi bekliyor: çimde dalga dalga rüzgâr hamlesi (`cim.js`, `uHamleGuc`/`uHamleHiz`; bakılacak: dalga görünüyor mu, FPS).
+- Headless Chromium + SwiftShader varsa sahne gerçekten çizdirilebilir (FPS ölçülemez). Yoksa yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
 1. Dağlar/tepeler  ← SIRADAKİ (aşama 2 telefonda onaylanınca)
