@@ -38,6 +38,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- Sürüm etiketi `taş-3` (`index.html`; her teslimde artır). Taşlar görselde en çok 7 cm oturtulur (`tas.js` `oturmaPayi`). Kullanıcı süzülen taş bildirdi; `taş-3` ile telefonda doğrulanacak.
 - Taşlar elle yazılmış temas hesabından Rapier'a geçirildi (üst üste taşlar havada kalıyordu). Aşağıdaki eski taş maddelerinin yerine geçer; telefon testi bekliyor (temas, devrilme, tekme, açılış süresi, FPS).
 - Telefon testi (17.12.2026): takılma yok. Havada taş vardı ve taşlar yuvarlanmıyordu → `tas.js` düzeltildi (zemin = çizilen arazi üçgeni; itilen her taş hız alır, yokuşta hızlanır), yeniden test bekliyor. Kelebek/çekirge henüz görülemedi (kullanıcı için sorun değil).
 - Telefonda doğrulandı: arazi, yürüme/bakma. Çim ve çiçek, kullanıcı geri bildirimiyle (çok uzun, seyrek, bazı yerler çıplak) yeniden ayarlandı: çim ~10-24 cm, her yerde var (maske asla 0 değil), ~255/m² (dokunmatik ~125/m²); çiçek ~20-33 cm, baş ~5-8 cm. Yeniden telefon testi bekliyor.

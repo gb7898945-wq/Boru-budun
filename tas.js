@@ -262,6 +262,10 @@ function araziYuzeyi(x, z, haritaBoyutu, normal) {
 const gecici = new THREE.Vector3();
 const zeminYuzeyi = (x, z, haritaBoyutu) => araziYuzeyi(x, z, haritaBoyutu, gecici);
 
+// Görünen taş, fizik gövdesinden biraz aşağıda çizilir: tek köşeyle değen taş
+// havada gibi görünmesin, temas ettiği yere hafifçe otursun.
+const oturmaPayi = (olcekY, yassilik) => Math.min(0.07, olcekY * yassilik * 0.25);
+
 // Fizik zemini: harita.js'deki arazi agiyla ayni ucgenler.
 function fizikDunyasiKur(haritaBoyutu) {
   const dunya = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -351,7 +355,9 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       gomme = Math.min(0.45, 2 * (0.45 + gommeZari() * 0.25) * olcek.y * cesit.yassilik);
     }
     konum.set(x, y - gomme, z);
-    matris.compose(konum, donus, olcek);
+    const gorunen = konum.clone();
+    if (!gomme) gorunen.y -= oturmaPayi(olcek.y, cesit.yassilik);
+    matris.compose(gorunen, donus, olcek);
 
     // Serpinti: büyük ve gömülü taşlar, oyuncu dokunana kadar sabit.
     const govdeTuru = yigin || (!gomme && yaricap < AGIR) ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
@@ -593,13 +599,15 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   let birikim = 0;
   let maskeEskidi = false;
 
+  const gorunenKonum = new THREE.Vector3();
   function esitle(tasi, degisen) {
     const p = tasi.govde.translation(), q = tasi.govde.rotation();
     tasi.konum.set(p.x, p.y, p.z);
     tasi.donus.set(q.x, q.y, q.z, q.w);
     tasi.x = p.x;
     tasi.z = p.z;
-    ornekler[tasi.c].setMatrixAt(tasi.sira, matris.compose(tasi.konum, tasi.donus, tasi.olcek));
+    gorunenKonum.copy(tasi.konum).y -= oturmaPayi(tasi.olcek.y, tasi.yassilik);
+    ornekler[tasi.c].setMatrixAt(tasi.sira, matris.compose(gorunenKonum, tasi.donus, tasi.olcek));
     degisen.add(ornekler[tasi.c]);
   }
 
