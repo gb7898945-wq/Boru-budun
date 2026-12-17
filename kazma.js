@@ -1,5 +1,6 @@
 // kazma.js - toprak kazma. Yalnizca kazilan arazi karesi ince izgarayla degistirilir.
 import * as THREE from "three";
+import { bolgeRengi } from "./harita.js";
 
 const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
 const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
@@ -49,7 +50,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
   const kareler = new Map();       // arazi karesi -> ince ag
   const daireler = [];             // cim maskesi icin
   const grup = new THREE.Group();
-  const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, roughness: 0.95 });
+  const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, vertexColors: true, roughness: 0.95 });
   // Kazilan yerde cim zemin dokusu yerine kodla uretilen toprak gosterilir.
   malzeme.onBeforeCompile = (golgeleyici) => {
     // aDerin: kazilan derinlik (m). Ucgen icinde dogrusal degistigi icin dik duvarda da
@@ -65,7 +66,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-4";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-5";
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
@@ -97,7 +98,8 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
       kareler.set(anahtar, ag);
       grup.add(ag);
     }
-    const konumlar = [], normaller = [], uvler = [], derinler = [], indisler = [];
+    const konumlar = [], normaller = [], uvler = [], derinler = [], renkler = [], indisler = [];
+    const renk = new THREE.Color();
     for (let s = 0; s <= INCE; s++) {
       for (let t = 0; t <= INCE; t++) {
         const i = ix * INCE + t, j = iz * INCE + s, u = t / INCE, v = s / INCE;
@@ -110,6 +112,8 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
         normaller.push(nx / boy, 1 / boy, nz / boy);
         uvler.push(i / (BOLME * INCE), 1 - j / (BOLME * INCE));
         derinler.push(oku(i, j));
+        bolgeRengi(x, z, renk);   // kazilmamis kisim cevresiyle ayni bolge rengi
+        renkler.push(renk.r, renk.g, renk.b);
         if (s < INCE && t < INCE) {
           const a = s * (INCE + 1) + t, b = a + INCE + 1;
           indisler.push(a, b, a + 1, b, b + 1, a + 1);
@@ -122,6 +126,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
     ag.geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normaller, 3));
     ag.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvler, 2));
     ag.geometry.setAttribute("aDerin", new THREE.Float32BufferAttribute(derinler, 1));
+    ag.geometry.setAttribute("color", new THREE.Float32BufferAttribute(renkler, 3));
     ag.geometry.setIndex(indisler);
   }
 

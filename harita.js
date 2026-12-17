@@ -1,4 +1,4 @@
-// harita.js — ARAZİ / HARİTA (v2, aşama 1/5)
+// harita.js — ARAZİ / HARİTA (v3, aşama 1/5: bölge bölge zemin)
 // Dış dosya/heightmap resmi yok: yükseklik ve doku tamamen koddan,
 // basit bir "değer gürültüsü" (value noise) ile üretiliyor.
 // yukseklik(x,z) başka dosyalardan da çağrılabilir (örn. bir nesneyi
@@ -42,21 +42,59 @@ export function yukseklik(x, z) {
   return genis * 9 + ince * 0.6;
 }
 
+
+// ---- Bölgeler: çayır, kuru bozkır, çıplak toprak, çakıl (yumuşak geçişli) ----
+// Bölge rengi köşe rengi olarak araziye verilir; zemin dokusu yalnız ince detay (nötr gri) taşır.
+// kazma.js aynı bolgeRengi'ni kullanır, böylece kazılan kare çevresiyle aynı renkte kalır.
+function duzgun(alt, ust, t) {
+  const k = Math.min(1, Math.max(0, (t - alt) / (ust - alt)));
+  return k * k * (3 - 2 * k);
+}
+
+const renkOlustur = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+const RENK_CAYIR = renkOlustur(84, 100, 44);
+const RENK_KURU = renkOlustur(150, 134, 80);
+const RENK_CIPLAK = renkOlustur(124, 94, 64);
+const RENK_CAKIL = renkOlustur(136, 130, 120);
+// Zemin dokusu nötr (ortalama ~0.69 doğrusal parlaklık) olduğu için köşe rengi bununla bölünür.
+const DOKU_DUZELTME = 1 / 0.69;
+
+const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0 };
+
+// (x,z) için kuru bozkır / çıplak toprak / çakıl ağırlıkları (0-1). Kalan yer çayırdır.
+export function bolgeAgirliklari(x, z, hedef = {}) {
+  const kurakGurultu = katmanliGurultu(x * 0.014 + 31.7, z * 0.014 - 17.3, 3);
+  const toprakGurultu = katmanliGurultu(x * 0.020 - 53.1, z * 0.020 + 9.4, 3);
+  const cakilGurultu = katmanliGurultu(x * 0.022 + 71.3, z * 0.022 + 43.9, 3);
+  // Oba çevresi (başlangıç noktası) çayır kalır.
+  const obaYakini = 1 - duzgun(18, 45, Math.hypot(x, z));
+  hedef.kuru = duzgun(0.44, 0.57, 1 - kurakGurultu) * (1 - 0.85 * obaYakini);
+  hedef.ciplak = duzgun(0.55, 0.67, toprakGurultu) * (1 - 0.9 * obaYakini);
+  hedef.cakil = duzgun(0.56, 0.68, cakilGurultu) * (1 - 0.9 * obaYakini);
+  return hedef;
+}
+
+// (x,z) için köşe/zemin rengi (doğrusal renk uzayı, doku düzeltmesi dahil). hedef: THREE.Color
+export function bolgeRengi(x, z, hedef) {
+  const a = bolgeAgirliklari(x, z, bolgeGecici);
+  hedef.copy(RENK_CAYIR).lerp(RENK_KURU, a.kuru).lerp(RENK_CIPLAK, a.ciplak).lerp(RENK_CAKIL, a.cakil);
+  const degisim = 0.88 + 0.24 * katmanliGurultu(x * 0.05 + 5.5, z * 0.05 - 8.2, 2);
+  return hedef.multiplyScalar(degisim * DOKU_DUZELTME);
+}
+
 function araziDokusuUret() {
   const boyut = 512;
   const tuval = document.createElement("canvas");
   tuval.width = tuval.height = boyut;
   const ctx = tuval.getContext("2d");
   const goruntu = ctx.createImageData(boyut, boyut);
-  const cim = [86, 102, 45];
-  const toprak = [130, 112, 62];
+  // Nötr gri doku: renk bölgeden (köşe rengi) gelir, doku yalnız ince açık/koyu detay verir.
   for (let y = 0; y < boyut; y++) {
     for (let x = 0; x < boyut; x++) {
       const i = (y * boyut + x) * 4;
       const t = Math.max(0, Math.min(1, katmanliGurultu(x * 0.08, y * 0.08, 3)));
-      goruntu.data[i] = cim[0] + (toprak[0] - cim[0]) * t * 0.35;
-      goruntu.data[i + 1] = cim[1] + (toprak[1] - cim[1]) * t * 0.35;
-      goruntu.data[i + 2] = cim[2] + (toprak[2] - cim[2]) * t * 0.35;
+      const gri = 196 + 40 * t;
+      goruntu.data[i] = goruntu.data[i + 1] = goruntu.data[i + 2] = gri;
       goruntu.data[i + 3] = 255;
     }
   }
@@ -65,11 +103,19 @@ function araziDokusuUret() {
   ctx.lineWidth = 1.5;
   for (let i = 0; i < 6000; i++) {
     const x = tohumluRastgele(i, 1) * boyut, y = tohumluRastgele(i, 2) * boyut;
-    ctx.strokeStyle = tohumluRastgele(i, 3) < 0.6 ? "rgba(160,157,88,0.55)" : "rgba(52,66,26,0.5)";
+    ctx.strokeStyle = tohumluRastgele(i, 3) < 0.6 ? "rgba(255,255,255,0.30)" : "rgba(0,0,0,0.28)";
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + (tohumluRastgele(i, 4) - 0.5) * 8, y - 4 - tohumluRastgele(i, 5) * 8);
     ctx.stroke();
+  }
+  // Ufak taneler (kum/çakıl kırıntısı): her bölgede hafif görünür.
+  for (let i = 0; i < 2500; i++) {
+    const x = tohumluRastgele(i, 11) * boyut, y = tohumluRastgele(i, 12) * boyut;
+    ctx.fillStyle = tohumluRastgele(i, 13) < 0.5 ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 0.8 + tohumluRastgele(i, 14) * 1.4, 0.6 + tohumluRastgele(i, 15) * 1.0, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   const doku = new THREE.CanvasTexture(tuval);
   doku.wrapS = doku.wrapT = THREE.RepeatWrapping;
@@ -95,8 +141,20 @@ export function araziOlustur({ genislik = 300, derinlik = 300, segment = 160 } =
   }
   geometri.computeVertexNormals();
 
+  // Bölge renkleri köşe rengi olarak yazılır (çayır / kuru bozkır / çıplak toprak / çakıl).
+  const renkler = new Float32Array(pozisyon.count * 3);
+  const gecici = new THREE.Color();
+  for (let i = 0; i < pozisyon.count; i++) {
+    bolgeRengi(pozisyon.getX(i), pozisyon.getZ(i), gecici);
+    renkler[i * 3] = gecici.r;
+    renkler[i * 3 + 1] = gecici.g;
+    renkler[i * 3 + 2] = gecici.b;
+  }
+  geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
+
   const malzeme = new THREE.MeshStandardMaterial({
     map: araziDokusuUret(),
+    vertexColors: true,
     roughness: 0.95,
     metalness: 0.02,
   });
