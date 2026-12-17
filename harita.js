@@ -61,6 +61,35 @@ const DOKU_DUZELTME = 1 / 0.69;
 
 const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0 };
 
+// ---- Patikalar: obada kesişen, kıvrılarak uzayan iki toprak yol ----
+const RENK_YOL = renkOlustur(146, 116, 80);
+const YOL_IC = 1.2;  // tam toprak yarı genişliği (m)
+const YOL_DIS = 3.0; // çayıra karıştığı yarı genişlik (m)
+const kivrim1 = (x) => 14 * Math.sin(x * 0.022) + 6 * (Math.sin(x * 0.057 + 1.3) - Math.sin(1.3));
+const kivrim2 = (z) => 18 * (Math.sin(z * 0.017 + 2) - Math.sin(2)) + 5 * Math.sin(z * 0.063);
+
+// Eğriye yaklaşık dik uzaklık.
+function egriUzakligi(kivrim, t, deger) {
+  const egim = (kivrim(t + 0.5) - kivrim(t - 0.5));
+  return Math.abs(deger - kivrim(t)) / Math.hypot(1, egim);
+}
+
+// (x,z) noktasının yol olma derecesi (0 = yol değil, 1 = yolun ortası).
+export function yolAgirligi(x, z) {
+  const uzaklik = Math.min(egriUzakligi(kivrim1, x, z), egriUzakligi(kivrim2, z, x));
+  return 1 - duzgun(YOL_IC, YOL_DIS, uzaklik);
+}
+
+// Verilen kare pencereden geçen yol boyunca daireler (çimi yoldan uzak tutmak için).
+export function yolDaireleri(x0, z0, boy) {
+  const daireler = [];
+  for (let t = 0; t <= boy; t += 0.6) {
+    daireler.push({ x: x0 + t, z: kivrim1(x0 + t), yaricap: 1.3 });
+    daireler.push({ x: kivrim2(z0 + t), z: z0 + t, yaricap: 1.3 });
+  }
+  return daireler;
+}
+
 // (x,z) için kuru bozkır / çıplak toprak / çakıl ağırlıkları (0-1). Kalan yer çayırdır.
 export function bolgeAgirliklari(x, z, hedef = {}) {
   const kurakGurultu = katmanliGurultu(x * 0.014 + 31.7, z * 0.014 - 17.3, 3);
@@ -79,6 +108,7 @@ export function bolgeRengi(x, z, hedef) {
   const a = bolgeAgirliklari(x, z, bolgeGecici);
   hedef.copy(RENK_CAYIR).lerp(RENK_KURU, a.kuru).lerp(RENK_CIPLAK, a.ciplak).lerp(RENK_CAKIL, a.cakil);
   const degisim = 0.88 + 0.24 * katmanliGurultu(x * 0.05 + 5.5, z * 0.05 - 8.2, 2);
+  hedef.lerp(RENK_YOL, 0.92 * yolAgirligi(x, z));
   return hedef.multiplyScalar(degisim * DOKU_DUZELTME);
 }
 

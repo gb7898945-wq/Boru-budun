@@ -23,7 +23,7 @@
 //   // her karede: cim.guncelle(kamera.position, saat.elapsedTime);
 
 import * as THREE from "three";
-import { yukseklik } from "./harita.js";
+import { yukseklik, yolDaireleri } from "./harita.js";
 
 // Basit, tekrarlanabilir rastgele sayı üreticisi (her açılışta aynı çim dağılımı).
 function tohumluUretec(tohum) {
@@ -226,7 +226,8 @@ export function cimOlustur({
     const piksel = PENCERE / engelBoyutu;
     const sira = (deger) => Math.max(0, Math.min(engelBoyutu - 1, Math.floor(deger / piksel)));
     engelVeri.fill(0);
-    for (const { x, z, yaricap } of engelDaireleri) {
+    const yollar = yolDaireleri(pencereBasi.x, pencereBasi.y, PENCERE);
+    for (const { x, z, yaricap } of [...engelDaireleri, ...yollar]) {
       const erim = yaricap + pay;
       const yerelX = x - pencereBasi.x, yerelZ = z - pencereBasi.y;
       if (yerelX + erim < 0 || yerelZ + erim < 0 || yerelX - erim > PENCERE || yerelZ - erim > PENCERE) continue;
