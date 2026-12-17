@@ -225,6 +225,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   // Çeşit başına matris ve renk listeleri.
   const cesitler = KAYA_CESITLERI.map(() => ({ matrisler: [], renkler: [] }));
   let yerlesen = 0;
+  const daireler = []; // her taşın zeminde kapladığı alan: { x, z, yaricap }
 
   const konum = new THREE.Vector3();
   const donus = new THREE.Quaternion();
@@ -265,6 +266,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     donus.setFromEuler(euler);
     olcek.set(yariCap * aralik(0.85, 1.15), yariCap * aralik(0.9, 1.1), yariCap * aralik(0.85, 1.15));
     matris.compose(konum, donus, olcek);
+    daireler.push({ x, z, yaricap: 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ) });
 
     // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
     const parlaklik = aralik(0.72, 1.05);
@@ -359,5 +361,5 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     grup.add(mesh);
   });
 
-  return { mesh: grup };
+  return { mesh: grup, daireler };
 }

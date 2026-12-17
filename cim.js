@@ -175,6 +175,35 @@ export function cimOlustur({
     uRuzgarOlcek: { value: 0.18 },
   };
 
+  // Tas maskesi: her piksel tasin kenarina uzakligi tutar (0.5 = tam kenar, buyuk = icerde).
+  const engelBoyutu = 2048;
+  const engelVeri = new Uint8Array(engelBoyutu * engelBoyutu);
+  const engelDokusu = new THREE.DataTexture(engelVeri, engelBoyutu, engelBoyutu, THREE.RedFormat);
+  engelDokusu.magFilter = engelDokusu.minFilter = THREE.LinearFilter;
+  engelDokusu.needsUpdate = true;
+  uniformlar.uEngelHaritasi = { value: engelDokusu };
+
+  function engelAyarla(daireler) {
+    const pay = 0.25; // kenarin iki yaninda kodlanan mesafe (m)
+    const piksel = haritaBoyutu / engelBoyutu;
+    const sira = (deger) => Math.max(0, Math.min(engelBoyutu - 1, Math.floor((deger + haritaBoyutu / 2) / piksel)));
+    engelVeri.fill(0);
+    for (const { x, z, yaricap } of daireler) {
+      const erim = yaricap + pay;
+      for (let j = sira(z - erim); j <= sira(z + erim); j++) {
+        for (let i = sira(x - erim); i <= sira(x + erim); i++) {
+          const px = (i + 0.5) * piksel - haritaBoyutu / 2;
+          const pz = (j + 0.5) * piksel - haritaBoyutu / 2;
+          const uzaklik = Math.hypot(px - x, pz - z) - yaricap;
+          const deger = Math.round(255 * Math.max(0, Math.min(1, 0.5 - uzaklik / (2 * pay))));
+          const sirasi = j * engelBoyutu + i;
+          if (deger > engelVeri[sirasi]) engelVeri[sirasi] = deger;
+        }
+      }
+    }
+    engelDokusu.needsUpdate = true;
+  }
+
   const malzeme = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.55,
@@ -200,6 +229,7 @@ export function cimOlustur({
 
         uniform float uZaman;
         uniform sampler2D uEzikHaritasi;
+        uniform sampler2D uEngelHaritasi;
         uniform vec2  uKameraXZ;
         uniform sampler2D uYukseklikHaritasi;
         uniform float uHaritaBoyutu;
@@ -265,7 +295,10 @@ export function cimOlustur({
           // Orttu maskesi: yamalar halinde buyuyen cim.
           float n = katmanliGurultu(dunyaXZ * uMaskeOlcek + vec2(3.7, 9.1));
           float maske = mix(0.7, 1.0, smoothstep(uMaskeEsik - 0.1, uMaskeEsik + 0.1, n)); // asla 0 olmaz
-          float olcek = maske * yakinlik * haritaIci;
+          // Tasin altinda cim bitmez.
+          vec2 engelUv = (dunyaXZ + uHaritaBoyutu * 0.5) / uHaritaBoyutu;
+          float engel = texture2D(uEngelHaritasi, engelUv).r;
+          float olcek = maske * yakinlik * haritaIci * (1.0 - smoothstep(0.46, 0.54, engel));
 
           float boy = uBoy * iBoy * olcek;
           float en = uEn * iEn * (1.0 - t) * (0.7 + 0.3 * (1.0 - t)) * olcek;
@@ -309,6 +342,14 @@ export function cimOlustur({
           vec2 itme = vec2(cos(iFaz), sin(iFaz));
           gKonum.y = mix(gKonum.y, zemin + 0.04 * t, ezme * 0.9);
           gKonum.xz += itme * ezme * boy * t * 0.8;
+          // Tasa degen yapraklar tastan disa dogru egilir.
+          if (engel > 0.05) {
+            float adim = 0.15 / uHaritaBoyutu;
+            vec2 egimYonu = vec2(
+              texture2D(uEngelHaritasi, engelUv + vec2(adim, 0.0)).r - texture2D(uEngelHaritasi, engelUv - vec2(adim, 0.0)).r,
+              texture2D(uEngelHaritasi, engelUv + vec2(0.0, adim)).r - texture2D(uEngelHaritasi, engelUv - vec2(0.0, adim)).r);
+            gKonum.xz -= egimYonu / max(length(egimYonu), 0.001) * min(engel * 2.0, 1.0) * boy * t * t * 0.9;
+          }
           gNormal = normalize(nD);
           vT = t;
           vRenk = iRenk;
@@ -393,6 +434,8 @@ export function cimOlustur({
 
   return {
     mesh,
+    // Taslar degisince yeniden cagrilir.
+    engelAyarla,
     // Mevsim dongusu icin: butun ezik cimi dogrultur.
     mevsimYenile() {
       ezikVeri.fill(0);

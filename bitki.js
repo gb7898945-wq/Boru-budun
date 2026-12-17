@@ -165,7 +165,26 @@ function cicekGeometrisi(rastgele, tacRengi) {
 }
 
 // Bitkileri kümeler halinde serper; başlangıç noktasının çevresini boş bırakır.
-function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaricapi, olcekAraligi, yakinKume = 0 }) {
+// Taşın kapladığı alana denk gelen bitki, taşın kenarının dışına kaydırılır.
+function tastanCikar(x, z, engeller, pay) {
+  for (let tur = 0; tur < 6; tur++) {
+    let tasindi = false;
+    for (const engel of engeller) {
+      const sinir = engel.yaricap + pay;
+      const dx = x - engel.x, dz = z - engel.z;
+      const uzaklik = Math.hypot(dx, dz);
+      if (uzaklik >= sinir) continue;
+      const aci = uzaklik > 0.001 ? Math.atan2(dz, dx) : tur;
+      x = engel.x + Math.cos(aci) * (sinir + 0.005);
+      z = engel.z + Math.sin(aci) * (sinir + 0.005);
+      tasindi = true;
+    }
+    if (!tasindi) break;
+  }
+  return [x, z];
+}
+
+function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaricapi, olcekAraligi, yakinKume = 0, engeller = [], pay = 0.05 }) {
   const mesh = new THREE.InstancedMesh(geometri, malzeme, adet);
   const yardimci = new THREE.Object3D();
   let kumeX = 0, kumeZ = 0;
@@ -182,8 +201,11 @@ function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaric
         kumeZ = (rastgele() * 2 - 1) * yariAlan;
       } while (Math.hypot(kumeX, kumeZ) < kumeYaricapi + 4);
     }
-    const x = kumeX + (rastgele() - 0.5) * 2 * kumeYaricapi;
-    const z = kumeZ + (rastgele() - 0.5) * 2 * kumeYaricapi;
+    const [x, z] = tastanCikar(
+      kumeX + (rastgele() - 0.5) * 2 * kumeYaricapi,
+      kumeZ + (rastgele() - 0.5) * 2 * kumeYaricapi,
+      engeller, pay
+    );
     yardimci.position.set(x, yukseklik(x, z) - 0.04, z);
     yardimci.rotation.y = rastgele() * Math.PI * 2;
     yardimci.scale.setScalar(olcekAraligi[0] + rastgele() * (olcekAraligi[1] - olcekAraligi[0]));
@@ -195,7 +217,7 @@ function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaric
   return mesh;
 }
 
-export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
+export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   const oran = dokunmatik ? 0.5 : 1;
   const rastgele = tohumluUretec(1071);
@@ -205,7 +227,7 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
 
   const calilar = serp({
     geometri: caliGeometrisi(rastgele), malzeme, adet: Math.round(360 * oran), rastgele,
-    yariAlan, kumeBoyu: 4, kumeYaricapi: 3, olcekAraligi: [0.6, 1.5],
+    yariAlan, kumeBoyu: 4, kumeYaricapi: 3, olcekAraligi: [0.6, 1.5], engeller: tasDaireleri, pay: 0.2,
   });
   calilar.castShadow = true;
   calilar.receiveShadow = true;
@@ -215,7 +237,7 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
   for (const renk of [0x8a5cc2, 0xe8c52e, 0xe9e6da]) {
     const cicekler = serp({
       geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: Math.round(480 * oran), rastgele,
-      yariAlan, kumeBoyu: 18, kumeYaricapi: 3, yakinKume: 3, olcekAraligi: [0.8, 1.3],
+      yariAlan, kumeBoyu: 18, kumeYaricapi: 3, yakinKume: 3, olcekAraligi: [0.8, 1.3], engeller: tasDaireleri,
     });
     cicekler.receiveShadow = true;
     grup.add(cicekler);

@@ -72,11 +72,12 @@ sahne.add(arazi);
 const cim = cimOlustur({ gunesIsigi: { position: gunesYonu } }); // çim yalnız ışık yönünü kullanır
 sahne.add(cim.mesh);
 
-const bitki = bitkiOlustur();
-sahne.add(bitki.mesh);
-
 const tas = tasOlustur();
 sahne.add(tas.mesh);
+cim.engelAyarla(tas.daireler);
+
+const bitki = bitkiOlustur({ tasDaireleri: tas.daireler });
+sahne.add(bitki.mesh);
 
 const bocek = bocekOlustur({ cicekler: bitki.mesh.children.slice(1) });
 sahne.add(bocek.mesh);
