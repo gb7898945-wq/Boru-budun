@@ -210,6 +210,51 @@ function kayaGeometrisiUret(cesit, ayrinti) {
 }
 
 // ---------------------------------------------------------------------------
+// Toprak izi: kalkan taşın altında kalan, kenarı düzensiz ve yumuşak toprak.
+// ---------------------------------------------------------------------------
+
+function toprakDokusuUret() {
+  const boyut = 128;
+  const tuval = document.createElement("canvas");
+  tuval.width = tuval.height = boyut;
+  const ctx = tuval.getContext("2d");
+  const goruntu = ctx.createImageData(boyut, boyut);
+  for (let y = 0; y < boyut; y++) {
+    for (let x = 0; x < boyut; x++) {
+      const tane = donguluGurultu(x / 4, y / 4, 32, 51) * 0.6 + donguluGurultu(x / 2, y / 2, 64, 57) * 0.4;
+      const kenar = Math.hypot(x - 63.5, y - 63.5) / 64 + (donguluGurultu(x / 16, y / 16, 8, 61) - 0.5) * 0.3;
+      const i = (y * boyut + x) * 4;
+      const ton = 0.65 + tane * 0.7;
+      goruntu.data[i] = 255 * Math.min(1, ton);
+      goruntu.data[i + 1] = 250 * Math.min(1, ton);
+      goruntu.data[i + 2] = 245 * Math.min(1, ton);
+      goruntu.data[i + 3] = 255 * Math.max(0, Math.min(1, (0.98 - kenar) / 0.18));
+    }
+  }
+  ctx.putImageData(goruntu, 0, 0);
+  const doku = new THREE.CanvasTexture(tuval);
+  doku.colorSpace = THREE.SRGBColorSpace;
+  return doku;
+}
+
+// Arazi ağının (harita.js: 300 m, 160 bölme) gerçek üçgen yüzeyi: iz yere tam otursun.
+function araziYuzeyi(x, z, haritaBoyutu, normal) {
+  const hucre = haritaBoyutu / 160;
+  const i = Math.floor((x + haritaBoyutu / 2) / hucre), j = Math.floor((z + haritaBoyutu / 2) / hucre);
+  const x0 = i * hucre - haritaBoyutu / 2, z0 = j * hucre - haritaBoyutu / 2;
+  const u = (x - x0) / hucre, v = (z - z0) / hucre;
+  const h10 = yukseklik(x0 + hucre, z0), h01 = yukseklik(x0, z0 + hucre);
+  if (u + v <= 1) {
+    const h00 = yukseklik(x0, z0);
+    normal.set(h00 - h10, hucre, h00 - h01).normalize();
+    return h00 + (h10 - h00) * u + (h01 - h00) * v;
+  }
+  const h11 = yukseklik(x0 + hucre, z0 + hucre);
+  normal.set(h01 - h11, hucre, h10 - h11).normalize();
+  return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+}
+
+// ---------------------------------------------------------------------------
 // Dağılım ve oluşturma
 // ---------------------------------------------------------------------------
 
@@ -270,7 +315,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       x, z, yaricap: 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ),
       c, sira: cesitler[c].matrisler.length, yariCap, yassilik: cesit.yassilik,
       konum: konum.clone(), donus: donus.clone(), olcek: olcek.clone(),
-      vx: 0, vz: 0, dususHizi: 0, aktif: false,
+      vx: 0, vz: 0, dususHizi: 0, aktif: false, izVar: false,
     });
 
     // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
@@ -368,6 +413,47 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     grup.add(mesh);
   });
 
+  // ---- Toprak izleri: nemli (koyu, parlak) ve kuru (açık, mat) ----
+  const izler = []; // çim bitmeyen eski taş yerleri: { x, z, yaricap }
+  const izGeometrisi = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
+  const toprakDokusu = toprakDokusuUret();
+  const izMeshi = (renkKodu, puruz) => {
+    const mesh = new THREE.InstancedMesh(izGeometrisi, new THREE.MeshStandardMaterial({
+      color: renkKodu, map: toprakDokusu, roughness: puruz, metalness: 0,
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }), daireler.length);
+    mesh.count = 0;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    grup.add(mesh);
+    return mesh;
+  };
+  const nemliIz = izMeshi(0x2e1d10, 0.55);
+  const kuruIz = izMeshi(0x6e5034, 1.0);
+  const yukariYon = new THREE.Vector3(0, 1, 0);
+  const zeminNormali = new THREE.Vector3();
+  const izNesnesi = new THREE.Object3D();
+
+  function izBirak(tasi) {
+    const { x, z, yaricap } = tasi;
+    izler.push({ x, z, yaricap });
+    // Alçak yerler ve bazı bölgeler nemli kalır.
+    const nem = gurultu2(x * 0.06, z * 0.06, 71) * 0.65 + (1 - yukseklik(x, z) / 9.6) * 0.35;
+    const mesh = nem > 0.52 ? nemliIz : kuruIz;
+    const y = araziYuzeyi(x, z, haritaBoyutu, zeminNormali);
+    izNesnesi.position.set(x, y + 0.008, z);
+    izNesnesi.quaternion.setFromUnitVectors(yukariYon, zeminNormali);
+    izNesnesi.rotateY(Math.random() * Math.PI * 2);
+    izNesnesi.scale.setScalar(yaricap * 1.25);
+    izNesnesi.updateMatrix();
+    const ton = 0.85 + Math.random() * 0.3;
+    mesh.setMatrixAt(mesh.count, izNesnesi.matrix);
+    mesh.setColorAt(mesh.count, renk.setRGB(ton, ton * (0.95 + Math.random() * 0.1), ton));
+    mesh.count++;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+  }
+
   // ---- Hareket: kütle yarıçapın küpüyle artar ----
   const OYUNCU_YARICAPI = 0.25;
   const AGIR = 0.3; // bu yarıçaptan büyük taş kımıldamaz
@@ -395,6 +481,11 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   function kaydir(tasi, dx, dz) {
     const yol = Math.hypot(dx, dz);
     if (yol < 1e-5) return;
+    // İlk kımıldamada, yere oturan taş eski yerinde toprak izi bırakır.
+    if (!tasi.izVar) {
+      tasi.izVar = true;
+      if (tasi.konum.y <= oturmaYuksekligi(tasi) + 0.03) izBirak(tasi);
+    }
     tasi.x = Math.max(-sinir, Math.min(sinir, tasi.x + dx));
     tasi.z = Math.max(-sinir, Math.min(sinir, tasi.z + dz));
     if (tasi.c !== 2) { // yassı taş yuvarlanmaz, yalnız kayar
@@ -471,5 +562,5 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     return false;
   }
 
-  return { mesh: grup, daireler, guncelle };
+  return { mesh: grup, daireler, izler, guncelle };
 }
