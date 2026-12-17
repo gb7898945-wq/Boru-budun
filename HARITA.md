@@ -31,28 +31,28 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `harita.js` — `yukseklik(x,z)` (zemin yüksekliği, her yerden çağrılır), `araziOlustur({genislik=300, derinlik=300, segment=160})`. Harita x,z ∈ [-150,150], yükseklik ≈ 0–10 m.
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
+- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh }` (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~400 taş (dokunmatikte ~200), çeşit başına 320 üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
 - Telefonda doğrulandı: arazi, yürüme/bakma, çim (çim tamamlandı).
-- Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`).
+- Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `IcosahedronGeometry` detayı azaltılır).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Taş ve kayalar  ← SIRADAKİ
-3. Böcekler (kelebek, çekirge)
+1. Böcekler (kelebek, çekirge)  ← SIRADAKİ
 4. Yerleşim yerleri, dağlar/tepeler, nehirler
 5. Karakterler (insan, hayvan)
 6. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez; aynı aşamanın sonraki parçasına geçmek için beklenmez.
 
-## 6) SIRADAKİ İŞ: Taş ve kayalar → yeni dosya `tas.js`
-- `export function tasOlustur({ haritaBoyutu = 300 } = {})` → `{ mesh }` (varsa grup). `guncelle` gerekmez (statik).
-- 3 taş çeşidi: `IcosahedronGeometry` (detail 1) köşeleri gürültüyle bozulmuş, düzleştirilmiş; her biri ~300–500 üçgen. Çeşit başına bir `InstancedMesh`, toplam ~400 taş (dokunmatikte ~200).
-- Dağılım: tohumlu rastgele (aynı açılış = aynı dağılım); küme küme (gürültü maskesi); çoğu 0.1–0.5 m, birkaç kaya 1–2.5 m; rastgele dönüş/ölçek; zemine `yukseklik(x,z)` ile oturt, hafifçe göm; başlangıç noktasının (0,0) 6 m çevresi boş.
-- Malzeme: Canvas ile üretilmiş gri-kahve kaya dokusu (gürültü + çatlak çizgileri), `roughness ≈ 0.9`, `castShadow` + `receiveShadow`.
-- `ana.js`'e entegre et, `index.html` `moduller` listesine `"tas"` ekle.
-- Bitti sayılır: söz dizimi geçer, three 0.160 sınıfları doğrulanmış, FPS bütçesi korunmuş (toplam ≲ 150k üçgen ek yük).
+## 6) SIRADAKİ İŞ: Böcekler → yeni dosya `bocek.js`
+- `export function bocekOlustur({ haritaBoyutu = 300 } = {})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`.
+- Kelebek: ~30 (dokunmatikte ~15), `InstancedMesh` ile iki kanatlı ince geometri (kanat çırpma köşegen/dönüşle gölgelendiricide veya her karede matrisle), Canvas ile üretilmiş kanat dokusu (3 renk çeşidi), çiçekler üzerinde dolaşan yumuşak rota (zamana bağlı sinüs yolu), `yukseklik(x,z)` + 0.5–2 m yükseklik.
+- Çekirge: ~25 (dokunmatikte ~12), küçük gövde+arka bacak geometrisi; oyuncu 3 m yaklaşınca kısa bir zıplama.
+- Yalnızca oyuncuya yakın (~60 m) örnekler güncellenir/çizilir; mobil FPS bütçesi: toplam ≲ 20k üçgen.
+- `ana.js`'e entegre et (döngüye `bocek.guncelle`), `index.html` `moduller` listesine `"bocek"` ekle.
+- Bitti sayılır: söz dizimi geçer, three 0.160 sınıfları doğrulanmış, FPS bütçesi korunmuş.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.

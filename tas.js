@@ -1,0 +1,343 @@
+// tas.js — TAŞ VE KAYALAR (aşama 2/5, parça: taş/kaya)
+// Dış model/resim yok: geometri ve doku tamamen koddan üretilir.
+// Kullanım: const tas = tasOlustur(); sahne.add(tas.mesh);   (statik; guncelle gerekmez)
+//
+// Bütçe: 3 kaya çeşidi x ~320 üçgen. Çeşit başına tek InstancedMesh (3 çizim çağrısı).
+// Masaüstünde ~400 taş (~128k üçgen), dokunmatik ekranda ~200 taş (~64k üçgen).
+
+import * as THREE from "three";
+import { yukseklik } from "./harita.js";
+
+// ---------------------------------------------------------------------------
+// Yardımcılar: tohumlu rastgele + gürültü (aynı açılış = aynı dağılım)
+// ---------------------------------------------------------------------------
+
+function tohumluUretec(tohum) {
+  let durum = tohum >>> 0;
+  return () => {
+    durum = (durum + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(durum ^ (durum >>> 15), durum | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Tam sayı ızgara noktası için 0..1 arası sabit değer.
+function karma(i, j, k, tohum) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1440662683) ^ Math.imul(tohum, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+const yumusat = (t) => t * t * (3 - 2 * t);
+const karistir = (a, b, t) => a + (b - a) * t;
+
+function gurultu2(x, z, tohum) {
+  const x0 = Math.floor(x), z0 = Math.floor(z);
+  const ux = yumusat(x - x0), uz = yumusat(z - z0);
+  return karistir(
+    karistir(karma(x0, z0, 0, tohum), karma(x0 + 1, z0, 0, tohum), ux),
+    karistir(karma(x0, z0 + 1, 0, tohum), karma(x0 + 1, z0 + 1, 0, tohum), ux),
+    uz
+  );
+}
+
+function gurultu3(x, y, z, tohum) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
+  const ux = yumusat(x - x0), uy = yumusat(y - y0), uz = yumusat(z - z0);
+  const alt = (zz) =>
+    karistir(
+      karistir(karma(x0, y0, zz, tohum), karma(x0 + 1, y0, zz, tohum), ux),
+      karistir(karma(x0, y0 + 1, zz, tohum), karma(x0 + 1, y0 + 1, zz, tohum), ux),
+      uy
+    );
+  return karistir(alt(z0), alt(z0 + 1), uz);
+}
+
+// Doku için "dikişsiz" (kenarları birbirine bağlanan) gürültü: periyot kadar ızgara.
+function donguluGurultu(x, y, periyot, tohum) {
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  const ux = yumusat(x - x0), uy = yumusat(y - y0);
+  const dongu = (n) => ((n % periyot) + periyot) % periyot;
+  return karistir(
+    karistir(karma(dongu(x0), dongu(y0), 0, tohum), karma(dongu(x0 + 1), dongu(y0), 0, tohum), ux),
+    karistir(karma(dongu(x0), dongu(y0 + 1), 0, tohum), karma(dongu(x0 + 1), dongu(y0 + 1), 0, tohum), ux),
+    uy
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Kaya dokusu (Canvas): gri-kahve zemin, benekler, likenli lekeler, çatlaklar
+// ---------------------------------------------------------------------------
+
+function kayaDokusuUret(rastgele) {
+  const boyut = 256;
+  const tuval = document.createElement("canvas");
+  tuval.width = tuval.height = boyut;
+  const ctx = tuval.getContext("2d");
+  const goruntu = ctx.createImageData(boyut, boyut);
+
+  for (let y = 0; y < boyut; y++) {
+    for (let x = 0; x < boyut; x++) {
+      const u = x / boyut, v = y / boyut;
+      const buyuk = donguluGurultu(u * 4, v * 4, 4, 3);
+      const orta = donguluGurultu(u * 16, v * 16, 16, 7);
+      const ince = donguluGurultu(u * 64, v * 64, 64, 13);
+      const ton = buyuk * 0.5 + orta * 0.3 + ince * 0.2;
+
+      let r = 88 + ton * 84;
+      let g = 82 + ton * 76;
+      let b = 72 + ton * 66;
+
+      // Likenli, yosunumsu sarı-yeşil lekeler (seyrek)
+      const liken = donguluGurultu(u * 8 + 0.5, v * 8 + 0.5, 8, 29);
+      if (liken > 0.7) {
+        const pay = Math.min(1, (liken - 0.7) * 3) * 0.55;
+        r = karistir(r, 118, pay);
+        g = karistir(g, 124, pay);
+        b = karistir(b, 66, pay);
+      }
+
+      const benek = (rastgele() - 0.5) * 22; // ince tanecik
+      const i = (y * boyut + x) * 4;
+      goruntu.data[i] = Math.max(0, Math.min(255, r + benek));
+      goruntu.data[i + 1] = Math.max(0, Math.min(255, g + benek));
+      goruntu.data[i + 2] = Math.max(0, Math.min(255, b + benek));
+      goruntu.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(goruntu, 0, 0);
+
+  // Çatlak çizgileri: rastgele yürüyüşle kırık çizgi, ara sıra dallanma.
+  ctx.lineCap = "round";
+  const catlakCiz = (x, y, aci, parcaSayisi, kalinlik) => {
+    ctx.strokeStyle = "rgba(28,24,20,0.6)";
+    ctx.lineWidth = kalinlik;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let p = 0; p < parcaSayisi; p++) {
+      aci += (rastgele() - 0.5) * 1.1;
+      const uzunluk = 8 + rastgele() * 16;
+      x += Math.cos(aci) * uzunluk;
+      y += Math.sin(aci) * uzunluk;
+      ctx.lineTo(x, y);
+      if (rastgele() < 0.18 && kalinlik > 0.8) catlakCiz(x, y, aci + (rastgele() - 0.5) * 2.2, 3, kalinlik * 0.6);
+    }
+    ctx.stroke();
+  };
+  for (let c = 0; c < 14; c++) {
+    catlakCiz(rastgele() * boyut, rastgele() * boyut, rastgele() * Math.PI * 2, 4 + Math.floor(rastgele() * 5), 1.4);
+  }
+
+  const doku = new THREE.CanvasTexture(tuval);
+  doku.wrapS = doku.wrapT = THREE.RepeatWrapping;
+  doku.colorSpace = THREE.SRGBColorSpace;
+  doku.anisotropy = 4;
+  return doku;
+}
+
+// ---------------------------------------------------------------------------
+// Kaya geometrisi: ikosahedron (detay 3 = 320 üçgen) gürültüyle bozulur, yassıltılır.
+// ---------------------------------------------------------------------------
+
+// Üç kaya çeşidi. yassilik: yükseklik oranı, gerilme: yatay uzama.
+const KAYA_CESITLERI = [
+  { tohum: 11, genlik: 0.22, frekans: 1.3, yassilik: 0.72, gerilmeX: 1.0, gerilmeZ: 1.0, agirlik: 0.4 }, // yuvarlak taş
+  { tohum: 47, genlik: 0.34, frekans: 2.1, yassilik: 0.6, gerilmeX: 1.1, gerilmeZ: 0.9, agirlik: 0.35 }, // köşeli kaya
+  { tohum: 93, genlik: 0.2, frekans: 1.6, yassilik: 0.38, gerilmeX: 1.3, gerilmeZ: 1.0, agirlik: 0.25 }, // yassı taş
+];
+
+function kayaGeometrisiUret(cesit) {
+  const geometri = new THREE.IcosahedronGeometry(1, 3); // indexsiz: köşeler tekrarlı
+  const pozisyon = geometri.attributes.position;
+  const yon = new THREE.Vector3();
+
+  // Aynı konumdaki köşeler aynı değeri alır (gürültü yalnızca yöne bağlı) → yırtık yok.
+  for (let i = 0; i < pozisyon.count; i++) {
+    yon.fromBufferAttribute(pozisyon, i).normalize();
+    const p = cesit.frekans;
+    const n =
+      gurultu3(yon.x * p + 10, yon.y * p + 10, yon.z * p + 10, cesit.tohum) * 0.65 +
+      gurultu3(yon.x * p * 2.3 + 40, yon.y * p * 2.3 + 40, yon.z * p * 2.3 + 40, cesit.tohum + 1) * 0.35;
+    const olcek = 1 + (n - 0.5) * 2 * cesit.genlik;
+    pozisyon.setXYZ(
+      i,
+      yon.x * olcek * cesit.gerilmeX,
+      yon.y * olcek * cesit.yassilik,
+      yon.z * olcek * cesit.gerilmeZ
+    );
+  }
+
+  // Yüz normallerini hesapla, her yüze baskın eksene göre UV ver (kutu eşleme).
+  geometri.computeVertexNormals();
+  const normal = geometri.attributes.normal;
+  const uvDizisi = new Float32Array(pozisyon.count * 2);
+  for (let ucgen = 0; ucgen < pozisyon.count; ucgen += 3) {
+    const nx = Math.abs(normal.getX(ucgen)), ny = Math.abs(normal.getY(ucgen)), nz = Math.abs(normal.getZ(ucgen));
+    for (let k = 0; k < 3; k++) {
+      const i = ucgen + k;
+      const x = pozisyon.getX(i), y = pozisyon.getY(i), z = pozisyon.getZ(i);
+      let u, v;
+      if (ny >= nx && ny >= nz) { u = x; v = z; }
+      else if (nx >= nz) { u = z; v = y; }
+      else { u = x; v = y; }
+      uvDizisi[i * 2] = u * 0.8;
+      uvDizisi[i * 2 + 1] = v * 0.8;
+    }
+  }
+  geometri.setAttribute("uv", new THREE.BufferAttribute(uvDizisi, 2));
+
+  // Yumuşak (gerçekçi) gölgeleme: aynı konumdaki köşelerin normallerini ortala.
+  const toplam = new Map();
+  const anahtar = (i) =>
+    Math.round(pozisyon.getX(i) * 1e4) + "_" + Math.round(pozisyon.getY(i) * 1e4) + "_" + Math.round(pozisyon.getZ(i) * 1e4);
+  for (let i = 0; i < pozisyon.count; i++) {
+    const a = anahtar(i);
+    const t = toplam.get(a) || [0, 0, 0];
+    t[0] += normal.getX(i); t[1] += normal.getY(i); t[2] += normal.getZ(i);
+    toplam.set(a, t);
+  }
+  const yumusakNormal = new THREE.Vector3();
+  for (let i = 0; i < pozisyon.count; i++) {
+    const t = toplam.get(anahtar(i));
+    yumusakNormal.set(t[0], t[1], t[2]).normalize();
+    normal.setXYZ(i, yumusakNormal.x, yumusakNormal.y, yumusakNormal.z);
+  }
+  normal.needsUpdate = true;
+  geometri.computeBoundingSphere();
+  return geometri;
+}
+
+// ---------------------------------------------------------------------------
+// Dağılım ve oluşturma
+// ---------------------------------------------------------------------------
+
+export function tasOlustur({ haritaBoyutu = 300 } = {}) {
+  const dokunmatik = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const hedefSayi = dokunmatik ? 200 : 400;
+  const rastgele = tohumluUretec(20261217);
+  const aralik = (alt, ust) => alt + (ust - alt) * rastgele();
+
+  const sinir = haritaBoyutu / 2 - 10; // kenardan 10 m içeride kal
+  const bosYaricap = 6; // başlangıç noktası (0,0) çevresi boş
+
+  // Çeşit başına matris ve renk listeleri.
+  const cesitler = KAYA_CESITLERI.map(() => ({ matrisler: [], renkler: [] }));
+  let yerlesen = 0;
+
+  const konum = new THREE.Vector3();
+  const donus = new THREE.Quaternion();
+  const olcek = new THREE.Vector3();
+  const euler = new THREE.Euler();
+  const matris = new THREE.Matrix4();
+  const renk = new THREE.Color();
+
+  function cesitSec() {
+    let kalan = rastgele();
+    for (let i = 0; i < KAYA_CESITLERI.length; i++) {
+      kalan -= KAYA_CESITLERI[i].agirlik;
+      if (kalan <= 0) return i;
+    }
+    return 0;
+  }
+
+  // boyut: taşın toplam genişliği (m). Zemine oturtur, hafifçe gömer.
+  function yerlestir(x, z, boyut) {
+    if (Math.abs(x) > sinir || Math.abs(z) > sinir) return false;
+    if (Math.hypot(x, z) < bosYaricap) return false;
+
+    const c = cesitSec();
+    const cesit = KAYA_CESITLERI[c];
+    const yariCap = boyut * 0.5;
+    const zemin = Math.min(
+      yukseklik(x, z),
+      yukseklik(x + yariCap, z),
+      yukseklik(x - yariCap, z),
+      yukseklik(x, z + yariCap),
+      yukseklik(x, z - yariCap)
+    );
+    // Dip, zeminin altında kalır (yaklaşık %20 gömülü).
+    konum.set(x, zemin + yariCap * cesit.yassilik * 0.6 + 0.005, z);
+
+    const egim = boyut > 1 ? 0.18 : 0.4;
+    euler.set((rastgele() - 0.5) * egim, rastgele() * Math.PI * 2, (rastgele() - 0.5) * egim);
+    donus.setFromEuler(euler);
+    olcek.set(yariCap * aralik(0.85, 1.15), yariCap * aralik(0.9, 1.1), yariCap * aralik(0.85, 1.15));
+    matris.compose(konum, donus, olcek);
+
+    // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
+    const parlaklik = aralik(0.72, 1.05);
+    renk.setRGB(
+      parlaklik * aralik(0.94, 1.06),
+      parlaklik * aralik(0.94, 1.06),
+      parlaklik * aralik(0.92, 1.08)
+    );
+
+    cesitler[c].matrisler.push(matris.clone());
+    cesitler[c].renkler.push(renk.clone());
+    yerlesen++;
+    return true;
+  }
+
+  // Küme maskesi: taşlar belli bölgelerde toplanır, aralar boş kalır.
+  function kumeOlasiligi(x, z) {
+    const kume = gurultu2(x * 0.022, z * 0.022, 5) * 0.7 + gurultu2(x * 0.09, z * 0.09, 9) * 0.3;
+    const t = Math.max(0, Math.min(1, (kume - 0.48) / 0.25));
+    return t * t + 0.04;
+  }
+
+  const enCokDeneme = hedefSayi * 120;
+  for (let deneme = 0; deneme < enCokDeneme && yerlesen < hedefSayi; deneme++) {
+    const x = aralik(-sinir, sinir);
+    const z = aralik(-sinir, sinir);
+    if (rastgele() > kumeOlasiligi(x, z)) continue;
+
+    // Boyut: çoğu küçük (0.1-0.5 m), bir kısmı orta (0.5-1 m), birkaç kaya (1-2.5 m).
+    const zar = rastgele();
+    let boyut;
+    if (zar < 0.03) boyut = aralik(1.0, 2.5);
+    else if (zar < 0.15) boyut = aralik(0.5, 1.0);
+    else boyut = 0.1 + 0.4 * rastgele() * rastgele();
+
+    if (!yerlestir(x, z, boyut)) continue;
+
+    // Büyük taşların dibinde birkaç ufak taş (gerçekçi serpinti).
+    if (boyut > 0.5) {
+      const ek = boyut > 1 ? 4 : 2;
+      for (let k = 0; k < ek && yerlesen < hedefSayi; k++) {
+        const aci = rastgele() * Math.PI * 2;
+        const uzaklik = boyut * aralik(0.7, 1.5);
+        yerlestir(x + Math.cos(aci) * uzaklik, z + Math.sin(aci) * uzaklik, aralik(0.1, 0.3));
+      }
+    }
+  }
+
+  // Ortak malzeme: tek doku, bump olarak da kullanılır (ek doku maliyeti yok).
+  const doku = kayaDokusuUret(tohumluUretec(77));
+  const malzeme = new THREE.MeshStandardMaterial({
+    map: doku,
+    bumpMap: doku,
+    bumpScale: 1.0,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+
+  const grup = new THREE.Group();
+  grup.userData.tip = "tas";
+  KAYA_CESITLERI.forEach((cesit, c) => {
+    const adet = cesitler[c].matrisler.length;
+    if (adet === 0) return;
+    const mesh = new THREE.InstancedMesh(kayaGeometrisiUret(cesit), malzeme, adet);
+    for (let i = 0; i < adet; i++) {
+      mesh.setMatrixAt(i, cesitler[c].matrisler[i]);
+      mesh.setColorAt(i, cesitler[c].renkler[i]);
+    }
+    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    grup.add(mesh);
+  });
+
+  return { mesh: grup };
+}
