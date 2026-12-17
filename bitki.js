@@ -236,8 +236,34 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
   });
   const matris = new THREE.Matrix4(), devrilme = new THREE.Quaternion(), olcek = new THREE.Vector3(), eksen = new THREE.Vector3();
 
+  // Calilar: engel olarak konum ve boyutlari saklanir.
+  const engeller = [];
+  const calilarAgi = grup.children[0];
+  for (let i = 0; i < calilarAgi.count; i++) {
+    calilarAgi.getMatrixAt(i, matris);
+    const boyut = new THREE.Vector3().setFromMatrixScale(matris).x;
+    engeller.push({ x: matris.elements[12], z: matris.elements[14], dal: 0.65 * boyut, govde: 0.28 * boyut });
+  }
+
   return {
     mesh: grup,
+    // Dallarin arasinda yavaslatir, sik govdenin icine sokmaz (kenarindan kayilir).
+    engelle(oyuncu, onceki) {
+      for (const { x, z, dal, govde } of engeller) {
+        let dx = oyuncu.x - x, dz = oyuncu.z - z;
+        let uzaklik = Math.hypot(dx, dz);
+        if (uzaklik >= dal) continue;
+        oyuncu.x = onceki.x + (oyuncu.x - onceki.x) * 0.4;
+        oyuncu.z = onceki.z + (oyuncu.z - onceki.z) * 0.4;
+        dx = oyuncu.x - x;
+        dz = oyuncu.z - z;
+        uzaklik = Math.hypot(dx, dz);
+        if (uzaklik < govde && uzaklik > 0.001) {
+          oyuncu.x = x + (dx / uzaklik) * govde;
+          oyuncu.z = z + (dz / uzaklik) * govde;
+        }
+      }
+    },
     // Mevsim dongusu icin: butun cicekleri ilk haline dondurur.
     mevsimYenile() {
       for (const { mesh, ogeler } of cicekler) {

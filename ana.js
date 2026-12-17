@@ -64,11 +64,14 @@ addEventListener("resize", () => {
 });
 
 const saat = new THREE.Clock();
+const oncekiKonum = new THREE.Vector3();
 
 function dongu() {
   requestAnimationFrame(dongu);
   const gecen = saat.getDelta();
+  oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen);
+  bitki.engelle(kamera.position, oncekiKonum);
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   olusturucu.render(sahne, kamera);
