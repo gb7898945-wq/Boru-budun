@@ -20,20 +20,31 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 ## 3) İnşa sırası (bu sırayı bozma)
 
-1. **Harita / arazi** — ⏳ ŞU AN BURADAYIZ, tamamlanmadı (`harita.js`).
-   - Zemin çeşitliliği: çayır, kuru bozkır, çıplak toprak, çakıl, tuzla, kumluk, bataklık; yol, patika, hayvan izi
-   - Zemin şekli: küçük çukur ve sırtlar, kuru dere yatakları, oba düzlükleri, doku tekrarını kıran çeşitleme
-   - Gökyüzü ve zaman: gökyüzü, bulut, pus, gece-gündüz, mevsim, kar, yağmurda ıslanma/çamur, büyüyen harita (parça parça)
-   - Ayrıntı: su birikintisi, toz, kalıcı ayak izi (çamur/kar/kum), çatlak toprak, karınca yuvası, köstebek tümseği, kemik, kuru kütük
-   - Oyuna etkisi: yüzeye göre hız ve adım sesi, kazıda katmanlar (toprak/kil/taş), kazıda eski eşyalar
-   - Düzen: adlandırılmış bölgeler (yaylak, kışlak, kutlu alan), küçük harita ve pusula, güneş/yıldızla yön, yalnız ağaç ve dikili taş
-   - Görsel: Sky gökyüzü, ACES ton eşleme ve pozlama, ortam ışığı, pus, yumuşak gölge, kodla normal/pürüzlülük, büyük ölçekli renk değişimi, yakın çakıl/ot kırıntısı, bulut gölgesi, polen/toz, çimde arkadan ışık; bloom/SSAO en sona (FPS)
-2. **Bitki, böcek, küçük nesneler** — ⏸ beklemede.
+1. **Harita / arazi** — devam ediyor, **tamamlanmadı**.
+2. Bitki, böcek, küçük nesneler — beklemede.
 3. Yerleşim yerleri, dağlar, tepeler, nehirler.
 4. Karakterler (insan, hayvan).
 5. Olay hikâyeleri, konuşmalar, görevler.
 
-Bir aşama telefonda temel haliyle denenip onaylanmadan bir sonrakine geçilmez.
+### Alt başlık kuralı (HER AŞAMA İÇİN GEÇERLİ)
+
+- Her aşama alt başlıklara bölünür; alt başlıklar **sırayla ve tek tek** yapılır.
+- Bir alt başlık telefonda denenip kullanıcı onaylamadan sıradakine geçilmez.
+- İlk taslak ya da teslim edilen kod "bitti" sayılmaz. Yalnızca kullanıcının onayladığı alt başlık ✅ işaretlenir.
+- Bir aşama, tüm alt başlıkları ✅ olmadan tamamlanmış sayılmaz.
+- Alt başlıkları henüz yazılmamış bir aşamaya geçilince önce alt başlıklar belirlenip buraya eklenir.
+
+### 1. aşama alt başlıkları
+
+- [ ] 1.1 Zemin çeşitliliği (yollar / patikalar dahil) ← **sıradaki**
+- [ ] 1.2 Zemin şekli
+- [ ] 1.3 Gökyüzü / zaman / hava
+- [ ] 1.4 İnce detaylar
+- [ ] 1.5 Oynanış etkileri (yüzeye göre hız/ses, kazma katmanları)
+- [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
+- [ ] 1.7 Görsellik (bloom / SSAO en son)
+
+**Liste dışı:** toprak kazma özelliği eklendi (17.12.2026). Taş işi beklemede, başka sohbette yapılacak.
 
 ## 4) Çalışma kuralları
 
@@ -45,21 +56,18 @@ Bir aşama telefonda temel haliyle denenip onaylanmadan bir sonrakine geçilmez.
 6. Çıktı: gereksiz açıklamayla yer kaplamadan, yalnızca değişen/eklenen dosyaların eksiksiz hali verilir; bu dosya (HARITA.md) değiştiyse o da ayrı dosya olarak verilir.
 7. Dosyalar GitHub'a yüklenmeden önce tarayıcıda/telefonda denenmesi gerektiği her seferinde açıkça belirtilir (bu geliştirme ortamında gerçek bir tarayıcı/WebGL çalıştırılamıyor, sadece JS söz dizimi doğrulanabiliyor).
 
-## 5) Dosya haritası
+## 5) Dosya haritası (şu an)
 
 - `index.html` — giriş noktası, three.js importmap'i.
 - `ana.js` — sahne/kamera/ışık/render döngüsü kurulumu. Yeni aşama eklendikçe burada sadece bir `import` + `sahne.add(...)` satırı büyür.
-- `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılır.
+- `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (17.12.2026)
 
-- Aşama 1 (harita/arazi) devam ediyor, tamamlanmadı. Mevcut taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler aktif.
-- Çalışma **aşama 1’den** devam ediyor; aşama 2 (bitki, böcek, küçük nesneler) beklemede.
-- Sıraya ek yeni özellik: toprak kazma.
-- Taş işi beklemede; başka bir sohbette yapılacak.
+- Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
+- Sırada: **1.1 Zemin çeşitliliği**.
 
 ## 7) GitHub
 
 - Depo: `gb7898945-wq/Boru-budun`
 - Oyun: `https://gb7898945-wq.github.io/Boru-budun/` (yükleme sonrası birkaç dakika bekleyin).
-- Yalnızca değişen/eklenen dosyalar yüklenir.
