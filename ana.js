@@ -3,7 +3,8 @@
 // burada sadece bir "import" ve bir "sahne.add(...)" satırı büyür.
 
 import * as THREE from "three";
-import { araziOlustur } from "./harita.js";
+import { araziOlustur, yukseklik } from "./harita.js";
+import { kontrolOlustur } from "./kontrol.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -15,8 +16,7 @@ const kamera = new THREE.PerspectiveCamera(
   0.1,
   1000
 );
-kamera.position.set(0, 14, 24);
-kamera.lookAt(0, 0, 0);
+// Kameranın başlangıç konumunu ve bakışını kontrol.js belirler (zemine oturmuş birinci şahıs).
 
 const olusturucu = new THREE.WebGLRenderer({ antialias: true });
 olusturucu.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -45,6 +45,8 @@ sahne.add(dolguIsik);
 const arazi = araziOlustur();
 sahne.add(arazi);
 
+const kontrol = kontrolOlustur(kamera, olusturucu.domElement, yukseklik);
+
 document.getElementById("yukleniyor").remove();
 
 addEventListener("resize", () => {
@@ -53,8 +55,11 @@ addEventListener("resize", () => {
   olusturucu.setSize(innerWidth, innerHeight);
 });
 
+const saat = new THREE.Clock();
+
 function dongu() {
   requestAnimationFrame(dongu);
+  kontrol.guncelle(saat.getDelta());
   olusturucu.render(sahne, kamera);
 }
 dongu();
