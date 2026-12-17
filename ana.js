@@ -11,6 +11,7 @@ import { tasOlustur } from "./tas.js";
 import { bocekOlustur } from "./bocek.js";
 import { kazmaOlustur } from "./kazma.js";
 import { dunyaOlustur } from "./dunya.js";
+import { gokyuzuOlustur } from "./gokyuzu.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -68,6 +69,9 @@ sahne.add(gunes);
 const dolguIsik = new THREE.HemisphereLight(0x9fc6ff, 0x4a3b25, 0.6);
 sahne.add(dolguIsik);
 
+const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi });
+sahne.add(gokyuzu.mesh);
+
 const arazi = araziOlustur();
 sahne.add(arazi);
 
@@ -76,7 +80,8 @@ const dunya = dunyaOlustur({ arazi, menzil: 300 });
 sahne.add(dunya.mesh);
 dunya.guncelle({ x: 0, z: 0 }, Infinity);
 
-const cim = cimOlustur({ gunesIsigi: { position: gunesYonu } }); // çim yalnız ışık yönünü kullanır
+const cimIsigi = { position: gunesYonu, guc: 1 }; // çim: ışık yönü ve parıltı gücü
+const cim = cimOlustur({ gunesIsigi: cimIsigi });
 sahne.add(cim.mesh);
 
 const tas = tasOlustur();
@@ -120,6 +125,11 @@ function dongu() {
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
+  gokyuzu.guncelle(kamera.position, gecen);
+  cimIsigi.guc = gokyuzu.isikGucu();
+  // Güneş hareket ettiği için gölge eksenleri her karede yenilenir.
+  golgeSag.set(0, 1, 0).cross(gunesYonu).normalize();
+  golgeUst.copy(gunesYonu).cross(golgeSag);
   golgeyiTasi(kamera.position);
   olusturucu.render(sahne, kamera);
 }

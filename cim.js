@@ -515,6 +515,8 @@ export function cimOlustur({
     }
   }
 
+  let temelGecirgenlik;
+
   return {
     mesh,
     // Taslar degisince yeniden cagrilir.
@@ -534,7 +536,12 @@ export function cimOlustur({
       uniformlar.uZaman.value = zaman;
       uniformlar.uKameraXZ.value.set(kameraKonumu.x, kameraKonumu.z);
       uniformlar.uKameraKonum.value.copy(kameraKonumu);
-      if (gunesIsigi) uniformlar.uGunesYonu.value.copy(gunesIsigi.position).normalize();
+      if (gunesIsigi) {
+        uniformlar.uGunesYonu.value.copy(gunesIsigi.position).normalize();
+        // Gece çim kendiliğinden parlamasın: arkadan ışık geçişi güneşin gücüne bağlı.
+        temelGecirgenlik ??= uniformlar.uGecirgenlik.value;
+        uniformlar.uGecirgenlik.value = temelGecirgenlik * (gunesIsigi.guc ?? 1);
+      }
     },
     // Telefonda FPS düşükse: 0..1 arası oran verip yaprak sayısını azalt.
     yogunlukAyarla(oran) {

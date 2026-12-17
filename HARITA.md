@@ -37,8 +37,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 ### 1. aşama alt başlıkları
 
 - [x] 1.1 Zemin çeşitliliği (yollar / patikalar dahil) ✅
-- [ ] 1.2 Zemin şekli ← **sıradaki**
-- [ ] 1.3 Gökyüzü / zaman / hava
+- [x] 1.2 Zemin şekli ✅
+- [ ] 1.3 Gökyüzü / zaman / hava ← **sıradaki** (önce gökyüzü + gün döngüsü, sonra hava durumu)
 - [ ] 1.4 İnce detaylar
 - [ ] 1.5 Oynanış etkileri (yüzeye göre hız/ses, kazma katmanları)
 - [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
@@ -60,12 +60,13 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 - `index.html` — giriş noktası, three.js importmap'i.
 - `ana.js` — sahne/kamera/ışık/render döngüsü kurulumu. Yeni aşama eklendikçe burada sadece bir `import` + `sahne.add(...)` satırı büyür.
+- `gokyuzu.js` — gökyüzü, güneş/ay, yıldızlar, gün döngüsü.
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (17.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1 onaylandı (patikalar eklendi). Sırada: **1.2 Zemin şekli** (onay bekliyor).
+- 1.1 ve 1.2 onaylandı. Sırada: **1.3** (gökyüzü + gün döngüsü onay bekliyor; hava durumu yapılmadı).
 
 ## 7) GitHub
 
