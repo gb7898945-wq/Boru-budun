@@ -1,6 +1,8 @@
 // bitki.js — BOZKIR BİTKİLERİ: çalılar ve yabani çiçekler (aşama 2/5)
 // Dış model/resim yok: geometri ve renkler tamamen koddan üretilir.
 // Kullanım: const bitki = bitkiOlustur(); sahne.add(bitki.mesh);
+// Açık dünya: merkez 300x300 dışında bitkiler 50 m'lik hücreler halinde parça parça üretilir
+// (hücre başına sabit tohum: dönünce aynı yerde), uzaklaşınca silinir; ezilen çiçek ezik kalır.
 
 import * as THREE from "three";
 import { yukseklik } from "./harita.js";
@@ -184,8 +186,9 @@ function tastanCikar(x, z, engeller, pay) {
   return [x, z];
 }
 
-function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaricapi, olcekAraligi, yakinKume = 0, engeller = [], pay = 0.05 }) {
-  const mesh = new THREE.InstancedMesh(geometri, malzeme, adet);
+function serp({ geometri, malzeme, adet, kapasite = adet, rastgele, yariAlan, kumeBoyu, kumeYaricapi, olcekAraligi, yakinKume = 0, engeller = [], pay = 0.05 }) {
+  // kapasite > adet: acik dunyada cevreden gelen bitkiler icin yer ayrilir; ilk 'adet' merkezdedir.
+  const mesh = new THREE.InstancedMesh(geometri, malzeme, kapasite);
   const yardimci = new THREE.Object3D();
   let kumeX = 0, kumeZ = 0;
   for (let i = 0; i < adet; i++) {
@@ -214,7 +217,40 @@ function serp({ geometri, malzeme, adet, rastgele, yariAlan, kumeBoyu, kumeYaric
     // Her bitkiye hafif farkli ton (kuru - taze).
     mesh.setColorAt(i, new THREE.Color().setHSL(0.13, 0.5, 0.78 + rastgele() * 0.2));
   }
+  mesh.count = adet;
   return mesh;
+}
+
+// ---- Acik dunya: merkez (haritaBoyutu x haritaBoyutu) disindaki bitkiler hucre hucre uretilir ----
+const HUCRE = 50; // hucre kenari (m); merkez karenin kenarlariyla hizali
+
+// (i,j) hucresinin tek bir turdeki bitkileri. Tohum yalniz hucreye ve ture baglidir:
+// hucre silinip yeniden kurulunca bitkiler ayni yerde, ayni boyda cikar.
+function hucreOgeleri({ i, j, tur, ayar, yari, yariAlan, anahtar }) {
+  const tohum = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(tur + 1, 83492791) ^ 1071) >>> 0;
+  const rastgele = tohumluUretec(tohum);
+  const x0 = -yari + i * HUCRE, z0 = -yari + j * HUCRE;
+  const kumeSayisi = Math.floor(ayar.beklenenKume + rastgele());
+  const ogeler = [];
+  for (let k = 0; k < kumeSayisi; k++) {
+    const kumeX = x0 + rastgele() * HUCRE, kumeZ = z0 + rastgele() * HUCRE;
+    for (let n = 0; n < ayar.kumeBoyu; n++) {
+      // Rastgele sayilar her zaman ayni sirada cekilir; merkeze dusen atlanir (sira degismez).
+      const x = kumeX + (rastgele() - 0.5) * 2 * ayar.kumeYaricapi;
+      const z = kumeZ + (rastgele() - 0.5) * 2 * ayar.kumeYaricapi;
+      const don = rastgele() * Math.PI * 2;
+      const buyukluk = ayar.olcek[0] + rastgele() * (ayar.olcek[1] - ayar.olcek[0]);
+      const aciklik = 0.78 + rastgele() * 0.2;
+      if (Math.abs(x) < yariAlan && Math.abs(z) < yariAlan) continue; // merkezin kendi bitkileri var
+      const konum = new THREE.Vector3(x, yukseklik(x, z) - 0.04, z);
+      const donus = new THREE.Quaternion().setFromAxisAngle(yukariYon, don);
+      const olcek = new THREE.Vector3().setScalar(buyukluk);
+      const ilk = new THREE.Matrix4().compose(konum, donus, olcek);
+      const renk = new THREE.Color().setHSL(0.13, 0.5, aciklik);
+      ogeler.push({ konum, donus, olcek, renk, ilk, matris: ilk.clone(), ezik: false, yuva: -1, hucre: anahtar, sira: ogeler.length });
+    }
+  }
+  return ogeler;
 }
 
 export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
@@ -222,11 +258,31 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
   const oran = dokunmatik ? 0.5 : 1;
   const rastgele = tohumluUretec(1071);
   const yariAlan = haritaBoyutu / 2 - 8;
+  const yari = haritaBoyutu / 2;
   const malzeme = new THREE.MeshStandardMaterial({ map: dokuUret(rastgele), alphaTest: 0.45, vertexColors: true, roughness: 0.9 });
   const grup = new THREE.Group();
 
+  // Cizim menzilleri (m): calilar uzaktan da secildigi icin daha genis.
+  const menziller = [dokunmatik ? 100 : 140, dokunmatik ? 50 : 70];
+  const kumeYaricapi = 3;
+  const enGenisMenzil = menziller[0] + kumeYaricapi;
+
+  // Tur ayarlari: merkezdeki yogunluk acik dunyada da ayni tutulur.
+  const alanBasina = (adet) => adet / ((2 * yariAlan) ** 2);
+  const ayarOlustur = (adet, kumeBoyu, olcek) => ({
+    adet, kumeBoyu, olcek, kumeYaricapi,
+    beklenenKume: (alanBasina(adet) * HUCRE * HUCRE) / kumeBoyu,
+  });
+  const ayarCali = ayarOlustur(Math.round(360 * oran), 4, [0.6, 1.5]);
+  const ayarCicek = ayarOlustur(Math.round(480 * oran), 18, [0.8, 1.3]);
+  const ayarlar = [ayarCali, ayarCicek, ayarCicek, ayarCicek];
+
+  // Menzildeki en cok bitki sayisi icin yer (merkezdeki sayidan az olamaz).
+  const kapasiteBul = (ayar, menzil) =>
+    Math.max(ayar.adet, Math.ceil(Math.PI * (menzil + kumeYaricapi) ** 2 * alanBasina(ayar.adet) * 1.8));
+
   const calilar = serp({
-    geometri: caliGeometrisi(rastgele), malzeme, adet: Math.round(360 * oran), rastgele,
+    geometri: caliGeometrisi(rastgele), malzeme, adet: ayarCali.adet, kapasite: kapasiteBul(ayarCali, menziller[0]), rastgele,
     yariAlan, kumeBoyu: 4, kumeYaricapi: 3, olcekAraligi: [0.6, 1.5], engeller: tasDaireleri, pay: 0.2,
   });
   calilar.castShadow = true;
@@ -236,7 +292,7 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
   // Mor, sarı ve beyaz bozkır çiçekleri.
   for (const renk of [0x8a5cc2, 0xe8c52e, 0xe9e6da]) {
     const cicekler = serp({
-      geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: Math.round(480 * oran), rastgele,
+      geometri: cicekGeometrisi(rastgele, renk), malzeme, adet: ayarCicek.adet, kapasite: kapasiteBul(ayarCicek, menziller[1]), rastgele,
       yariAlan, kumeBoyu: 18, kumeYaricapi: 3, yakinKume: 3, olcekAraligi: [0.8, 1.3], engeller: tasDaireleri,
     });
     cicekler.receiveShadow = true;
@@ -247,6 +303,7 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
 
   // Parca parca yukleme: acilista her bitkinin yalnizca tarifi tutulur,
   // cizime sadece oyuncunun cevresindekiler konur. Ezilme tarifte saklanir.
+  // merkezOgeler: merkezdekiler (hic silinmez). ogeler: merkez + o an yuklu hucrelerdekiler.
   const turler = grup.children.map((mesh, sira) => {
     const ogeler = [];
     for (let i = 0; i < mesh.count; i++) {
@@ -256,22 +313,23 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
       mesh.getColorAt(i, renk);
       const konum = new THREE.Vector3(), donus = new THREE.Quaternion(), olcek = new THREE.Vector3();
       ilk.decompose(konum, donus, olcek);
-      ogeler.push({ konum, donus, olcek, renk, ilk, matris: ilk.clone(), ezik: false, yuva: -1 });
+      ogeler.push({ konum, donus, olcek, renk, ilk, matris: ilk.clone(), ezik: false, yuva: -1, hucre: null, sira: i });
     }
-    // Calilar (sira 0) uzaktan da secildigi icin daha genis cizilir.
-    const menzil = sira === 0 ? (dokunmatik ? 100 : 140) : (dokunmatik ? 50 : 70);
-    return { mesh, ogeler, menzil };
+    return { mesh, merkezOgeler: ogeler, ogeler: ogeler.slice(), menzil: menziller[sira === 0 ? 0 : 1] };
   });
   const cicekler = turler.slice(1);
   const sonYer = new THREE.Vector2(1e9, 1e9);
+
   function yerlestir(oyuncu) {
     sonYer.set(oyuncu.x, oyuncu.z);
     for (const { mesh, ogeler, menzil } of turler) {
+      const kapasite = mesh.instanceMatrix.count;
       let sayi = 0;
       for (const oge of ogeler) {
         const dx = oge.konum.x - oyuncu.x, dz = oge.konum.z - oyuncu.z;
         oge.yuva = -1;
         if (dx * dx + dz * dz > menzil * menzil) continue;
+        if (sayi >= kapasite) continue;
         oge.yuva = sayi;
         mesh.setMatrixAt(sayi, oge.matris);
         mesh.setColorAt(sayi, oge.renk);
@@ -286,12 +344,91 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
   const matris = new THREE.Matrix4(), devrilme = new THREE.Quaternion(), olcek = new THREE.Vector3(), eksen = new THREE.Vector3();
 
   // Calilar: engel olarak konum ve boyutlari saklanir.
-  const engeller = [];
+  const engelOlustur = (x, z, boyut) => ({ x, z, dal: 0.65 * boyut, govde: 0.28 * boyut });
+  const merkezEngeller = [];
   const calilarAgi = grup.children[0];
   for (let i = 0; i < calilarAgi.count; i++) {
     calilarAgi.getMatrixAt(i, matris);
     const boyut = new THREE.Vector3().setFromMatrixScale(matris).x;
-    engeller.push({ x: matris.elements[12], z: matris.elements[14], dal: 0.65 * boyut, govde: 0.28 * boyut });
+    merkezEngeller.push(engelOlustur(matris.elements[12], matris.elements[14], boyut));
+  }
+  let engeller = merkezEngeller;
+
+  // Basilan cicegi yatirir (matris tarifte saklanir; cizimde varsa hemen guncellenir).
+  function ezikUygula(oge, mesh, dx, dz) {
+    if (Math.abs(dx) < 1e-4 && Math.abs(dz) < 1e-4) dx = 1e-3;
+    oge.ezik = true;
+    devrilme.setFromAxisAngle(eksen.set(dz, 0, -dx).normalize(), 1.25).multiply(oge.donus);
+    olcek.copy(oge.olcek);
+    olcek.y *= 0.5;
+    oge.matris.compose(oge.konum, devrilme, olcek);
+    if (mesh && oge.yuva >= 0) {
+      mesh.setMatrixAt(oge.yuva, oge.matris);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // ---- Hucreler ----
+  const hucreler = new Map();   // "i,j" -> { i, j, turler: [4 liste], engeller }
+  const ezikKayit = new Map();  // "i,j" -> [{ tur, sira, dx, dz }]: hucre silinse de ezik kalir
+  const hucreSayisi = Math.round(haritaBoyutu / HUCRE);
+  const merkezHucresi = (i, j) => i >= 0 && i < hucreSayisi && j >= 0 && j < hucreSayisi;
+
+  function hucreUzakligi(i, j, oyuncu) {
+    const x0 = -yari + i * HUCRE, z0 = -yari + j * HUCRE;
+    const dx = Math.max(x0 - oyuncu.x, 0, oyuncu.x - x0 - HUCRE);
+    const dz = Math.max(z0 - oyuncu.z, 0, oyuncu.z - z0 - HUCRE);
+    return Math.hypot(dx, dz);
+  }
+
+  function hucreKur(i, j) {
+    const anahtar = i + "," + j;
+    const turListeleri = ayarlar.map((ayar, tur) => hucreOgeleri({ i, j, tur, ayar, yari, yariAlan, anahtar }));
+    const hucreEngelleri = turListeleri[0].map((oge) => engelOlustur(oge.konum.x, oge.konum.z, oge.olcek.x));
+    for (const kayit of ezikKayit.get(anahtar) || []) {
+      const oge = turListeleri[kayit.tur][kayit.sira];
+      if (oge) ezikUygula(oge, null, kayit.dx, kayit.dz);
+    }
+    hucreler.set(anahtar, { i, j, turler: turListeleri, engeller: hucreEngelleri });
+  }
+
+  function birlestir() {
+    turler.forEach((tur, sira) => {
+      const liste = tur.merkezOgeler.slice();
+      for (const hucre of hucreler.values()) for (const oge of hucre.turler[sira]) liste.push(oge);
+      tur.ogeler = liste;
+    });
+    const liste = merkezEngeller.slice();
+    for (const hucre of hucreler.values()) for (const engel of hucre.engeller) liste.push(engel);
+    engeller = liste;
+  }
+
+  // Menzildeki hucreleri kurar, uzaktakileri siler. Donus: kurulmasi kalan hucre var mi.
+  function hucreleriGuncelle(oyuncu) {
+    let degisti = false;
+    for (const [anahtar, hucre] of hucreler) {
+      if (hucreUzakligi(hucre.i, hucre.j, oyuncu) > enGenisMenzil + HUCRE) {
+        hucreler.delete(anahtar);
+        degisti = true;
+      }
+    }
+    const ortaI = Math.floor((oyuncu.x + yari) / HUCRE), ortaJ = Math.floor((oyuncu.z + yari) / HUCRE);
+    const cap = Math.ceil(enGenisMenzil / HUCRE);
+    const eksikler = [];
+    for (let j = ortaJ - cap; j <= ortaJ + cap; j++) {
+      for (let i = ortaI - cap; i <= ortaI + cap; i++) {
+        if (merkezHucresi(i, j) || hucreler.has(i + "," + j)) continue;
+        const mesafe = hucreUzakligi(i, j, oyuncu);
+        if (mesafe <= enGenisMenzil) eksikler.push({ i, j, mesafe });
+      }
+    }
+    eksikler.sort((a, b) => a.mesafe - b.mesafe);
+    for (const { i, j } of eksikler.slice(0, 8)) { // karede en cok 8 hucre: takilma olmasin
+      hucreKur(i, j);
+      degisti = true;
+    }
+    if (degisti) birlestir();
+    return eksikler.length > 8;
   }
 
   return {
@@ -300,6 +437,7 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
     engelle(oyuncu, onceki) {
       for (const { x, z, dal, govde } of engeller) {
         let dx = oyuncu.x - x, dz = oyuncu.z - z;
+        if (dx > dal || dx < -dal || dz > dal || dz < -dal) continue;
         let uzaklik = Math.hypot(dx, dz);
         if (uzaklik >= dal) continue;
         oyuncu.x = onceki.x + (oyuncu.x - onceki.x) * 0.4;
@@ -315,29 +453,33 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
     },
     // Mevsim dongusu icin: butun cicekleri ilk haline dondurur.
     mevsimYenile() {
-      for (const { ogeler } of cicekler) {
-        for (const oge of ogeler) {
-          oge.ezik = false;
-          oge.matris.copy(oge.ilk);
+      ezikKayit.clear();
+      for (const tur of cicekler) {
+        for (const oge of tur.merkezOgeler) { oge.ezik = false; oge.matris.copy(oge.ilk); }
+      }
+      for (const hucre of hucreler.values()) {
+        for (let s = 1; s < hucre.turler.length; s++) {
+          for (const oge of hucre.turler[s]) { oge.ezik = false; oge.matris.copy(oge.ilk); }
         }
       }
       sonYer.set(1e9, 1e9); // sonraki karede yeniden yerlestir
     },
-    // Her karede: 5 m yurundukce cevre yenilenir; basilan cicek devrilir.
+    // Her karede: 5 m yurundukce hucreler ve cevre yenilenir; basilan cicek devrilir.
     guncelle(oyuncu) {
-      if (Math.hypot(oyuncu.x - sonYer.x, oyuncu.z - sonYer.y) > 5) yerlestir(oyuncu);
-      for (const { mesh, ogeler } of cicekler) {
+      if (Math.hypot(oyuncu.x - sonYer.x, oyuncu.z - sonYer.y) > 5) {
+        const kalan = hucreleriGuncelle(oyuncu);
+        yerlestir(oyuncu);
+        if (kalan) sonYer.set(1e9, 1e9); // kalan hucreler sonraki karelerde kurulur
+      }
+      for (let s = 1; s < turler.length; s++) {
+        const { mesh, ogeler } = turler[s];
         for (const oge of ogeler) {
           const dx = oge.konum.x - oyuncu.x, dz = oge.konum.z - oyuncu.z;
           if (oge.ezik || dx * dx + dz * dz >= 0.5) continue;
-          oge.ezik = true;
-          devrilme.setFromAxisAngle(eksen.set(dz, 0, -dx).normalize(), 1.25).multiply(oge.donus);
-          olcek.copy(oge.olcek);
-          olcek.y *= 0.5;
-          oge.matris.compose(oge.konum, devrilme, olcek);
-          if (oge.yuva >= 0) {
-            mesh.setMatrixAt(oge.yuva, oge.matris);
-            mesh.instanceMatrix.needsUpdate = true;
+          ezikUygula(oge, mesh, dx, dz);
+          if (oge.hucre) {
+            if (!ezikKayit.has(oge.hucre)) ezikKayit.set(oge.hucre, []);
+            ezikKayit.get(oge.hucre).push({ tur: s, sira: oge.sira, dx, dz });
           }
         }
       }
