@@ -1,19 +1,62 @@
 // kazma.js - toprak kazma. Yalnizca kazilan arazi karesi ince izgarayla degistirilir.
 import * as THREE from "three";
 
-const BOY = 300, BOLME = 160, INCE = 12;          // harita.js ile ayni boy ve bolme
-const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 16 cm
+const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
+const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
 const YARICAP = 0.7, VURUS = 0.15, EN_DERIN = 1.2;
+
+const karma = (i, j) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
+
+// Kesekli toprak dokusu: her tanenin altinda golge, ustunde isik.
+function toprakDokusu() {
+  const tuval = document.createElement("canvas");
+  tuval.width = tuval.height = 256;
+  const ctx = tuval.getContext("2d");
+  ctx.fillStyle = "#5c4029";
+  ctx.fillRect(0, 0, 256, 256);
+  const daire = (x, y, r, renk) => { ctx.fillStyle = renk; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  const tonlar = ["#6e4e33", "#7d5c3e", "#4a321f", "#66482f"];
+  for (let n = 0; n < 2600; n++) {
+    const x = karma(n, 1) * 256, y = karma(n, 2) * 256, r = 1 + karma(n, 3) ** 3 * 6;
+    daire(x + 1, y + 2, r, "#2b1c10");
+    daire(x, y, r, tonlar[n % 4]);
+    daire(x - r * 0.3, y - r * 0.3, r * 0.4, "rgba(176,140,100,0.35)");
+  }
+  const doku = new THREE.CanvasTexture(tuval);
+  doku.wrapS = doku.wrapT = THREE.RepeatWrapping;
+  doku.colorSpace = THREE.SRGBColorSpace;
+  doku.anisotropy = 8;
+  return doku;
+}
 
 export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} }) {
   const derinlikler = new Map();   // ince kose -> kazilan derinlik (m)
   const kareler = new Map();       // arazi karesi -> ince ag
   const daireler = [];             // cim maskesi icin
   const grup = new THREE.Group();
-  const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, vertexColors: true, roughness: 0.95 });
+  const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, roughness: 0.95 });
+  // Kazilan yerde cim zemin dokusu yerine toprak dokusu gosterilir.
+  const toprakHaritasi = { value: toprakDokusu() };
+  malzeme.onBeforeCompile = (golgeleyici) => {
+    golgeleyici.uniforms.uToprak = toprakHaritasi;
+    golgeleyici.vertexShader = "attribute vec2 aToprak; varying vec2 vToprak; varying vec2 vYer;\n" +
+      golgeleyici.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvToprak = aToprak; vYer = position.xz;");
+    golgeleyici.fragmentShader = "uniform sampler2D uToprak; varying vec2 vToprak; varying vec2 vYer;\n" +
+      golgeleyici.fragmentShader.replace("#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uToprak, vYer * 0.9).rgb * vToprak.y, vToprak.x);");
+  };
+  malzeme.customProgramCacheKey = () => "kazma-toprak";
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
+
+  // Kazilan derinlige keseklerin girinti cikintisini ekler (kazilmamis yerde sifir).
+  const cukur = (i, j) => {
+    const derin = oku(i, j);
+    if (!derin) return 0;
+    const kesek = (karma(Math.floor(i / 3), Math.floor(j / 3)) - 0.5) * 0.09 + (karma(i, j) - 0.5) * 0.05;
+    return derin + kesek * Math.min(1, derin / 0.1);
+  };
 
   // Kaba arazi ucgeninin uzerinde deger bulur (cizilen yuzeyle birebir ayni).
   function ara(dizi, bilesen, ix, iz, u, v) {
@@ -34,21 +77,21 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
       kareler.set(anahtar, ag);
       grup.add(ag);
     }
-    const konumlar = [], normaller = [], uvler = [], renkler = [], indisler = [];
+    const konumlar = [], normaller = [], uvler = [], topraklar = [], indisler = [];
     for (let s = 0; s <= INCE; s++) {
       for (let t = 0; t <= INCE; t++) {
         const i = ix * INCE + t, j = iz * INCE + s, u = t / INCE, v = s / INCE;
-        const x = -BOY / 2 + i * ADIM, z = -BOY / 2 + j * ADIM, derin = oku(i, j);
+        const x = -BOY / 2 + i * ADIM, z = -BOY / 2 + j * ADIM, derin = cukur(i, j);
         konumlar.push(x, ara(kose, 1, ix, iz, u, v) - derin, z);
         const ny = ara(yon, 1, ix, iz, u, v);
-        const nx = ara(yon, 0, ix, iz, u, v) / ny + (oku(i + 1, j) - oku(i - 1, j)) / (2 * ADIM);
-        const nz = ara(yon, 2, ix, iz, u, v) / ny + (oku(i, j + 1) - oku(i, j - 1)) / (2 * ADIM);
+        const nx = ara(yon, 0, ix, iz, u, v) / ny + (cukur(i + 1, j) - cukur(i - 1, j)) / (2 * ADIM);
+        const nz = ara(yon, 2, ix, iz, u, v) / ny + (cukur(i, j + 1) - cukur(i, j - 1)) / (2 * ADIM);
         const boy = Math.hypot(nx, 1, nz);
         normaller.push(nx / boy, 1 / boy, nz / boy);
         uvler.push(i / (BOLME * INCE), 1 - j / (BOLME * INCE));
-        // Kazilan yer toprak rengine doner, derinlestikce koyulasir.
-        const toprak = Math.min(1, derin / 0.06), koyu = 1 - 0.35 * derin / EN_DERIN;
-        renkler.push((1 + 0.5 * toprak) * koyu, (1 - 0.4 * toprak) * koyu, (1 + 0.1 * toprak) * koyu);
+        // x: toprak orani (kenari duzensiz), y: derinlikle koyulasma.
+        const oran = Math.max(0, Math.min(1, oku(i, j) / 0.05 * (0.6 + 0.8 * karma(i, j))));
+        topraklar.push(oran, 1 - 0.45 * oku(i, j) / EN_DERIN);
         if (s < INCE && t < INCE) {
           const a = s * (INCE + 1) + t, b = a + INCE + 1;
           indisler.push(a, b, a + 1, b, b + 1, a + 1);
@@ -60,7 +103,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
     ag.geometry.setAttribute("position", new THREE.Float32BufferAttribute(konumlar, 3));
     ag.geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normaller, 3));
     ag.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvler, 2));
-    ag.geometry.setAttribute("color", new THREE.Float32BufferAttribute(renkler, 3));
+    ag.geometry.setAttribute("aToprak", new THREE.Float32BufferAttribute(topraklar, 2));
     ag.geometry.setIndex(indisler);
   }
 
