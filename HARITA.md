@@ -32,27 +32,27 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
 - `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh }` (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~400 taş (dokunmatikte ~200), çeşit başına 320 üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
+- `bocek.js` — `bocekOlustur({haritaBoyutu, cicekler})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`. Kelebek 30 (dokunmatik 15), çekirge 25 (12); oyuncunun çevresinde tutulur.
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
 - Telefonda doğrulandı: arazi, yürüme/bakma. Çim ve çiçek, kullanıcı geri bildirimiyle (çok uzun, seyrek, bazı yerler çıplak) yeniden ayarlandı: çim ~10-24 cm, her yerde var (maske asla 0 değil), ~255/m² (dokunmatik ~125/m²); çiçek ~20-33 cm, baş ~5-8 cm. Yeniden telefon testi bekliyor.
 - Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `IcosahedronGeometry` detayı azaltılır).
+- Telefon testi bekliyor: kelebek ve çekirgeler (`bocek.js`; bakılacak: kanat çırpma, boyut, yaklaşınca zıplama, FPS).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Böcekler (kelebek, çekirge)  ← SIRADAKİ
-4. Yerleşim yerleri, dağlar/tepeler, nehirler
-5. Karakterler (insan, hayvan)
-6. Olay hikâyeleri, konuşmalar, görevler
-Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez; aynı aşamanın sonraki parçasına geçmek için beklenmez.
+1. Dağlar/tepeler  ← SIRADAKİ (aşama 2 telefonda onaylanınca)
+2. Nehirler
+3. Yerleşim yerleri
+4. Karakterler (insan, hayvan)
+5. Olay hikâyeleri, konuşmalar, görevler
+Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Böcekler → yeni dosya `bocek.js`
-- `export function bocekOlustur({ haritaBoyutu = 300 } = {})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`.
-- Kelebek: ~30 (dokunmatikte ~15), `InstancedMesh` ile iki kanatlı ince geometri (kanat çırpma köşegen/dönüşle gölgelendiricide veya her karede matrisle), Canvas ile üretilmiş kanat dokusu (3 renk çeşidi), çiçekler üzerinde dolaşan yumuşak rota (zamana bağlı sinüs yolu), `yukseklik(x,z)` + 0.5–2 m yükseklik.
-- Çekirge: ~25 (dokunmatikte ~12), küçük gövde+arka bacak geometrisi; oyuncu 3 m yaklaşınca kısa bir zıplama.
-- Yalnızca oyuncuya yakın (~60 m) örnekler güncellenir/çizilir; mobil FPS bütçesi: toplam ≲ 20k üçgen.
-- `ana.js`'e entegre et (döngüye `bocek.guncelle`), `index.html` `moduller` listesine `"bocek"` ekle.
-- Bitti sayılır: söz dizimi geçer, three 0.160 sınıfları doğrulanmış, FPS bütçesi korunmuş.
+## 6) SIRADAKİ İŞ: Dağlar/tepeler (`harita.js`)
+- Önce kullanıcıdan aşama 2 (çim, bitki, taş, böcek) telefon onayını al.
+- `yukseklik(x,z)` adı ve imzası değişmez; harita kenarına doğru yükselen tepeler/dağlar eklenir, yürünen orta alan yumuşak kalır.
+- Yükseklik artınca bitki, taş ve yürüme sınırının (yarıçap 140) uyumu kontrol edilir.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.
