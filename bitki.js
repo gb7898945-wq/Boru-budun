@@ -245,18 +245,44 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
 
   grup.userData.tip = "bitki";
 
-  // Cicek ezilmesi: her cicek obeginin ilk hali saklanir.
-  const cicekler = grup.children.slice(1).map((mesh) => {
+  // Parca parca yukleme: acilista her bitkinin yalnizca tarifi tutulur,
+  // cizime sadece oyuncunun cevresindekiler konur. Ezilme tarifte saklanir.
+  const turler = grup.children.map((mesh, sira) => {
     const ogeler = [];
     for (let i = 0; i < mesh.count; i++) {
-      const matris = new THREE.Matrix4();
-      mesh.getMatrixAt(i, matris);
+      const ilk = new THREE.Matrix4();
+      mesh.getMatrixAt(i, ilk);
+      const renk = new THREE.Color();
+      mesh.getColorAt(i, renk);
       const konum = new THREE.Vector3(), donus = new THREE.Quaternion(), olcek = new THREE.Vector3();
-      matris.decompose(konum, donus, olcek);
-      ogeler.push({ konum, donus, olcek, ezik: false });
+      ilk.decompose(konum, donus, olcek);
+      ogeler.push({ konum, donus, olcek, renk, ilk, matris: ilk.clone(), ezik: false, yuva: -1 });
     }
-    return { mesh, ogeler };
+    // Calilar (sira 0) uzaktan da secildigi icin daha genis cizilir.
+    const menzil = sira === 0 ? (dokunmatik ? 100 : 140) : (dokunmatik ? 50 : 70);
+    return { mesh, ogeler, menzil };
   });
+  const cicekler = turler.slice(1);
+  const sonYer = new THREE.Vector2(1e9, 1e9);
+  function yerlestir(oyuncu) {
+    sonYer.set(oyuncu.x, oyuncu.z);
+    for (const { mesh, ogeler, menzil } of turler) {
+      let sayi = 0;
+      for (const oge of ogeler) {
+        const dx = oge.konum.x - oyuncu.x, dz = oge.konum.z - oyuncu.z;
+        oge.yuva = -1;
+        if (dx * dx + dz * dz > menzil * menzil) continue;
+        oge.yuva = sayi;
+        mesh.setMatrixAt(sayi, oge.matris);
+        mesh.setColorAt(sayi, oge.renk);
+        sayi++;
+      }
+      mesh.count = sayi;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
   const matris = new THREE.Matrix4(), devrilme = new THREE.Quaternion(), olcek = new THREE.Vector3(), eksen = new THREE.Vector3();
 
   // Calilar: engel olarak konum ve boyutlari saklanir.
@@ -289,27 +315,31 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
     },
     // Mevsim dongusu icin: butun cicekleri ilk haline dondurur.
     mevsimYenile() {
-      for (const { mesh, ogeler } of cicekler) {
-        ogeler.forEach((oge, i) => {
+      for (const { ogeler } of cicekler) {
+        for (const oge of ogeler) {
           oge.ezik = false;
-          mesh.setMatrixAt(i, matris.compose(oge.konum, oge.donus, oge.olcek));
-        });
-        mesh.instanceMatrix.needsUpdate = true;
+          oge.matris.copy(oge.ilk);
+        }
       }
+      sonYer.set(1e9, 1e9); // sonraki karede yeniden yerlestir
     },
-    // Her karede: basilan cicek devrilir ve mevsim degisene kadar oyle kalir.
+    // Her karede: 5 m yurundukce cevre yenilenir; basilan cicek devrilir.
     guncelle(oyuncu) {
+      if (Math.hypot(oyuncu.x - sonYer.x, oyuncu.z - sonYer.y) > 5) yerlestir(oyuncu);
       for (const { mesh, ogeler } of cicekler) {
-        ogeler.forEach((oge, i) => {
+        for (const oge of ogeler) {
           const dx = oge.konum.x - oyuncu.x, dz = oge.konum.z - oyuncu.z;
-          if (oge.ezik || dx * dx + dz * dz >= 0.5) return;
+          if (oge.ezik || dx * dx + dz * dz >= 0.5) continue;
           oge.ezik = true;
           devrilme.setFromAxisAngle(eksen.set(dz, 0, -dx).normalize(), 1.25).multiply(oge.donus);
           olcek.copy(oge.olcek);
           olcek.y *= 0.5;
-          mesh.setMatrixAt(i, matris.compose(oge.konum, devrilme, olcek));
-          mesh.instanceMatrix.needsUpdate = true;
-        });
+          oge.matris.compose(oge.konum, devrilme, olcek);
+          if (oge.yuva >= 0) {
+            mesh.setMatrixAt(oge.yuva, oge.matris);
+            mesh.instanceMatrix.needsUpdate = true;
+          }
+        }
       }
     },
   };

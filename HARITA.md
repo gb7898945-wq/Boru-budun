@@ -40,6 +40,8 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- `bitki-1`: çalı ve çiçekler parça parça yükleniyor (`bitki.js`; dokunmatik çalı 100 m, çiçek 50 m). Telefon testi bekliyor: belirme, ezilen çiçeğin ezik kalması, FPS.
+- `çim-2` telefonda: kullanıcı "çok daha iyi, FPS sorunsuz" dedi.
 - `çim-2`: çim artık toplu büyüyüp küçülmüyor (`cim.js`), uzak zemin ot rengine yaklaştırıldı (`harita.js`). Telefon testi bekliyor: büyüme dalgası, uzakta çıplaklık, zemin rengi, FPS.
 - `çim-1`: çime uzak halka eklendi (`cim.js`; dokunmatik +36 bin geniş yaprak, 64 m alan). Telefon testi bekliyor: ileride boşluk, halka geçişi, FPS. FPS düştüyse `uzakYaprak` azaltılır.
 - `taş-4`: taş gövdeleri ve çizimi parça parça yüklenir (dokunmatik 70 m, masaüstü 100 m); açılışta yalnız hafif tarif listesi çıkar. Telefon testi bekliyor.
@@ -60,7 +62,6 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Headless Chromium + SwiftShader varsa sahne gerçekten çizdirilebilir (FPS ölçülemez). Yoksa yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-0a. `bitki.js` (çalı, çiçek) parça parça yüklemeye geçer (taş `taş-4` onaylanınca)
 1. Dağlar/tepeler
 2. Nehirler
 3. Yerleşim yerleri
