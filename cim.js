@@ -79,7 +79,11 @@ export function cimOlustur({
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   // Yapraklar kısaldı: aynı sayı daha küçük alana yayılır, çim daha sık görünür.
   if (alan === undefined) alan = dokunmatik ? 24 : 28;
-  const toplamYaprak = yaprakSayisi ?? (dokunmatik ? 72000 : 200000);
+  const yakinYaprak = yaprakSayisi ?? (dokunmatik ? 72000 : 200000);
+  // Uzak halka: seyrek ama genis yapraklar, cimin yakinda bitmis gorunmesini onler.
+  const uzakYaprak = Math.round(yakinYaprak * (dokunmatik ? 0.5 : 0.4));
+  const uzakAlan = dokunmatik ? 64 : 76;
+  const toplamYaprak = yakinYaprak + uzakYaprak;
 
   // ---- Temel yaprak geometrisi: dikey şerit, x∈[-0.5,0.5], y∈[0,1] ----
   const konumlar = [];
@@ -155,6 +159,8 @@ export function cimOlustur({
     uHaritaBoyutu: { value: haritaBoyutu },
     uHaritaSegment: { value: haritaSegment },
     uAlan: { value: alan },
+    uUzakAlan: { value: uzakAlan },
+    uYakinSayi: { value: yakinYaprak },
     uSolmaBaslangic: { value: alan * 0.34 }, // bu mesafeden sonra yapraklar küçülmeye başlar
     uSolmaBitis: { value: alan * 0.49 }, // bu mesafede tamamen kaybolur
     // Örtü maskesi: çim her yerde var; yamalar yalnızca boy/sıklık farkı yaratır (çıplak zemin yok)
@@ -237,6 +243,8 @@ export function cimOlustur({
         uniform float uHaritaBoyutu;
         uniform float uHaritaSegment;
         uniform float uAlan;
+        uniform float uUzakAlan;
+        uniform int uYakinSayi;
         uniform float uSolmaBaslangic;
         uniform float uSolmaBitis;
         uniform float uMaskeOlcek;
@@ -288,12 +296,19 @@ export function cimOlustur({
           float yan = position.x; // -0.5 .. 0.5
 
           // Yaprak, kameranin cevresindeki kare alanda "sarilir" (toroidal).
-          vec2 goreli = mod(iKonum - uKameraXZ + uAlan * 0.5, uAlan) - uAlan * 0.5;
+          bool uzak = gl_InstanceID >= uYakinSayi;
+          float kare = uzak ? uUzakAlan : uAlan;
+          vec2 goreli = mod(iKonum * (kare / uAlan) - uKameraXZ + kare * 0.5, kare) - kare * 0.5;
           vec2 dunyaXZ = uKameraXZ + goreli;
 
           // Yakinlik: uzaklastikca kuculup kaybolur; harita disinda cim yok.
           float uzaklik = length(goreli);
           float yakinlik = 1.0 - smoothstep(uSolmaBaslangic, uSolmaBitis, uzaklik);
+          if (uzak) {
+            // Yakin halka solarken belirir, kendi alaninin kenarinda kaybolur.
+            yakinlik = smoothstep(uAlan * 0.28, uAlan * 0.46, uzaklik)
+                     * (1.0 - smoothstep(uUzakAlan * 0.32, uUzakAlan * 0.49, uzaklik));
+          }
           float haritaIci = 1.0 - smoothstep(uHaritaBoyutu * 0.5 - 4.0, uHaritaBoyutu * 0.5 - 1.0,
                                              max(abs(dunyaXZ.x), abs(dunyaXZ.y)));
 
@@ -307,6 +322,7 @@ export function cimOlustur({
 
           float boy = uBoy * iBoy * olcek;
           float en = uEn * iEn * (1.0 - t) * (0.7 + 0.3 * (1.0 - t)) * olcek;
+          if (uzak) en *= 4.0;
 
           // Dinlenme egriligi: daire yayi (tam ve kararli normal).
           float A = uEgrilik * iEgrilik;
