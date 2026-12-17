@@ -574,7 +574,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     aktifler.add(tasi);
   }
 
-  function kaydir(tasi, dx, dz) {
+  function kaydir(tasi, dx, dz, zincir = 0) {
     const yol = Math.hypot(dx, dz);
     if (yol < 1e-5) return;
     // İlk kımıldamada, yere oturan taş eski yerinde toprak izi bırakır.
@@ -593,11 +593,48 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     }
     uyandir(tasi);
     maskeEskidi = true;
+    carpistir(tasi, dx, dz, zincir);
     // Üstüne yaslanan taşlar desteğini kaybeder ve düşer.
     for (const diger of daireler) {
       if (diger === tasi || diger.aktif) continue;
       if (Math.hypot(diger.x - tasi.x, diger.z - tasi.z) > tasi.yaricap + diger.yaricap) continue;
       if (diger.konum.y > oturmaYuksekligi(diger) + 0.03) uyandir(diger);
+    }
+  }
+
+  // Hareket eden taş komşusunun içine giremez. Yalnız bu adımda artan iç içelik düzeltilir:
+  // yığında baştan birbirine değen taşlar kendiliğinden dağılmaz.
+  function carpistir(tasi, dx, dz, zincir) {
+    for (const diger of daireler) {
+      if (diger === tasi) continue;
+      const enAz = (tasi.yaricap + diger.yaricap) * 0.95;
+      const ax = diger.x - tasi.x, az = diger.z - tasi.z;
+      if (Math.abs(ax) >= enAz || Math.abs(az) >= enAz) continue;
+      const uzaklik = Math.hypot(ax, az);
+      if (uzaklik >= enAz || uzaklik < 1e-4) continue;
+      // Üst üste duran (yükseklik farkı büyük) taşlar birbirini yana itmez.
+      const boylar = tasi.olcek.y * tasi.yassilik + diger.olcek.y * diger.yassilik;
+      if (Math.abs(tasi.konum.y - diger.konum.y) > boylar * 0.6) continue;
+      const yaklasma = Math.hypot(ax + dx, az + dz) - uzaklik;
+      const duzeltme = Math.min(enAz - uzaklik, yaklasma);
+      if (duzeltme <= 0) continue;
+
+      const nx = ax / uzaklik, nz = az / uzaklik;
+      const sabit = diger.gomme > 0 || diger.yaricap >= AGIR || zincir >= 3;
+      const kutle = tasi.yaricap ** 3, digerKutle = diger.yaricap ** 3;
+      const pay = sabit ? 0 : kutle / (kutle + digerKutle); // karşı taşın alacağı pay
+      tasi.x -= nx * duzeltme * (1 - pay);
+      tasi.z -= nz * duzeltme * (1 - pay);
+
+      // Çarpma hızı kütleye göre paylaşılır.
+      const hiz = tasi.vx * nx + tasi.vz * nz;
+      if (hiz > 0) {
+        tasi.vx -= nx * hiz * (sabit ? 1 : 1 - pay);
+        tasi.vz -= nz * hiz * (sabit ? 1 : 1 - pay);
+        diger.vx += nx * hiz * pay;
+        diger.vz += nz * hiz * pay;
+      }
+      if (!sabit) kaydir(diger, nx * duzeltme * pay, nz * duzeltme * pay, zincir + 1);
     }
   }
 

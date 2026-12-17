@@ -46,18 +46,21 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Telefon testi bekliyor: taş itme/tekmeleme, yığından düşen taşlar, büyük kayada durma, hareket sonrası takılma (`tas.js`).
 - Telefon testi bekliyor: taş kalkınca toprak izi (nemli/kuru tonlar, zemine oturuyor mu, üstünde çim yok).
 - Telefon testi bekliyor: gömülü taşlar (orta/büyüklerin ~%40'ı) ve kalkınca çukur (en çok 32 açık çukur; arazi gölgelendiricisi yamalandı).
+- Telefon testi bekliyor: taş-taş çarpışması (itilen taş diğerini iter, büyük/gömülüde durur, yığın kendiliğinden dağılmaz).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Taşlar birbirine çarpar, iç içe geçmez  ← SIRADAKİ (önce aşama 2 telefon testi)
-2. Dağlar/tepeler, nehirler, yerleşim yerleri
-3. Karakterler (insan, hayvan)
-4. Olay hikâyeleri, konuşmalar, görevler
+1. Dağlar/tepeler  ← SIRADAKİ (aşama 2 telefonda onaylanınca)
+2. Nehirler
+3. Yerleşim yerleri
+4. Karakterler (insan, hayvan)
+5. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Taş-taş çarpışması
-- Yalnız hareketli (`aktifler`) taşlar komşularıyla denetlenir; hafif olan daha çok itilir, `yaricap ≥ 0.3` ve gömülü taşlar sabit kalır.
-- Yığında üst üste duran taşlar (yükseklik farkı varsa) birbirini yana fırlatmamalı.
+## 6) SIRADAKİ İŞ: Dağlar/tepeler (`harita.js`)
+- Önce kullanıcıdan aşama 2 (çim, bitki, taş, böcek) telefon onayını al.
+- `yukseklik(x,z)` adı ve imzası değişmez; kenara doğru yükselen tepeler/dağlar, orta alan yumuşak kalır.
+- `tas.js` içindeki `araziYuzeyi` arazi bölmesine (160) bağlı; bölme değişirse o da güncellenir.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.
