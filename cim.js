@@ -143,8 +143,8 @@ export function cimOlustur({
     uMaskeOlcek: { value: 0.11 },
     uMaskeEsik: { value: 0.36 },
     // Yaprak görünümü (bozkır: kuru, sarımsı-yeşil)
-    uBoy: { value: 0.75 },
-    uEn: { value: 0.055 },
+    uBoy: { value: 0.32 }, // metre; yapraklar 0.6x-1.4x ile çarpılır (yaklaşık 20-45 cm)
+    uEn: { value: 0.035 },
     uEgrilik: { value: 1.0 },
     uRenkTaban: { value: new THREE.Color(0x3b4220) },
     uRenkUc: { value: new THREE.Color(0xa7ad58) },
