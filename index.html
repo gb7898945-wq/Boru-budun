@@ -20,7 +20,8 @@
 <script>
   const surum = Date.now();
   const moduller = ["harita", "kontrol", "cim", "bitki", "tas", "bocek"];
-  const eslemeler = { three: "https://unpkg.com/three@0.160.0/build/three.module.js" };
+  const eslemeler = { three: "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js" };
   for (const ad of moduller) eslemeler["./" + ad + ".js"] = "./" + ad + ".js?v=" + surum;
 
   const haritaKodu = document.createElement("script");

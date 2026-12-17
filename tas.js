@@ -7,6 +7,10 @@
 
 import * as THREE from "three";
 import { yukseklik } from "./harita.js";
+// Rapier fizik motoru (Apache-2.0, (c) Dimforge): temas, agirlik merkezi, devrilme, yuvarlanma.
+import RAPIER from "@dimforge/rapier3d-compat";
+
+await RAPIER.init();
 
 // ---------------------------------------------------------------------------
 // Yardımcılar: tohumlu rastgele + gürültü (aynı açılış = aynı dağılım)
@@ -254,111 +258,19 @@ function araziYuzeyi(x, z, haritaBoyutu, normal) {
   return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
 }
 
-// ---------------------------------------------------------------------------
-// Taş-taş teması: her taşın üst ve alt yüzeyi küçük bir yükseklik ızgarasına çıkarılır.
-// Bir taş, altındakilere değdiği ilk yükseklikte durur; böylece iç içe girmez.
-// ---------------------------------------------------------------------------
+// Taşın oturacağı zemin: formül (yukseklik) değil, ekranda çizilen arazi üçgeni.
+const gecici = new THREE.Vector3();
+const zeminYuzeyi = (x, z, haritaBoyutu) => araziYuzeyi(x, z, haritaBoyutu, gecici);
 
-const PROFIL_HUCRESI = 0.025; // m
-const TEMAS_PAYI = 0.012; // taşlar birbirine bu kadar oturabilir (havada durmuş görünmesin)
-
-function profilUret(geometri, donus, olcek) {
-  const kaynak = geometri.attributes.position;
-  const koseler = new Float32Array(kaynak.count * 3);
-  const nokta = new THREE.Vector3();
-  let erim = 0;
-  for (let i = 0; i < kaynak.count; i++) {
-    nokta.fromBufferAttribute(kaynak, i).multiply(olcek).applyQuaternion(donus);
-    nokta.toArray(koseler, i * 3);
-    erim = Math.max(erim, Math.abs(nokta.x), Math.abs(nokta.z));
-  }
-  const yari = Math.ceil(erim / PROFIL_HUCRESI);
-  const en = yari * 2 + 1;
-  const ust = new Float32Array(en * en).fill(-Infinity);
-  const alt = new Float32Array(en * en).fill(Infinity);
-  for (let i = 0; i < koseler.length; i += 9) {
-    const ax = koseler[i], ay = koseler[i + 1], az = koseler[i + 2];
-    const bx = koseler[i + 3], by = koseler[i + 4], bz = koseler[i + 5];
-    const cx = koseler[i + 6], cy = koseler[i + 7], cz = koseler[i + 8];
-    const alan = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-    if (Math.abs(alan) < 1e-12) continue;
-    const i0 = Math.ceil(Math.min(ax, bx, cx) / PROFIL_HUCRESI), i1 = Math.floor(Math.max(ax, bx, cx) / PROFIL_HUCRESI);
-    const j0 = Math.ceil(Math.min(az, bz, cz) / PROFIL_HUCRESI), j1 = Math.floor(Math.max(az, bz, cz) / PROFIL_HUCRESI);
-    for (let j = j0; j <= j1; j++) {
-      const z = j * PROFIL_HUCRESI;
-      for (let k = i0; k <= i1; k++) {
-        const x = k * PROFIL_HUCRESI;
-        const agirlikA = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / alan;
-        const agirlikB = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / alan;
-        const agirlikC = 1 - agirlikA - agirlikB;
-        if (agirlikA < -1e-6 || agirlikB < -1e-6 || agirlikC < -1e-6) continue;
-        const y = agirlikA * ay + agirlikB * by + agirlikC * cy;
-        const h = (j + yari) * en + k + yari;
-        if (y > ust[h]) ust[h] = y;
-        if (y < alt[h]) alt[h] = y;
-      }
-    }
-  }
-  return { yari, en, ust, alt };
-}
-
-// (x,z) noktasındaki taşın, "diger" taşına değmeden inebileceği en alçak merkez yüksekliği.
-function temasYuksekligi(x, z, profil, diger, digerProfili) {
-  const kayX = Math.round((x - diger.x) / PROFIL_HUCRESI), kayZ = Math.round((z - diger.z) / PROFIL_HUCRESI);
-  const toplamYari = profil.yari + digerProfili.yari;
-  if (Math.abs(kayX) > toplamYari || Math.abs(kayZ) > toplamYari) return -Infinity;
-  let enYuksek = -Infinity;
-  const j0 = Math.max(-profil.yari, -digerProfili.yari - kayZ), j1 = Math.min(profil.yari, digerProfili.yari - kayZ);
-  const i0 = Math.max(-profil.yari, -digerProfili.yari - kayX), i1 = Math.min(profil.yari, digerProfili.yari - kayX);
-  for (let j = j0; j <= j1; j++) {
-    for (let i = i0; i <= i1; i++) {
-      const fark = digerProfili.ust[(j + kayZ + digerProfili.yari) * digerProfili.en + i + kayX + digerProfili.yari]
-        - profil.alt[(j + profil.yari) * profil.en + i + profil.yari];
-      if (fark > enYuksek && fark !== Infinity) enYuksek = fark;
-    }
-  }
-  return diger.konum.y + enYuksek - TEMAS_PAYI;
-}
-
-// Taşın (x,z)'de nerede duracağı ve orada dengede olup olmadığı.
-// Dengede = yere değiyor, ya da temas noktaları ağırlık merkezini çevreliyor.
-// Dengede değilse kacX/kacZ, taşın kayıp düşeceği yönü verir.
-function durusBul(x, z, profil, altlar, zeminY, profilAl) {
-  let y = zeminY;
-  for (const diger of altlar) y = Math.max(y, temasYuksekligi(x, z, profil, diger, profilAl(diger)));
-  if (y < zeminY + 0.02) return { y, dengeli: true, tastaDuruyor: y > zeminY, kacX: 0, kacZ: 0 };
-
-  const acilar = [];
-  let merkezde = false, toplamX = 0, toplamZ = 0;
-  for (const diger of altlar) {
-    const digerProfili = profilAl(diger);
-    const kayX = Math.round((x - diger.x) / PROFIL_HUCRESI), kayZ = Math.round((z - diger.z) / PROFIL_HUCRESI);
-    const esik = y + TEMAS_PAYI - diger.konum.y - 0.028;
-    for (let j = -profil.yari; j <= profil.yari; j++) {
-      const satir = j + kayZ + digerProfili.yari;
-      if (satir < 0 || satir >= digerProfili.en) continue;
-      for (let i = -profil.yari; i <= profil.yari; i++) {
-        const sutun = i + kayX + digerProfili.yari;
-        if (sutun < 0 || sutun >= digerProfili.en) continue;
-        const fark = digerProfili.ust[satir * digerProfili.en + sutun] - profil.alt[(j + profil.yari) * profil.en + i + profil.yari];
-        if (!Number.isFinite(fark) || fark < esik) continue;
-        const uzaklik = Math.hypot(i, j);
-        if (uzaklik * PROFIL_HUCRESI < 0.04) { merkezde = true; continue; }
-        acilar.push(Math.atan2(j, i));
-        toplamX += i / uzaklik;
-        toplamZ += j / uzaklik;
-      }
-    }
-  }
-  if (merkezde) return { y, dengeli: true, tastaDuruyor: true, kacX: 0, kacZ: 0 };
-  acilar.sort((a, b) => a - b);
-  let enGenisBosluk = acilar.length ? acilar[0] + Math.PI * 2 - acilar[acilar.length - 1] : Math.PI * 2;
-  for (let k = 1; k < acilar.length; k++) enGenisBosluk = Math.max(enGenisBosluk, acilar[k] - acilar[k - 1]);
-  if (enGenisBosluk <= Math.PI * 1.04) return { y, dengeli: true, tastaDuruyor: true, kacX: 0, kacZ: 0 };
-  const boy = Math.hypot(toplamX, toplamZ);
-  return boy < 1e-6
-    ? { y, dengeli: false, tastaDuruyor: true, kacX: 1, kacZ: 0 }
-    : { y, dengeli: false, tastaDuruyor: true, kacX: -toplamX / boy, kacZ: -toplamZ / boy };
+// Fizik zemini: harita.js'deki arazi agiyla ayni ucgenler.
+function fizikDunyasiKur(haritaBoyutu) {
+  const dunya = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const zemin = new THREE.PlaneGeometry(haritaBoyutu, haritaBoyutu, 160, 160).rotateX(-Math.PI / 2);
+  const kose = zemin.attributes.position;
+  for (let i = 0; i < kose.count; i++) kose.setY(i, yukseklik(kose.getX(i), kose.getZ(i)));
+  dunya.createCollider(RAPIER.ColliderDesc.trimesh(kose.array, new Uint32Array(zemin.index.array)).setFriction(0.9));
+  zemin.dispose();
+  return dunya;
 }
 
 // ---------------------------------------------------------------------------
@@ -380,8 +292,8 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   const gommeZari = tohumluUretec(4242);
   const daireler = []; // her taşın zeminde kapladığı alan: { x, z, yaricap }
   const geometriler = KAYA_CESITLERI.map((cesit) => kayaGeometrisiUret(cesit, dokunmatik ? 2 : 3));
-  const adayZari = tohumluUretec(9917);
-  const profilAl = (tasi) => (tasi.profil ??= profilUret(geometriler[tasi.c], tasi.donus, tasi.olcek));
+  const dunya = fizikDunyasiKur(haritaBoyutu);
+  const AGIR = 0.3; // bu yarıçaptan büyük taşı oyuncu itemez
 
   const konum = new THREE.Vector3();
   const donus = new THREE.Quaternion();
@@ -407,67 +319,51 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     const c = cesitSec();
     const cesit = KAYA_CESITLERI[c];
     const yariCap = boyut * 0.5;
-    const zeminAl = (px, pz) => Math.min(
-      yukseklik(px, pz),
-      yukseklik(px + yariCap, pz),
-      yukseklik(px - yariCap, pz),
-      yukseklik(px, pz + yariCap),
-      yukseklik(px, pz - yariCap)
-    );
-
     const egim = boyut > 1 ? 0.18 : 0.4;
     euler.set((rastgele() - 0.5) * egim, rastgele() * Math.PI * 2, (rastgele() - 0.5) * egim);
     donus.setFromEuler(euler);
     olcek.set(yariCap * aralik(0.85, 1.15), yariCap * aralik(0.9, 1.1), yariCap * aralik(0.85, 1.15));
-    const profil = daireler.some((diger) => Math.hypot(diger.x - x, diger.z - z) < boyut + diger.yariCap * 2 + 3)
-      ? profilUret(geometriler[c], donus, olcek) : null;
-    const inisHesapla = (px, pz) => {
-      // Dip, zeminin altında kalır (yaklaşık %20 gömülü).
-      const zeminY = zeminAl(px, pz) + yariCap * cesit.yassilik * 0.6 + 0.005;
-      if (!profil) return { y: zeminY, dengeli: true, tastaDuruyor: false };
-      const altlar = daireler.filter((diger) => Math.hypot(diger.x - px, diger.z - pz) <= (yariCap + diger.yariCap) * 2);
-      return durusBul(px, pz, profil, altlar, zeminY, profilAl);
-    };
-    let inis = inisHesapla(x, z);
-    if (yigin) {
-      // Birkaç aday nokta denenir: taban taşları boş yere, üst kat taşları en alçak oyuğa oturur.
-      let enIyiPuan = Infinity;
-      const puanla = (aday) => aday.y + (!aday.dengeli ? 1000 : yigin.ustKat && !aday.tastaDuruyor ? 100 : 0);
-      enIyiPuan = puanla(inis);
-      for (let deneme = 0; deneme < 28; deneme++) {
-        const aci = adayZari() * Math.PI * 2;
-        const uzaklik = Math.sqrt(adayZari()) * (yigin.yayilma + (yigin.ustKat ? 0.1 : 0.3));
-        const px = yigin.x + Math.cos(aci) * uzaklik, pz = yigin.z + Math.sin(aci) * uzaklik;
-        if (Math.abs(px) > sinir || Math.abs(pz) > sinir || Math.hypot(px, pz) < bosYaricap) continue;
-        const aday = inisHesapla(px, pz);
-        if (puanla(aday) < enIyiPuan - 0.005) { enIyiPuan = puanla(aday); inis = aday; x = px; z = pz; }
-      }
-      // Hiçbir aday dengeli değilse taş, dengeye ya da yere varana kadar kayar.
-      for (let adim = 0; adim < 120 && !inis.dengeli; adim++) {
-        x += inis.kacX * 0.03;
-        z += inis.kacZ * 0.03;
-        inis = inisHesapla(x, z);
-      }
-    } else if (inis.tastaDuruyor) return false; // serpinti taşı başka bir taşın içine düştü: koyma
-    const zemin = zeminAl(x, z);
-    konum.set(x, inis.y, z);
-    matris.compose(konum, donus, olcek);
-    daireler.push({
-      x, z, yaricap: 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ),
-      c, sira: cesitler[c].matrisler.length, yariCap, yassilik: cesit.yassilik,
-      konum: konum.clone(), donus: donus.clone(), olcek: olcek.clone(),
-      vx: 0, vz: 0, dususHizi: 0, aktif: false, izVar: false, gomme: 0, profil,
-    });
-    // Yere oturan taşların bir kısmı toprağa gömülü başlar.
-    const tasi = daireler[daireler.length - 1];
-    if (!inis.tastaDuruyor && !yigin?.ustKat && tasi.yaricap >= 0.1 && gommeZari() < 0.4) {
-      const yariBoy = tasi.olcek.y * cesit.yassilik;
-      const oran = 0.45 + gommeZari() * 0.25; // boyun toprak altindaki orani
-      tasi.gomme = Math.min(0.45, 2 * oran * yariBoy);
-      konum.y = zemin + yariBoy * (1 - 2 * oran);
-      tasi.konum.copy(konum);
-      matris.compose(konum, donus, olcek);
+    const yaricap = 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ);
+    if (!yigin && daireler.some((d) => Math.hypot(d.x - x, d.z - z) < (d.yaricap + yaricap) * 1.1)) return false;
+
+    // Taşın gerçek köşeleri: hem temas yüzeyi hem ağırlık merkezi bundan hesaplanır.
+    const kaynak = geometriler[c].attributes.position;
+    const koseler = new Float32Array(kaynak.count * 3);
+    const nokta = new THREE.Vector3();
+    let temasY = -Infinity; // zemine ilk değdiği merkez yüksekliği
+    for (let i = 0; i < kaynak.count; i++) {
+      nokta.fromBufferAttribute(kaynak, i).multiply(olcek).toArray(koseler, i * 3);
+      nokta.applyQuaternion(donus);
+      temasY = Math.max(temasY, zeminYuzeyi(x + nokta.x, z + nokta.z, haritaBoyutu) - nokta.y);
     }
+
+    // Yığın taşı altındakilerin üstünden bırakılır; fizik onu temas edene kadar indirir.
+    let y = temasY;
+    if (yigin) {
+      for (const d of daireler) {
+        if (d.yigin && Math.hypot(d.x - x, d.z - z) < d.yariCap + yariCap) {
+          y = Math.max(y, d.konum.y + (d.yariCap + yariCap) * 1.05);
+        }
+      }
+    }
+    let gomme = 0;
+    if (!yigin && yaricap >= 0.1 && gommeZari() < 0.4) {
+      gomme = Math.min(0.45, 2 * (0.45 + gommeZari() * 0.25) * olcek.y * cesit.yassilik);
+    }
+    konum.set(x, y - gomme, z);
+    matris.compose(konum, donus, olcek);
+
+    // Serpinti: büyük ve gömülü taşlar, oyuncu dokunana kadar sabit.
+    const govdeTuru = yigin || (!gomme && yaricap < AGIR) ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
+    const govde = dunya.createRigidBody(govdeTuru
+      .setTranslation(x, konum.y, z).setRotation(donus)
+      .setLinearDamping(0.15).setAngularDamping(0.9).setSleeping(!yigin));
+    dunya.createCollider(RAPIER.ColliderDesc.convexHull(koseler).setDensity(2600).setFriction(0.8).setRestitution(0.05), govde);
+    daireler.push({
+      x, z, yaricap, c, sira: cesitler[c].matrisler.length, yariCap, yassilik: cesit.yassilik,
+      konum: konum.clone(), donus: donus.clone(), olcek: olcek.clone(),
+      govde, yigin: !!yigin, gomme, temasY, izVar: false,
+    });
 
     // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
     const parlaklik = aralik(0.72, 1.05);
@@ -691,142 +587,45 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     cukurUniformlariniYaz();
   }
 
-  // ---- Hareket: kütle yarıçapın küpüyle artar ----
+  // ---- Hareket: temas, devrilme ve yuvarlanmayı fizik motoru hesaplar ----
   const OYUNCU_YARICAPI = 0.25;
-  const AGIR = 0.3; // bu yarıçaptan büyük taş kımıldamaz
-  const UFAK = 0.12; // bundan küçük taş tekmelenince kayıp yuvarlanır
-  const aktifler = new Set();
-  const eksen = new THREE.Vector3();
-  const yuvarlanma = new THREE.Quaternion();
+  const ADIM = 1 / 60;
+  let birikim = 0;
   let maskeEskidi = false;
 
-  const oturmaYuksekligi = (tasi) =>
-    Math.min(
-      yukseklik(tasi.x, tasi.z),
-      yukseklik(tasi.x + tasi.yariCap, tasi.z),
-      yukseklik(tasi.x - tasi.yariCap, tasi.z),
-      yukseklik(tasi.x, tasi.z + tasi.yariCap),
-      yukseklik(tasi.x, tasi.z - tasi.yariCap)
-    ) + tasi.yariCap * tasi.yassilik * 0.6 + 0.005;
-
-  // Zemin ya da altta kalan taşlar: hangisi yüksekse taş orada durur.
-  // Taş (x,z,y)'de olsaydı altındakilere göre nasıl dururdu?
-  function durusu(tasi, x, z, y) {
-    const altlar = daireler.filter((diger) => diger !== tasi && diger.konum.y <= y - 0.01
-      && Math.hypot(diger.x - x, diger.z - z) <= (tasi.yariCap + diger.yariCap) * 2);
-    return durusBul(x, z, profilAl(tasi), altlar, oturmaYuksekligi({ x, z, yariCap: tasi.yariCap, yassilik: tasi.yassilik }), profilAl);
+  function esitle(tasi, degisen) {
+    const p = tasi.govde.translation(), q = tasi.govde.rotation();
+    tasi.konum.set(p.x, p.y, p.z);
+    tasi.donus.set(q.x, q.y, q.z, q.w);
+    tasi.x = p.x;
+    tasi.z = p.z;
+    ornekler[tasi.c].setMatrixAt(tasi.sira, matris.compose(tasi.konum, tasi.donus, tasi.olcek));
+    degisen.add(ornekler[tasi.c]);
   }
 
-  // Taşın varacağı yer bir kerede hesaplanır. Yol boyunca yükseklik hiç artmaz:
-  // taş tırmanamaz, iki yön arasında titreyemez; inecek yer kalmadıysa sıkışıp durur.
-  function inisPlanla(tasi) {
-    const zeminY = oturmaYuksekligi(tasi);
-    if (tasi.konum.y < zeminY) return { x: tasi.x, z: tasi.z, y: zeminY }; // çukurdan çıkan taş
-    let x = tasi.x, z = tasi.z, y = tasi.konum.y;
-    let durum = durusu(tasi, x, z, y);
-    y = Math.min(y, durum.y);
-    for (let adim = 0; adim < 40 && !durum.dengeli; adim++) {
-      let ilerledi = false;
-      for (const sapma of [0, 0.8, -0.8, 1.57, -1.57]) {
-        const yonX = durum.kacX * Math.cos(sapma) - durum.kacZ * Math.sin(sapma);
-        const yonZ = durum.kacX * Math.sin(sapma) + durum.kacZ * Math.cos(sapma);
-        const px = Math.max(-sinir, Math.min(sinir, x + yonX * 0.04));
-        const pz = Math.max(-sinir, Math.min(sinir, z + yonZ * 0.04));
-        const aday = durusu(tasi, px, pz, y);
-        if (aday.y > y + 0.005) continue;
-        x = px; z = pz; y = Math.min(y, aday.y); durum = aday;
-        ilerledi = true;
-        break;
-      }
-      if (!ilerledi) break;
-    }
-    return { x, z, y };
+  // Açılışta yığınlar temas edip durana kadar benzetilir: hiçbir taş havada kalmaz.
+  for (let adim = 0; adim < 300; adim++) dunya.step();
+  const ilkDegisen = new Set();
+  for (const tasi of daireler) {
+    if (!tasi.yigin) continue;
+    esitle(tasi, ilkDegisen);
+    tasi.govde.sleep();
+  }
+  for (const mesh of ilkDegisen) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
   }
 
-  // Hareket eden taşların çevresi: oradaki üst taşlar aralıklarla yeniden denetlenir.
-  const sarsilanlar = new Map();
-  let denetimSayaci = 0;
-  function cevreyiDenetle() {
-    const bolgeler = [...sarsilanlar.values()];
-    sarsilanlar.clear();
-    for (const diger of daireler) {
-      if (diger.aktif || diger.konum.y <= oturmaYuksekligi(diger) + 0.03) continue;
-      if (!bolgeler.some((b) => Math.hypot(diger.x - b.x, diger.z - b.z) < 2)) continue;
-      const plan = inisPlanla(diger);
-      if (diger.konum.y - plan.y > 0.02) uyandir(diger);
-    }
-  }
-
-  function uyandir(tasi) {
-    tasi.hedef = null;
-    if (tasi.aktif) return;
-    tasi.aktif = true;
-    aktifler.add(tasi);
-  }
-
-  function kaydir(tasi, dx, dz, zincir = 0) {
-    const yol = Math.hypot(dx, dz);
-    if (yol < 1e-5) return;
-    // İlk kımıldamada, yere oturan taş eski yerinde toprak izi bırakır.
-    if (!tasi.izVar) {
-      tasi.izVar = true;
-      if (tasi.gomme > 0) {
-        cukurAc(tasi);
-        tasi.gomme = 0;
-      } else if (tasi.konum.y <= oturmaYuksekligi(tasi) + 0.03) izBirak(tasi);
-    }
-    tasi.x = Math.max(-sinir, Math.min(sinir, tasi.x + dx));
-    tasi.z = Math.max(-sinir, Math.min(sinir, tasi.z + dz));
-    if (tasi.c !== 2) { // yassı taş yuvarlanmaz, yalnız kayar
-      eksen.set(dz, 0, -dx).normalize();
-      tasi.donus.premultiply(yuvarlanma.setFromAxisAngle(eksen, yol / tasi.yariCap));
-      tasi.profil = null;
-    }
-    uyandir(tasi);
-    maskeEskidi = true;
-    carpistir(tasi, dx, dz, zincir);
-    // Üstüne yaslanan taşlar desteğini kaybeder ve düşer.
-    for (const diger of daireler) {
-      if (diger === tasi || diger.aktif) continue;
-      if (Math.hypot(diger.x - tasi.x, diger.z - tasi.z) > tasi.yaricap + diger.yaricap) continue;
-      if (diger.konum.y > oturmaYuksekligi(diger) + 0.03) uyandir(diger);
-    }
-  }
-
-  // Hareket eden taş komşusunun içine giremez. Yalnız bu adımda artan iç içelik düzeltilir:
-  // yığında baştan birbirine değen taşlar kendiliğinden dağılmaz.
-  function carpistir(tasi, dx, dz, zincir) {
-    for (const diger of daireler) {
-      if (diger === tasi) continue;
-      const enAz = (tasi.yaricap + diger.yaricap) * 0.95;
-      const ax = diger.x - tasi.x, az = diger.z - tasi.z;
-      if (Math.abs(ax) >= enAz || Math.abs(az) >= enAz) continue;
-      const uzaklik = Math.hypot(ax, az);
-      if (uzaklik >= enAz || uzaklik < 1e-4) continue;
-      // Üst üste duran (yükseklik farkı büyük) taşlar birbirini yana itmez.
-      const boylar = tasi.olcek.y * tasi.yassilik + diger.olcek.y * diger.yassilik;
-      if (Math.abs(tasi.konum.y - diger.konum.y) > boylar * 0.6) continue;
-      const yaklasma = Math.hypot(ax + dx, az + dz) - uzaklik;
-      const duzeltme = Math.min(enAz - uzaklik, yaklasma);
-      if (duzeltme <= 0) continue;
-
-      const nx = ax / uzaklik, nz = az / uzaklik;
-      const sabit = diger.gomme > 0 || diger.yaricap >= AGIR || zincir >= 3;
-      const kutle = tasi.yaricap ** 3, digerKutle = diger.yaricap ** 3;
-      const pay = sabit ? 0 : kutle / (kutle + digerKutle); // karşı taşın alacağı pay
-      tasi.x -= nx * duzeltme * (1 - pay);
-      tasi.z -= nz * duzeltme * (1 - pay);
-
-      // Çarpma hızı kütleye göre paylaşılır.
-      const hiz = tasi.vx * nx + tasi.vz * nz;
-      if (hiz > 0) {
-        tasi.vx -= nx * hiz * (sabit ? 1 : 1 - pay);
-        tasi.vz -= nz * hiz * (sabit ? 1 : 1 - pay);
-        diger.vx += nx * hiz * pay;
-        diger.vz += nz * hiz * pay;
-      }
-      if (!sabit) kaydir(diger, nx * duzeltme * pay, nz * duzeltme * pay, zincir + 1);
-    }
+  function yerindenOynat(tasi) {
+    if (tasi.izVar) return;
+    tasi.izVar = true;
+    if (tasi.gomme > 0) {
+      cukurAc(tasi);
+      tasi.gomme = 0;
+      tasi.govde.setTranslation({ x: tasi.x, y: tasi.temasY, z: tasi.z }, true);
+    } else if (tasi.konum.y <= tasi.temasY + 0.05) izBirak(tasi);
+    tasi.govde.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    tasi.govde.enableCcd(true);
   }
 
   // Taş hareketi bitip çim maskesi yenilenmesi gerekiyorsa true döner.
@@ -842,71 +641,44 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       if (uzaklik >= enYakin || uzaklik < 1e-4) continue;
       const nx = dx / uzaklik, nz = dz / uzaklik;
       const binme = enYakin - uzaklik;
-      const direnc = Math.min(1, Math.pow(tasi.yaricap * (1 + tasi.gomme * 2) / AGIR, 3)); // gömülü taş daha zor oynar
+      const direnc = Math.min(1, Math.pow(tasi.yaricap * (1 + tasi.gomme * 2) / AGIR, 3));
       oyuncu.x -= nx * binme * direnc;
       oyuncu.z -= nz * binme * direnc;
-      if (direnc >= 1) continue;
-      kaydir(tasi, nx * binme * (1 - direnc), nz * binme * (1 - direnc));
-      const carpma = hizX * nx + hizZ * nz;
-      if (tasi.yaricap < UFAK && carpma > 0.5) {
-        tasi.vx = nx * carpma * 0.9;
-        tasi.vz = nz * carpma * 0.9;
-      }
+      const carpma = Math.min(5, hizX * nx + hizZ * nz);
+      if (direnc >= 1 || carpma <= 0.2) continue;
+      yerindenOynat(tasi);
+      const hedefHiz = carpma * (1 - direnc * 0.5);
+      const hiz = tasi.govde.linvel();
+      const ek = hedefHiz - (hiz.x * nx + hiz.z * nz);
+      if (ek <= 0) continue;
+      const kutle = tasi.govde.mass();
+      // Tekme merkezin biraz üstünden gelir: taş hem gider hem döner.
+      const p = tasi.govde.translation();
+      tasi.govde.applyImpulseAtPoint(
+        { x: nx * ek * kutle, y: 0, z: nz * ek * kutle },
+        { x: p.x, y: p.y + tasi.olcek.y * tasi.yassilik * 0.35, z: p.z }, true);
+    }
+
+    birikim = Math.min(birikim + gecen, ADIM * 3);
+    while (birikim >= ADIM) {
+      dunya.step();
+      birikim -= ADIM;
     }
 
     const degisen = new Set();
-    for (const tasi of aktifler) {
-      sarsilanlar.set(Math.round(tasi.x) + "_" + Math.round(tasi.z), { x: tasi.x, z: tasi.z });
-      let x = tasi.x, z = tasi.z, y = tasi.konum.y, bitti = false;
-      const hiz = Math.hypot(tasi.vx, tasi.vz);
-      if (hiz > 0.05) {
-        kaydir(tasi, tasi.vx * gecen, tasi.vz * gecen);
-        const surtunme = Math.exp(-4 * gecen);
-        tasi.vx *= surtunme;
-        tasi.vz *= surtunme;
-        x = tasi.x; z = tasi.z;
-      } else tasi.vx = tasi.vz = 0;
-
-      const kaydi = Math.hypot(x - tasi.konum.x, z - tasi.konum.z) > 1e-5;
-      if (kaydi) {
-        // İtilen taş: önü yüksekse tırmanmaz, olduğu yerde kalır.
-        tasi.hedef = null;
-        const zeminY = oturmaYuksekligi(tasi);
-        const durum = durusu(tasi, x, z, y);
-        if (durum.y > Math.max(y, zeminY) + 0.04) {
-          x = tasi.x = tasi.konum.x;
-          z = tasi.z = tasi.konum.z;
-          tasi.vx = tasi.vz = 0;
-        } else if (y < zeminY) y = Math.min(zeminY, y + 0.9 * gecen);
-      } else if (tasi.vx === 0 && tasi.vz === 0) {
-        tasi.hedef ??= inisPlanla(tasi);
-        const hedef = tasi.hedef;
-        const kalan = Math.hypot(hedef.x - x, hedef.z - z), adim = 1.2 * gecen;
-        if (kalan <= adim) { x = hedef.x; z = hedef.z; }
-        else { x += (hedef.x - x) / kalan * adim; z += (hedef.z - z) / kalan * adim; }
-        tasi.x = x; tasi.z = z;
-        if (y > hedef.y) {
-          tasi.dususHizi += 9.8 * gecen;
-          y = Math.max(hedef.y, y - tasi.dususHizi * gecen);
-        } else y = Math.min(hedef.y, y + 0.9 * gecen);
-        if (kalan > 1e-4 || y !== hedef.y) maskeEskidi = true;
-        bitti = x === hedef.x && z === hedef.z && y === hedef.y;
+    let hareketli = 0;
+    for (const tasi of daireler) {
+      if (!tasi.govde.isDynamic() || tasi.govde.isSleeping()) continue;
+      hareketli++;
+      if (tasi.konum.distanceToSquared(tasi.govde.translation()) > 1e-6) {
+        yerindenOynat(tasi);
+        maskeEskidi = true;
       }
-
-      tasi.konum.set(x, y, z);
-      ornekler[tasi.c].setMatrixAt(tasi.sira, matris.compose(tasi.konum, tasi.donus, tasi.olcek));
-      degisen.add(ornekler[tasi.c]);
-      if (bitti) {
-        tasi.dususHizi = 0;
-        tasi.hedef = null;
-        tasi.aktif = false;
-        aktifler.delete(tasi);
-      }
+      esitle(tasi, degisen);
     }
     for (const mesh of degisen) mesh.instanceMatrix.needsUpdate = true;
-    if (sarsilanlar.size > 0 && (++denetimSayaci % 8 === 0 || aktifler.size === 0)) cevreyiDenetle();
 
-    if (maskeEskidi && aktifler.size === 0) {
+    if (maskeEskidi && hareketli === 0) {
       maskeEskidi = false;
       return true;
     }
