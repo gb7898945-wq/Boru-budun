@@ -48,8 +48,8 @@ function araziDokusuUret() {
   tuval.width = tuval.height = boyut;
   const ctx = tuval.getContext("2d");
   const goruntu = ctx.createImageData(boyut, boyut);
-  const cim = [74, 97, 42];
-  const toprak = [107, 84, 54];
+  const cim = [86, 102, 45];
+  const toprak = [130, 112, 62];
   for (let y = 0; y < boyut; y++) {
     for (let x = 0; x < boyut; x++) {
       const i = (y * boyut + x) * 4;
@@ -61,10 +61,21 @@ function araziDokusuUret() {
     }
   }
   ctx.putImageData(goruntu, 0, 0);
+  // Ot cizgileri: cimin bittigi uzaklikta zemin ciplak gorunmesin.
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 6000; i++) {
+    const x = tohumluRastgele(i, 1) * boyut, y = tohumluRastgele(i, 2) * boyut;
+    ctx.strokeStyle = tohumluRastgele(i, 3) < 0.6 ? "rgba(160,157,88,0.55)" : "rgba(52,66,26,0.5)";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (tohumluRastgele(i, 4) - 0.5) * 8, y - 4 - tohumluRastgele(i, 5) * 8);
+    ctx.stroke();
+  }
   const doku = new THREE.CanvasTexture(tuval);
   doku.wrapS = doku.wrapT = THREE.RepeatWrapping;
   doku.repeat.set(40, 40);
   doku.colorSpace = THREE.SRGBColorSpace;
+  doku.anisotropy = 8; // egik bakista uzak zemin bulaniklasmasin
   return doku;
 }
 

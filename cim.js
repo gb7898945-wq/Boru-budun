@@ -303,12 +303,9 @@ export function cimOlustur({
 
           // Yakinlik: uzaklastikca kuculup kaybolur; harita disinda cim yok.
           float uzaklik = length(goreli);
-          float yakinlik = 1.0 - smoothstep(uSolmaBaslangic, uSolmaBitis, uzaklik);
-          if (uzak) {
-            // Yakin halka solarken belirir, kendi alaninin kenarinda kaybolur.
-            yakinlik = smoothstep(uAlan * 0.28, uAlan * 0.46, uzaklik)
-                     * (1.0 - smoothstep(uUzakAlan * 0.32, uUzakAlan * 0.49, uzaklik));
-          }
+          // Her yapragin kaybolma mesafesi farkli: toplu buyume/kuculme dalgasi olusmaz.
+          float esik = kare * mix(0.26, 0.49, fract(iFaz * 0.159155));
+          float yakinlik = 1.0 - smoothstep(esik - 1.5, esik, uzaklik);
           float haritaIci = 1.0 - smoothstep(uHaritaBoyutu * 0.5 - 4.0, uHaritaBoyutu * 0.5 - 1.0,
                                              max(abs(dunyaXZ.x), abs(dunyaXZ.y)));
 
@@ -322,7 +319,8 @@ export function cimOlustur({
 
           float boy = uBoy * iBoy * olcek;
           float en = uEn * iEn * (1.0 - t) * (0.7 + 0.3 * (1.0 - t)) * olcek;
-          if (uzak) en *= 4.0;
+          // Uzak yapraklar yakinda normal ende, uzaklastikca genisler (boy degismez).
+          if (uzak) en *= mix(1.0, 4.0, smoothstep(6.0, 18.0, uzaklik));
 
           // Dinlenme egriligi: daire yayi (tam ve kararli normal).
           float A = uEgrilik * iEgrilik;

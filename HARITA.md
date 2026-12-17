@@ -40,6 +40,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- `çim-2`: çim artık toplu büyüyüp küçülmüyor (`cim.js`), uzak zemin ot rengine yaklaştırıldı (`harita.js`). Telefon testi bekliyor: büyüme dalgası, uzakta çıplaklık, zemin rengi, FPS.
 - `çim-1`: çime uzak halka eklendi (`cim.js`; dokunmatik +36 bin geniş yaprak, 64 m alan). Telefon testi bekliyor: ileride boşluk, halka geçişi, FPS. FPS düştüyse `uzakYaprak` azaltılır.
 - `taş-4`: taş gövdeleri ve çizimi parça parça yüklenir (dokunmatik 70 m, masaüstü 100 m); açılışta yalnız hafif tarif listesi çıkar. Telefon testi bekliyor.
 - Sürüm etiketi `taş-3` (`index.html`; her teslimde artır). Taşlar görselde en çok 7 cm oturtulur (`tas.js` `oturmaPayi`). Kullanıcı süzülen taş bildirdi; `taş-3` ile telefonda doğrulanacak.
