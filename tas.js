@@ -3,7 +3,7 @@
 // Kullanım: const tas = tasOlustur(); sahne.add(tas.mesh);   (statik; guncelle gerekmez)
 //
 // Bütçe: 3 kaya çeşidi x ~320 üçgen. Çeşit başına tek InstancedMesh (3 çizim çağrısı).
-// Masaüstünde ~400 taş (~128k üçgen), dokunmatik ekranda ~200 taş (~64k üçgen).
+// Masaüstünde ~900 taş (320 üçgen/taş), dokunmatik ekranda ~500 taş (180 üçgen/taş).
 
 import * as THREE from "three";
 import { yukseklik } from "./harita.js";
@@ -148,8 +148,8 @@ const KAYA_CESITLERI = [
   { tohum: 93, genlik: 0.2, frekans: 1.6, yassilik: 0.38, gerilmeX: 1.3, gerilmeZ: 1.0, agirlik: 0.25 }, // yassı taş
 ];
 
-function kayaGeometrisiUret(cesit) {
-  const geometri = new THREE.IcosahedronGeometry(1, 3); // indexsiz: köşeler tekrarlı
+function kayaGeometrisiUret(cesit, ayrinti) {
+  const geometri = new THREE.IcosahedronGeometry(1, ayrinti); // indexsiz: köşeler tekrarlı
   const pozisyon = geometri.attributes.position;
   const yon = new THREE.Vector3();
 
@@ -215,7 +215,7 @@ function kayaGeometrisiUret(cesit) {
 
 export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   const dokunmatik = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  const hedefSayi = dokunmatik ? 200 : 400;
+  const hedefSayi = dokunmatik ? 500 : 900;
   const rastgele = tohumluUretec(20261217);
   const aralik = (alt, ust) => alt + (ust - alt) * rastgele();
 
@@ -243,7 +243,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   }
 
   // boyut: taşın toplam genişliği (m). Zemine oturtur, hafifçe gömer.
-  function yerlestir(x, z, boyut) {
+  function yerlestir(x, z, boyut, yukselti = 0) {
     if (Math.abs(x) > sinir || Math.abs(z) > sinir) return false;
     if (Math.hypot(x, z) < bosYaricap) return false;
 
@@ -258,7 +258,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       yukseklik(x, z - yariCap)
     );
     // Dip, zeminin altında kalır (yaklaşık %20 gömülü).
-    konum.set(x, zemin + yariCap * cesit.yassilik * 0.6 + 0.005, z);
+    konum.set(x, zemin + yariCap * cesit.yassilik * 0.6 + 0.005 + yukselti, z);
 
     const egim = boyut > 1 ? 0.18 : 0.4;
     euler.set((rastgele() - 0.5) * egim, rastgele() * Math.PI * 2, (rastgele() - 0.5) * egim);
@@ -286,6 +286,26 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     const t = Math.max(0, Math.min(1, (kume - 0.48) / 0.25));
     return t * t + 0.04;
   }
+
+  // Yığınlar: geniş taban, üstte giderek daralan iki kat.
+  // yayilma: merkezden en çok uzaklık (m), yukselti: tabandan yükseklik (m).
+  const YIGIN_KATLARI = [
+    { adet: 10, yayilma: 1.0, enAz: 0.35, enCok: 0.75, yukselti: 0 },
+    { adet: 6, yayilma: 0.5, enAz: 0.3, enCok: 0.55, yukselti: 0.17 },
+    { adet: 3, yayilma: 0.2, enAz: 0.25, enCok: 0.4, yukselti: 0.34 },
+  ];
+  function yiginKur(x, z) {
+    for (const kat of YIGIN_KATLARI) {
+      for (let k = 0; k < kat.adet; k++) {
+        const aci = rastgele() * Math.PI * 2;
+        const uzaklik = Math.sqrt(rastgele()) * kat.yayilma;
+        yerlestir(x + Math.cos(aci) * uzaklik, z + Math.sin(aci) * uzaklik, aralik(kat.enAz, kat.enCok), kat.yukselti);
+      }
+    }
+  }
+  yiginKur(3, -11); // başlangıca yakın: telefonda hemen görülsün
+  const yiginSayisi = dokunmatik ? 12 : 22;
+  for (let i = 1; i < yiginSayisi; i++) yiginKur(aralik(-110, 110), aralik(-110, 110));
 
   const enCokDeneme = hedefSayi * 120;
   for (let deneme = 0; deneme < enCokDeneme && yerlesen < hedefSayi; deneme++) {
@@ -328,7 +348,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   KAYA_CESITLERI.forEach((cesit, c) => {
     const adet = cesitler[c].matrisler.length;
     if (adet === 0) return;
-    const mesh = new THREE.InstancedMesh(kayaGeometrisiUret(cesit), malzeme, adet);
+    const mesh = new THREE.InstancedMesh(kayaGeometrisiUret(cesit, dokunmatik ? 2 : 3), malzeme, adet);
     for (let i = 0; i < adet; i++) {
       mesh.setMatrixAt(i, cesitler[c].matrisler[i]);
       mesh.setColorAt(i, cesitler[c].renkler[i]);

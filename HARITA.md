@@ -21,6 +21,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - three.js **0.160.0** (CDN, ES module importmap). Yeni bir THREE sınıfı/sabiti kullanmadan önce bu sürümde var olduğunu doğrula (`npm i three@0.160.0` + `grep`).
 - Okunabilir **Türkçe** isimler; tek harfli/sıkıştırılmış kod yok. GLSL dizeleri içinde **yalnızca ASCII** (Türkçe karakter yok, yorumlarda bile).
 - **Harici resim/doku/model yok.** Tüm dokular Canvas ile kodda üretilir. Gerçek PBR (`MeshStandardMaterial`). İlgili her parçada `castShadow`/`receiveShadow`.
+- Kullanıcı tek mesajda birkaç istek yazsa bile **yalnız biri** yapılır; kalanlar 5. bölüme ayrı maddeler olarak yazılır.
 - Her seferinde **tek özellik**; çalışan işi bozma; `export` edilen ad değişmez (yalnızca yeni export eklenir).
 - Mobil FPS: poligon/çizim çağrısı bilinçli tutulur (çok nesne → `InstancedMesh`/`InstancedBufferGeometry`; dokunmatikte daha az örnek: `matchMedia("(pointer: coarse)")`).
 - Hazır depodan alınan kodun lisansı kontrol edilir; MIT ise telif notu dosya başına yazılır. Doku/model alınmaz, yalnızca teknik uyarlanır.
@@ -31,28 +32,31 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `harita.js` — `yukseklik(x,z)` (zemin yüksekliği, her yerden çağrılır), `araziOlustur({genislik=300, derinlik=300, segment=160})`. Harita x,z ∈ [-150,150], yükseklik ≈ 0–10 m.
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
-- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh }` (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~400 taş (dokunmatikte ~200), çeşit başına 320 üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
+- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh }` (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~900 taş (dokunmatikte ~500), taş yığınları var (biri (3,-11)'de), taş başına 320 (dokunmatikte 180) üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
 - `bocek.js` — `bocekOlustur({haritaBoyutu, cicekler})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`. Kelebek 30 (dokunmatik 15), çekirge 25 (12); oyuncunun çevresinde tutulur.
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
 - Telefonda doğrulandı: arazi, yürüme/bakma. Çim ve çiçek, kullanıcı geri bildirimiyle (çok uzun, seyrek, bazı yerler çıplak) yeniden ayarlandı: çim ~10-24 cm, her yerde var (maske asla 0 değil), ~255/m² (dokunmatik ~125/m²); çiçek ~20-33 cm, baş ~5-8 cm. Yeniden telefon testi bekliyor.
-- Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `IcosahedronGeometry` detayı azaltılır).
+- Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `yiginSayisi` azaltılır).
 - Telefon testi bekliyor: kelebek ve çekirgeler (`bocek.js`; bakılacak: kanat çırpma, boyut, yaklaşınca zıplama, FPS).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Dağlar/tepeler  ← SIRADAKİ (aşama 2 telefonda onaylanınca)
-2. Nehirler
-3. Yerleşim yerleri
-4. Karakterler (insan, hayvan)
-5. Olay hikâyeleri, konuşmalar, görevler
+1. Taş yanında zeminde iki çizik gibi iz (gerçekçi değil)  ← SIRADAKİ
+2. Taşın kapladığı alanda ot/çiçek bitmez; yalnız temas sınırından çevreye uzar
+3. Taşlar kütlesine göre hareket ettirilebilir
+4. Taş kalkınca altı toprak rengi (yeşil değil; koyu kahve/farklı tonlar, ıslak-kuru farkı)
+5. Bazı taşlar kısmen gömülü; kaldırılınca gömülü çap kadar çukur kalır
+6. Dağlar/tepeler, nehirler, yerleşim yerleri
+7. Karakterler (insan, hayvan)
+8. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Dağlar/tepeler (`harita.js`)
-- Önce kullanıcıdan aşama 2 (çim, bitki, taş, böcek) telefon onayını al.
-- `yukseklik(x,z)` adı ve imzası değişmez; harita kenarına doğru yükselen tepeler/dağlar eklenir, yürünen orta alan yumuşak kalır.
-- Yükseklik artınca bitki, taş ve yürüme sınırının (yarıçap 140) uyumu kontrol edilir.
+## 6) SIRADAKİ İŞ: Zemindeki çizik izleri
+- Kullanıcının ekran görüntüsü: küçük taşın sağ altında, gölge yönünde iki soluk çapraz çizgi.
+- Olası neden (doğrulanmadı): `ana.js` güneş gölgesi 240 m alana 2048 px (~12 cm/piksel), `bias`/`normalBias` yok.
+- Deneme: gölge kamerasını oyuncuyu izleyen ~60 m alana daralt, `shadow.bias` ve `shadow.normalBias` ayarla.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.
