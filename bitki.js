@@ -230,34 +230,34 @@ export function bitkiOlustur({ haritaBoyutu = 300 } = {}) {
       mesh.getMatrixAt(i, matris);
       const konum = new THREE.Vector3(), donus = new THREE.Quaternion(), olcek = new THREE.Vector3();
       matris.decompose(konum, donus, olcek);
-      ogeler.push({ konum, donus, olcek, ezme: 0, sure: 0, eksen: new THREE.Vector3(1, 0, 0) });
+      ogeler.push({ konum, donus, olcek, ezik: false });
     }
     return { mesh, ogeler };
   });
-  const matris = new THREE.Matrix4(), devrilme = new THREE.Quaternion(), olcek = new THREE.Vector3();
+  const matris = new THREE.Matrix4(), devrilme = new THREE.Quaternion(), olcek = new THREE.Vector3(), eksen = new THREE.Vector3();
 
   return {
     mesh: grup,
-    // Her karede: basilan cicek devrilir, 8 sn sonra yavasca dogrulur.
-    guncelle(oyuncu, gecen) {
+    // Mevsim dongusu icin: butun cicekleri ilk haline dondurur.
+    mevsimYenile() {
+      for (const { mesh, ogeler } of cicekler) {
+        ogeler.forEach((oge, i) => {
+          oge.ezik = false;
+          mesh.setMatrixAt(i, matris.compose(oge.konum, oge.donus, oge.olcek));
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    // Her karede: basilan cicek devrilir ve mevsim degisene kadar oyle kalir.
+    guncelle(oyuncu) {
       for (const { mesh, ogeler } of cicekler) {
         ogeler.forEach((oge, i) => {
           const dx = oge.konum.x - oyuncu.x, dz = oge.konum.z - oyuncu.z;
-          let yeni = oge.ezme;
-          if (dx * dx + dz * dz < 0.5) {
-            if (oge.ezme < 0.05) oge.eksen.set(dz, 0, -dx).normalize();
-            yeni = 1;
-            oge.sure = 8;
-          } else if (oge.sure > 0) {
-            oge.sure -= gecen;
-          } else {
-            yeni = Math.max(0, oge.ezme - gecen / 6);
-          }
-          if (yeni === oge.ezme) return;
-          oge.ezme = yeni;
-          devrilme.setFromAxisAngle(oge.eksen, yeni * 1.25).multiply(oge.donus);
+          if (oge.ezik || dx * dx + dz * dz >= 0.5) return;
+          oge.ezik = true;
+          devrilme.setFromAxisAngle(eksen.set(dz, 0, -dx).normalize(), 1.25).multiply(oge.donus);
           olcek.copy(oge.olcek);
-          olcek.y *= 1 - 0.5 * yeni;
+          olcek.y *= 0.5;
           mesh.setMatrixAt(i, matris.compose(oge.konum, devrilme, olcek));
           mesh.instanceMatrix.needsUpdate = true;
         });

@@ -134,11 +134,18 @@ export function cimOlustur({
   geometri.instanceCount = toplamYaprak;
   geometri.boundingSphere = new THREE.Sphere(new THREE.Vector3(), alan * 4);
 
+  // Ezik haritasi: tum arazi, hucre basina 0.5 m. Ezilen yer mevsim degisene kadar kalir.
+  const ezikKenar = haritaBoyutu * 2;
+  const ezikVeri = new Uint8Array(ezikKenar * ezikKenar);
+  const ezikDokusu = new THREE.DataTexture(ezikVeri, ezikKenar, ezikKenar, THREE.RedFormat, THREE.UnsignedByteType);
+  ezikDokusu.minFilter = ezikDokusu.magFilter = THREE.LinearFilter;
+  ezikDokusu.unpackAlignment = 1;
+  ezikDokusu.needsUpdate = true;
+
   // ---- Ayarlar (gölgelendiriciye giden değerler) ----
   const uniformlar = {
     uZaman: { value: 0 },
-    // Ayak izleri: x, z, guc (0..1)
-    uIzler: { value: Array.from({ length: 32 }, () => new THREE.Vector3()) },
+    uEzikHaritasi: { value: ezikDokusu },
     uKameraXZ: { value: new THREE.Vector2() },
     uKameraKonum: { value: new THREE.Vector3() },
     uGunesYonu: { value: new THREE.Vector3(0, 1, 0) },
@@ -190,7 +197,7 @@ export function cimOlustur({
         attribute float iRenk;
 
         uniform float uZaman;
-        uniform vec3  uIzler[32];
+        uniform sampler2D uEzikHaritasi;
         uniform vec2  uKameraXZ;
         uniform sampler2D uYukseklikHaritasi;
         uniform float uHaritaBoyutu;
@@ -294,16 +301,10 @@ export function cimOlustur({
                         zemin + pD.y,
                         dunyaXZ.y + pD.z + ruzgarKaymasi.y);
           // Ezilme: ayak izine yakin yaprak yere yatar ve disa dogru devrilir.
-          float ezme = 0.0;
-          vec2 itme = vec2(0.0);
-          for (int i = 0; i < 32; i++) {
-            vec2 fark = dunyaXZ - uIzler[i].xy;
-            float e = uIzler[i].z * (1.0 - smoothstep(0.3, 0.65, length(fark)));
-            if (e > ezme) {
-              ezme = e;
-              itme = normalize(fark + vec2(0.001));
-            }
-          }
+          vec2 ezikUv = (dunyaXZ + uHaritaBoyutu * 0.5) / uHaritaBoyutu;
+          float ezme = texture2D(uEzikHaritasi, ezikUv).r;
+          // Devrilme yonu yaprak basina sabit.
+          vec2 itme = vec2(cos(iFaz), sin(iFaz));
           gKonum.y = mix(gKonum.y, zemin + 0.04 * t, ezme * 0.9);
           gKonum.xz += itme * ezme * boy * t * 0.8;
           gNormal = normalize(nD);
@@ -360,7 +361,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v3";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v4";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor
@@ -368,23 +369,38 @@ export function cimOlustur({
   mesh.receiveShadow = true;
   mesh.userData.tip = "cim";
 
-  const izZamani = new Float32Array(32).fill(-100);
   const sonIz = new THREE.Vector2(1e9, 1e9);
-  let sira = 0;
+
+  // Ayagin altindaki hucreleri ezik olarak isaretler.
+  function izBirak(x, z) {
+    const merkezI = Math.floor((x + haritaBoyutu / 2) * 2);
+    const merkezJ = Math.floor((z + haritaBoyutu / 2) * 2);
+    for (let j = merkezJ - 2; j <= merkezJ + 2; j++) {
+      for (let i = merkezI - 2; i <= merkezI + 2; i++) {
+        if (i < 0 || j < 0 || i >= ezikKenar || j >= ezikKenar) continue;
+        const uzaklik = Math.hypot((i + 0.5) / 2 - haritaBoyutu / 2 - x, (j + 0.5) / 2 - haritaBoyutu / 2 - z);
+        const guc = Math.round(255 * (1 - THREE.MathUtils.smoothstep(uzaklik, 0.35, 0.9)));
+        const sira = j * ezikKenar + i;
+        if (guc > ezikVeri[sira]) {
+          ezikVeri[sira] = guc;
+          ezikDokusu.needsUpdate = true;
+        }
+      }
+    }
+  }
 
   return {
     mesh,
+    // Mevsim dongusu icin: butun ezik cimi dogrultur.
+    mevsimYenile() {
+      ezikVeri.fill(0);
+      ezikDokusu.needsUpdate = true;
+      sonIz.set(1e9, 1e9);
+    },
     guncelle(kameraKonumu, zaman) {
-      const izler = uniformlar.uIzler.value;
-      // Her 0.35 m'de yeni iz; izler 8 sn ezik kalir, sonraki 6 sn'de dogrulur.
-      if (Math.hypot(kameraKonumu.x - sonIz.x, kameraKonumu.z - sonIz.y) > 0.35) {
+      if (Math.hypot(kameraKonumu.x - sonIz.x, kameraKonumu.z - sonIz.y) > 0.3) {
         sonIz.set(kameraKonumu.x, kameraKonumu.z);
-        izler[sira].set(sonIz.x, sonIz.y, 1);
-        izZamani[sira] = zaman;
-        sira = (sira + 1) % 32;
-      }
-      for (let i = 0; i < 32; i++) {
-        izler[i].z = THREE.MathUtils.clamp((14 - (zaman - izZamani[i])) / 6, 0, 1);
+        izBirak(sonIz.x, sonIz.y);
       }
       uniformlar.uZaman.value = zaman;
       uniformlar.uKameraXZ.value.set(kameraKonumu.x, kameraKonumu.z);

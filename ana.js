@@ -69,7 +69,7 @@ function dongu() {
   requestAnimationFrame(dongu);
   const gecen = saat.getDelta();
   kontrol.guncelle(gecen);
-  bitki.guncelle(kamera.position, gecen);
+  bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   olusturucu.render(sahne, kamera);
 }
