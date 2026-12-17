@@ -26,6 +26,8 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Mobil FPS: poligon/çizim çağrısı bilinçli tutulur (çok nesne → `InstancedMesh`/`InstancedBufferGeometry`; dokunmatikte daha az örnek: `matchMedia("(pointer: coarse)")`).
 - Hazır depodan alınan kodun lisansı kontrol edilir; MIT ise telif notu dosya başına yazılır. Doku/model alınmaz, yalnızca teknik uyarlanır.
 
+- **Parça parça yükleme (chunk streaming):** dünyadaki her nesne/yer/olay yalnızca oyuncu yaklaşınca kodla oluşur, uzaklaşınca kaldırılır; değişen durumu saklanır. Yeni her modül böyle yazılır.
+
 ## 3) Dosyalar (okumadan bilmen yeterli)
 - `index.html` — importmap + her açılışta `?v=<zaman>` ile önbellek aşma. **Yeni .js dosyası eklenince adını `moduller` listesine yaz.**
 - `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Güneş gölgesi `golgeyiTasi` ile oyuncuyu izler; ışık yönü için `gunesYonu` kullan (`gunes.position` yön değildir). Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
@@ -38,6 +40,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- `taş-4`: taş gövdeleri ve çizimi parça parça yüklenir (dokunmatik 70 m, masaüstü 100 m); açılışta yalnız hafif tarif listesi çıkar. Telefon testi bekliyor.
 - Sürüm etiketi `taş-3` (`index.html`; her teslimde artır). Taşlar görselde en çok 7 cm oturtulur (`tas.js` `oturmaPayi`). Kullanıcı süzülen taş bildirdi; `taş-3` ile telefonda doğrulanacak.
 - Taşlar elle yazılmış temas hesabından Rapier'a geçirildi (üst üste taşlar havada kalıyordu). Aşağıdaki eski taş maddelerinin yerine geçer; telefon testi bekliyor (temas, devrilme, tekme, açılış süresi, FPS).
 - Telefon testi (17.12.2026): takılma yok. Havada taş vardı ve taşlar yuvarlanmıyordu → `tas.js` düzeltildi (zemin = çizilen arazi üçgeni; itilen her taş hız alır, yokuşta hızlanır), yeniden test bekliyor. Kelebek/çekirge henüz görülemedi (kullanıcı için sorun değil).
@@ -55,6 +58,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Headless Chromium + SwiftShader varsa sahne gerçekten çizdirilebilir (FPS ölçülemez). Yoksa yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
+0a. `bitki.js` (çalı, çiçek) parça parça yüklemeye geçer (taş `taş-4` onaylanınca)
 0. Çim: yürürken az ileride zemin boş görünüyor (`cim.js`; kullanıcı ekran görüntüsü atacak)  ← SIRADAKİ (taş düzeltmesi onaylanınca)
 1. Dağlar/tepeler
 2. Nehirler

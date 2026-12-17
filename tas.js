@@ -330,45 +330,16 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     const yaricap = 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ);
     if (!yigin && daireler.some((d) => Math.hypot(d.x - x, d.z - z) < (d.yaricap + yaricap) * 1.1)) return false;
 
-    // Taşın gerçek köşeleri: hem temas yüzeyi hem ağırlık merkezi bundan hesaplanır.
-    const kaynak = geometriler[c].attributes.position;
-    const koseler = new Float32Array(kaynak.count * 3);
-    const nokta = new THREE.Vector3();
-    let temasY = -Infinity; // zemine ilk değdiği merkez yüksekliği
-    for (let i = 0; i < kaynak.count; i++) {
-      nokta.fromBufferAttribute(kaynak, i).multiply(olcek).toArray(koseler, i * 3);
-      nokta.applyQuaternion(donus);
-      temasY = Math.max(temasY, zeminYuzeyi(x + nokta.x, z + nokta.z, haritaBoyutu) - nokta.y);
-    }
-
-    // Yığın taşı altındakilerin üstünden bırakılır; fizik onu temas edene kadar indirir.
-    let y = temasY;
-    if (yigin) {
-      for (const d of daireler) {
-        if (d.yigin && Math.hypot(d.x - x, d.z - z) < d.yariCap + yariCap) {
-          y = Math.max(y, d.konum.y + (d.yariCap + yariCap) * 1.05);
-        }
-      }
-    }
+    // Burada yalnızca taşın tarifi (yeri, boyu) çıkar. Gövdesi oyuncu yaklaşınca kurulur.
     let gomme = 0;
     if (!yigin && yaricap >= 0.1 && gommeZari() < 0.4) {
       gomme = Math.min(0.45, 2 * (0.45 + gommeZari() * 0.25) * olcek.y * cesit.yassilik);
     }
-    konum.set(x, y - gomme, z);
-    const gorunen = konum.clone();
-    if (!gomme) gorunen.y -= oturmaPayi(olcek.y, cesit.yassilik);
-    matris.compose(gorunen, donus, olcek);
-
-    // Serpinti: büyük ve gömülü taşlar, oyuncu dokunana kadar sabit.
-    const govdeTuru = yigin || (!gomme && yaricap < AGIR) ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
-    const govde = dunya.createRigidBody(govdeTuru
-      .setTranslation(x, konum.y, z).setRotation(donus)
-      .setLinearDamping(0.15).setAngularDamping(0.9).setSleeping(!yigin));
-    dunya.createCollider(RAPIER.ColliderDesc.convexHull(koseler).setDensity(2600).setFriction(0.8).setRestitution(0.05), govde);
     daireler.push({
-      x, z, yaricap, c, sira: cesitler[c].matrisler.length, yariCap, yassilik: cesit.yassilik,
-      konum: konum.clone(), donus: donus.clone(), olcek: olcek.clone(),
-      govde, yigin: !!yigin, gomme, temasY, izVar: false,
+      x, z, yaricap, c, yariCap, yassilik: cesit.yassilik,
+      konum: new THREE.Vector3(x, yukseklik(x, z), z), donus: donus.clone(), olcek: olcek.clone(),
+      mx: yigin ? yigin.x : x, mz: yigin ? yigin.z : z, // yığın taşları birlikte yüklenir
+      govde: null, yigin: !!yigin, gomme, temasY: null, izVar: false, oturuyor: false, uyuyor: true,
     });
 
     // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
@@ -381,6 +352,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
 
     cesitler[c].matrisler.push(matris.clone());
     cesitler[c].renkler.push(renk.clone());
+    daireler[daireler.length - 1].renk = renk.clone();
     yerlesen++;
     return true;
   }
@@ -456,10 +428,9 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     const adet = cesitler[c].matrisler.length;
     if (adet === 0) return;
     const mesh = new THREE.InstancedMesh(geometriler[c], malzeme, adet);
-    for (let i = 0; i < adet; i++) {
-      mesh.setMatrixAt(i, cesitler[c].matrisler[i]);
-      mesh.setColorAt(i, cesitler[c].renkler[i]);
-    }
+    for (let i = 0; i < adet; i++) mesh.setColorAt(i, cesitler[c].renkler[i]);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -611,18 +582,92 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     degisen.add(ornekler[tasi.c]);
   }
 
-  // Açılışta yığınlar temas edip durana kadar benzetilir: hiçbir taş havada kalmaz.
+  // ---- Parça parça yükleme: taş yalnızca oyuncu yakınken var olur ----
+  const YAKIN = dokunmatik ? 70 : 100; // m: bu uzaklıkta oluşur
+  const UZAK = YAKIN + 15; // m: bu uzaklıkta kaldırılır (sınırda gidip gelmesin)
+  const canlilar = new Set();
+  const sonDenetim = new THREE.Vector3(Infinity, 0, Infinity);
+
+  function canlandir(tasi) {
+    const kaynak = geometriler[tasi.c].attributes.position;
+    const koseler = new Float32Array(kaynak.count * 3);
+    const nokta = new THREE.Vector3();
+    const ilk = tasi.temasY === null;
+    let temasY = -Infinity; // zemine ilk değdiği merkez yüksekliği
+    for (let i = 0; i < kaynak.count; i++) {
+      nokta.fromBufferAttribute(kaynak, i).multiply(tasi.olcek).toArray(koseler, i * 3);
+      if (!ilk) continue;
+      nokta.applyQuaternion(tasi.donus);
+      temasY = Math.max(temasY, zeminYuzeyi(tasi.x + nokta.x, tasi.z + nokta.z, haritaBoyutu) - nokta.y);
+    }
+    if (ilk) {
+      tasi.temasY = temasY;
+      let y = temasY;
+      if (tasi.yigin) {
+        for (const d of canlilar) {
+          if (d.yigin && Math.hypot(d.x - tasi.x, d.z - tasi.z) < d.yariCap + tasi.yariCap) {
+            y = Math.max(y, d.konum.y + (d.yariCap + tasi.yariCap) * 1.05);
+          }
+        }
+        tasi.oturuyor = true;
+        tasi.uyuyor = false;
+      }
+      tasi.konum.y = y - tasi.gomme;
+    }
+    // Daha önce oynatılmış taş, bırakıldığı yerde ve duruşta geri gelir.
+    const sabit = !tasi.yigin && !tasi.izVar && (tasi.gomme > 0 || tasi.yaricap >= AGIR);
+    const tur = sabit ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic();
+    tasi.govde = dunya.createRigidBody(tur
+      .setTranslation(tasi.x, tasi.konum.y, tasi.z).setRotation(tasi.donus)
+      .setLinearDamping(0.15).setAngularDamping(0.9).setSleeping(tasi.uyuyor));
+    dunya.createCollider(RAPIER.ColliderDesc.convexHull(koseler).setDensity(2600).setFriction(0.8).setRestitution(0.05), tasi.govde);
+    canlilar.add(tasi);
+  }
+
+  function uyut(tasi) {
+    tasi.uyuyor = !tasi.govde.isDynamic() || tasi.govde.isSleeping();
+    dunya.removeRigidBody(tasi.govde);
+    tasi.govde = null;
+    canlilar.delete(tasi);
+  }
+
+  // Yalnız canlı taşlar çizilir.
+  function cizimiYenile() {
+    const sayac = ornekler.map(() => 0);
+    const degisen = new Set();
+    for (const tasi of canlilar) {
+      tasi.sira = sayac[tasi.c]++;
+      ornekler[tasi.c].setColorAt(tasi.sira, tasi.renk);
+      esitle(tasi, degisen);
+    }
+    ornekler.forEach((mesh, c) => {
+      mesh.count = sayac[c];
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+    });
+  }
+
+  function cevreyiYukle(oyuncu) {
+    if (Math.hypot(oyuncu.x - sonDenetim.x, oyuncu.z - sonDenetim.z) < 5) return;
+    sonDenetim.copy(oyuncu);
+    let degisti = false;
+    for (const tasi of daireler) { // sıra önemli: yığında alt kat önce kurulur
+      const uzaklik = Math.hypot((tasi.izVar ? tasi.x : tasi.mx) - oyuncu.x, (tasi.izVar ? tasi.z : tasi.mz) - oyuncu.z);
+      if (!tasi.govde && uzaklik < YAKIN) { canlandir(tasi); degisti = true; }
+      else if (tasi.govde && uzaklik > UZAK) { uyut(tasi); degisti = true; }
+    }
+    if (degisti) cizimiYenile();
+  }
+
+  // Açılışta yalnız başlangıç çevresi kurulur ve oturtulur.
+  cevreyiYukle(new THREE.Vector3());
   for (let adim = 0; adim < 300; adim++) dunya.step();
-  const ilkDegisen = new Set();
-  for (const tasi of daireler) {
+  for (const tasi of canlilar) {
     if (!tasi.yigin) continue;
-    esitle(tasi, ilkDegisen);
+    tasi.oturuyor = false;
     tasi.govde.sleep();
   }
-  for (const mesh of ilkDegisen) {
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }
+  cizimiYenile();
 
   function yerindenOynat(tasi) {
     if (tasi.izVar) return;
@@ -639,9 +684,10 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   // Taş hareketi bitip çim maskesi yenilenmesi gerekiyorsa true döner.
   function guncelle(oyuncu, onceki, dt) {
     const gecen = Math.max(0.001, Math.min(dt, 0.05));
+    cevreyiYukle(oyuncu);
     const hizX = (oyuncu.x - onceki.x) / gecen, hizZ = (oyuncu.z - onceki.z) / gecen;
 
-    for (const tasi of daireler) {
+    for (const tasi of canlilar) {
       const dx = tasi.x - oyuncu.x, dz = tasi.z - oyuncu.z;
       const enYakin = tasi.yaricap + OYUNCU_YARICAPI;
       if (Math.abs(dx) >= enYakin || Math.abs(dz) >= enYakin) continue;
@@ -675,12 +721,14 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
 
     const degisen = new Set();
     let hareketli = 0;
-    for (const tasi of daireler) {
-      if (!tasi.govde.isDynamic() || tasi.govde.isSleeping()) continue;
+    for (const tasi of canlilar) {
+      if (!tasi.govde.isDynamic() || tasi.govde.isSleeping()) { tasi.oturuyor = false; continue; }
       hareketli++;
       if (tasi.konum.distanceToSquared(tasi.govde.translation()) > 1e-6) {
-        yerindenOynat(tasi);
-        maskeEskidi = true;
+        if (!tasi.oturuyor) { // ilk oturuş iz bırakmaz
+          yerindenOynat(tasi);
+          maskeEskidi = true;
+        }
       }
       esitle(tasi, degisen);
     }
