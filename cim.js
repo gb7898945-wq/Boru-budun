@@ -12,6 +12,8 @@
 //  - Tüm 300x300 haritaya çim basmak yerine, çim yalnızca kameranın çevresinde
 //    durur; kamera yürüdükçe yapraklar "sarılarak" (toroidal) önüne taşınır.
 //    Böylece her zaman az sayıda yaprak çizilir (mobil FPS).
+//  - Açık dünya: yükseklik, taş maskesi ve ezik dokuları tüm haritayı değil, oyuncuyu
+//    izleyen bir pencereyi kaplar; ezik izler karolar halinde saklanır.
 //  - Dış resim yok: yükseklik dokusu ve çim rengi tamamen kodla üretilir.
 //
 // Kullanım (ana.js):
@@ -35,29 +37,11 @@ function tohumluUretec(tohum) {
   };
 }
 
-// Arazi ağının köşe noktalarıyla aynı aralıkta yükseklik dokusu üretir.
-// Yarım-kayan (half float) kullanılır: WebGL2'de doğrusal filtreleme garantili.
-function yukseklikDokusuUret(haritaBoyutu, segment) {
-  const kenar = segment + 1;
-  const veri = new Uint16Array(kenar * kenar);
-  const adim = haritaBoyutu / segment;
-  const yari = haritaBoyutu / 2;
-  for (let j = 0; j < kenar; j++) {
-    const z = -yari + j * adim;
-    for (let i = 0; i < kenar; i++) {
-      const x = -yari + i * adim;
-      veri[j * kenar + i] = THREE.DataUtils.toHalfFloat(yukseklik(x, z));
-    }
-  }
-  const doku = new THREE.DataTexture(veri, kenar, kenar, THREE.RedFormat, THREE.HalfFloatType);
-  doku.minFilter = THREE.LinearFilter;
-  doku.magFilter = THREE.LinearFilter;
-  doku.wrapS = doku.wrapT = THREE.ClampToEdgeWrapping;
-  doku.generateMipmaps = false;
-  doku.unpackAlignment = 2; // satır uzunluğu (161 * 2 bayt) 4'ün katı değil
-  doku.needsUpdate = true;
-  return doku;
-}
+// Oyuncuyu izleyen pencere: çim dokuları (yükseklik, taş maskesi, ezik) yalnız bu kareyi kaplar.
+const PENCERE = 96; // pencere kenarı (m); uzak çim halkası (~37 m) + kayma payı
+const KARO = 16; // pencere bu adımla kayar; ezik izler de bu boyda karolarda saklanır
+const KAYMA_ESIGI = 10; // oyuncu pencere ortasından bu kadar (m) uzaklaşınca pencere kayar
+const YUKSEKLIK_KENAR = 56; // yükseklik dokusunun kenarı (köşe sayısı)
 
 /**
  * @param {object} secenekler
@@ -140,13 +124,56 @@ export function cimOlustur({
   geometri.instanceCount = toplamYaprak;
   geometri.boundingSphere = new THREE.Sphere(new THREE.Vector3(), alan * 4);
 
-  // Ezik haritasi: tum arazi, hucre basina 0.5 m. Ezilen yer mevsim degisene kadar kalir.
-  const ezikKenar = haritaBoyutu * 2;
+  // Pencerenin sol-ust kosesi (dunya koordinati, KARO'nun kati).
+  const pencereBasi = new THREE.Vector2(-PENCERE / 2, -PENCERE / 2);
+
+  // Yukseklik dokusu: arazi ve dunya parcalarinin koseleriyle ayni izgarada.
+  const koseAraligi = haritaBoyutu / haritaSegment;
+  const yukseklikBasi = new THREE.Vector2();
+  const yukseklikVeri = new Uint16Array(YUKSEKLIK_KENAR * YUKSEKLIK_KENAR);
+  const yukseklikDokusu = new THREE.DataTexture(yukseklikVeri, YUKSEKLIK_KENAR, YUKSEKLIK_KENAR, THREE.RedFormat, THREE.HalfFloatType);
+  yukseklikDokusu.minFilter = yukseklikDokusu.magFilter = THREE.LinearFilter;
+  yukseklikDokusu.generateMipmaps = false;
+  yukseklikDokusu.unpackAlignment = 2;
+
+  function yukseklikDoldur() {
+    const hizala = (deger) => Math.floor((deger + haritaBoyutu / 2) / koseAraligi) * koseAraligi - haritaBoyutu / 2;
+    yukseklikBasi.set(hizala(pencereBasi.x), hizala(pencereBasi.y));
+    for (let j = 0; j < YUKSEKLIK_KENAR; j++) {
+      const z = yukseklikBasi.y + j * koseAraligi;
+      for (let i = 0; i < YUKSEKLIK_KENAR; i++) {
+        const x = yukseklikBasi.x + i * koseAraligi;
+        yukseklikVeri[j * YUKSEKLIK_KENAR + i] = THREE.DataUtils.toHalfFloat(yukseklik(x, z));
+      }
+    }
+    yukseklikDokusu.needsUpdate = true;
+  }
+
+  // Ezik izler: hucre basina 0.5 m, KARO boyunda seyrek karolarda saklanir (yalniz basilan yerler).
+  // Ezilen yer mevsim degisene kadar kalir; doku yalniz penceredeki karolari gosterir.
+  const karoHucre = KARO * 2;
+  const ezikKarolari = new Map(); // "sutun,satir" -> Uint8Array
+  const ezikKenar = PENCERE * 2;
   const ezikVeri = new Uint8Array(ezikKenar * ezikKenar);
   const ezikDokusu = new THREE.DataTexture(ezikVeri, ezikKenar, ezikKenar, THREE.RedFormat, THREE.UnsignedByteType);
   ezikDokusu.minFilter = ezikDokusu.magFilter = THREE.LinearFilter;
   ezikDokusu.unpackAlignment = 1;
-  ezikDokusu.needsUpdate = true;
+
+  function ezikDoldur() {
+    ezikVeri.fill(0);
+    const ilkSutun = pencereBasi.x / KARO, ilkSatir = pencereBasi.y / KARO;
+    for (let satir = 0; satir < PENCERE / KARO; satir++) {
+      for (let sutun = 0; sutun < PENCERE / KARO; sutun++) {
+        const karo = ezikKarolari.get((ilkSutun + sutun) + "," + (ilkSatir + satir));
+        if (!karo) continue;
+        for (let j = 0; j < karoHucre; j++) {
+          ezikVeri.set(karo.subarray(j * karoHucre, (j + 1) * karoHucre),
+                       (satir * karoHucre + j) * ezikKenar + sutun * karoHucre);
+        }
+      }
+    }
+    ezikDokusu.needsUpdate = true;
+  }
 
   // ---- Ayarlar (gölgelendiriciye giden değerler) ----
   const uniformlar = {
@@ -155,9 +182,12 @@ export function cimOlustur({
     uKameraXZ: { value: new THREE.Vector2() },
     uKameraKonum: { value: new THREE.Vector3() },
     uGunesYonu: { value: new THREE.Vector3(0, 1, 0) },
-    uYukseklikHaritasi: { value: yukseklikDokusuUret(haritaBoyutu, haritaSegment) },
-    uHaritaBoyutu: { value: haritaBoyutu },
-    uHaritaSegment: { value: haritaSegment },
+    uYukseklikHaritasi: { value: yukseklikDokusu },
+    uYukseklikBasi: { value: yukseklikBasi },
+    uKoseAraligi: { value: koseAraligi },
+    uYukseklikKenar: { value: YUKSEKLIK_KENAR },
+    uPencereBasi: { value: pencereBasi },
+    uPencere: { value: PENCERE },
     uAlan: { value: alan },
     uUzakAlan: { value: uzakAlan },
     uYakinSayi: { value: yakinYaprak },
@@ -184,25 +214,25 @@ export function cimOlustur({
   };
 
   // Tas maskesi: her piksel tasin kenarina uzakligi tutar (0.5 = tam kenar, buyuk = icerde).
-  const engelBoyutu = 2048;
+  const engelBoyutu = 1024;
   const engelVeri = new Uint8Array(engelBoyutu * engelBoyutu);
   const engelDokusu = new THREE.DataTexture(engelVeri, engelBoyutu, engelBoyutu, THREE.RedFormat);
   engelDokusu.magFilter = engelDokusu.minFilter = THREE.LinearFilter;
-  engelDokusu.needsUpdate = true;
   uniformlar.uEngelHaritasi = { value: engelDokusu };
+  let engelDaireleri = [];
 
-  function engelAyarla(daireler) {
+  function engelDoldur() {
     const pay = 0.25; // kenarin iki yaninda kodlanan mesafe (m)
-    const piksel = haritaBoyutu / engelBoyutu;
-    const sira = (deger) => Math.max(0, Math.min(engelBoyutu - 1, Math.floor((deger + haritaBoyutu / 2) / piksel)));
+    const piksel = PENCERE / engelBoyutu;
+    const sira = (deger) => Math.max(0, Math.min(engelBoyutu - 1, Math.floor(deger / piksel)));
     engelVeri.fill(0);
-    for (const { x, z, yaricap } of daireler) {
+    for (const { x, z, yaricap } of engelDaireleri) {
       const erim = yaricap + pay;
-      for (let j = sira(z - erim); j <= sira(z + erim); j++) {
-        for (let i = sira(x - erim); i <= sira(x + erim); i++) {
-          const px = (i + 0.5) * piksel - haritaBoyutu / 2;
-          const pz = (j + 0.5) * piksel - haritaBoyutu / 2;
-          const uzaklik = Math.hypot(px - x, pz - z) - yaricap;
+      const yerelX = x - pencereBasi.x, yerelZ = z - pencereBasi.y;
+      if (yerelX + erim < 0 || yerelZ + erim < 0 || yerelX - erim > PENCERE || yerelZ - erim > PENCERE) continue;
+      for (let j = sira(yerelZ - erim); j <= sira(yerelZ + erim); j++) {
+        for (let i = sira(yerelX - erim); i <= sira(yerelX + erim); i++) {
+          const uzaklik = Math.hypot((i + 0.5) * piksel - yerelX, (j + 0.5) * piksel - yerelZ) - yaricap;
           const deger = Math.round(255 * Math.max(0, Math.min(1, 0.5 - uzaklik / (2 * pay))));
           const sirasi = j * engelBoyutu + i;
           if (deger > engelVeri[sirasi]) engelVeri[sirasi] = deger;
@@ -211,6 +241,24 @@ export function cimOlustur({
     }
     engelDokusu.needsUpdate = true;
   }
+
+  function engelAyarla(daireler) {
+    engelDaireleri = daireler.slice(); // pencere kayinca yeniden cizmek icin saklanir
+    engelDoldur();
+  }
+
+  function pencereyiTasi(x, z) {
+    if (Math.abs(x - pencereBasi.x - PENCERE / 2) <= KAYMA_ESIGI &&
+        Math.abs(z - pencereBasi.y - PENCERE / 2) <= KAYMA_ESIGI) return;
+    pencereBasi.set(Math.round(x / KARO) * KARO - PENCERE / 2, Math.round(z / KARO) * KARO - PENCERE / 2);
+    yukseklikDoldur();
+    ezikDoldur();
+    engelDoldur();
+  }
+
+  yukseklikDoldur();
+  ezikDoldur();
+  engelDoldur();
 
   const malzeme = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -240,8 +288,11 @@ export function cimOlustur({
         uniform sampler2D uEngelHaritasi;
         uniform vec2  uKameraXZ;
         uniform sampler2D uYukseklikHaritasi;
-        uniform float uHaritaBoyutu;
-        uniform float uHaritaSegment;
+        uniform vec2  uYukseklikBasi;
+        uniform float uKoseAraligi;
+        uniform float uYukseklikKenar;
+        uniform vec2  uPencereBasi;
+        uniform float uPencere;
         uniform float uAlan;
         uniform float uUzakAlan;
         uniform int uYakinSayi;
@@ -286,8 +337,7 @@ export function cimOlustur({
 
         // Arazinin (haritadaki) zemin yuksekligi: yukseklik dokusundan okunur.
         float zeminYuksekligi(vec2 xz) {
-          vec2 uv = ((xz + uHaritaBoyutu * 0.5) / uHaritaBoyutu * uHaritaSegment + 0.5)
-                    / (uHaritaSegment + 1.0);
+          vec2 uv = ((xz - uYukseklikBasi) / uKoseAraligi + 0.5) / uYukseklikKenar;
           return texture2D(uYukseklikHaritasi, clamp(uv, 0.0, 1.0)).r;
         }
 
@@ -301,21 +351,20 @@ export function cimOlustur({
           vec2 goreli = mod(iKonum * (kare / uAlan) - uKameraXZ + kare * 0.5, kare) - kare * 0.5;
           vec2 dunyaXZ = uKameraXZ + goreli;
 
-          // Yakinlik: uzaklastikca kuculup kaybolur; harita disinda cim yok.
+          // Yakinlik: uzaklastikca kuculup kaybolur.
           float uzaklik = length(goreli);
           // Her yapragin kaybolma mesafesi farkli: toplu buyume/kuculme dalgasi olusmaz.
           float esik = kare * mix(0.26, 0.49, fract(iFaz * 0.159155));
           float yakinlik = 1.0 - smoothstep(esik - 1.5, esik, uzaklik);
-          float haritaIci = 1.0 - smoothstep(uHaritaBoyutu * 0.5 - 4.0, uHaritaBoyutu * 0.5 - 1.0,
-                                             max(abs(dunyaXZ.x), abs(dunyaXZ.y)));
 
           // Orttu maskesi: yamalar halinde buyuyen cim.
           float n = katmanliGurultu(dunyaXZ * uMaskeOlcek + vec2(3.7, 9.1));
           float maske = mix(0.7, 1.0, smoothstep(uMaskeEsik - 0.1, uMaskeEsik + 0.1, n)); // asla 0 olmaz
           // Tasin altinda cim bitmez.
-          vec2 engelUv = (dunyaXZ + uHaritaBoyutu * 0.5) / uHaritaBoyutu;
-          float engel = texture2D(uEngelHaritasi, engelUv).r;
-          float olcek = maske * yakinlik * haritaIci * (1.0 - smoothstep(0.46, 0.54, engel));
+          vec2 pencereUv = (dunyaXZ - uPencereBasi) / uPencere;
+          float pencereIci = step(0.0, min(pencereUv.x, pencereUv.y)) * step(max(pencereUv.x, pencereUv.y), 1.0);
+          float engel = texture2D(uEngelHaritasi, pencereUv).r * pencereIci;
+          float olcek = maske * yakinlik * (1.0 - smoothstep(0.46, 0.54, engel));
 
           float boy = uBoy * iBoy * olcek;
           float en = uEn * iEn * (1.0 - t) * (0.7 + 0.3 * (1.0 - t)) * olcek;
@@ -362,18 +411,17 @@ export function cimOlustur({
                         zemin + pD.y,
                         dunyaXZ.y + pD.z + ruzgarKaymasi.y);
           // Ezilme: ayak izine yakin yaprak yere yatar ve disa dogru devrilir.
-          vec2 ezikUv = (dunyaXZ + uHaritaBoyutu * 0.5) / uHaritaBoyutu;
-          float ezme = texture2D(uEzikHaritasi, ezikUv).r;
+          float ezme = texture2D(uEzikHaritasi, pencereUv).r * pencereIci;
           // Devrilme yonu yaprak basina sabit.
           vec2 itme = vec2(cos(iFaz), sin(iFaz));
           gKonum.y = mix(gKonum.y, zemin + 0.04 * t, ezme * 0.9);
           gKonum.xz += itme * ezme * boy * t * 0.8;
           // Tasa degen yapraklar tastan disa dogru egilir.
           if (engel > 0.05) {
-            float adim = 0.15 / uHaritaBoyutu;
+            float adim = 0.15 / uPencere;
             vec2 egimYonu = vec2(
-              texture2D(uEngelHaritasi, engelUv + vec2(adim, 0.0)).r - texture2D(uEngelHaritasi, engelUv - vec2(adim, 0.0)).r,
-              texture2D(uEngelHaritasi, engelUv + vec2(0.0, adim)).r - texture2D(uEngelHaritasi, engelUv - vec2(0.0, adim)).r);
+              texture2D(uEngelHaritasi, pencereUv + vec2(adim, 0.0)).r - texture2D(uEngelHaritasi, pencereUv - vec2(adim, 0.0)).r,
+              texture2D(uEngelHaritasi, pencereUv + vec2(0.0, adim)).r - texture2D(uEngelHaritasi, pencereUv - vec2(0.0, adim)).r);
             gKonum.xz -= egimYonu / max(length(egimYonu), 0.001) * min(engel * 2.0, 1.0) * boy * t * t * 0.9;
           }
           gNormal = normalize(nD);
@@ -432,7 +480,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v6";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v7";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor
@@ -442,20 +490,26 @@ export function cimOlustur({
 
   const sonIz = new THREE.Vector2(1e9, 1e9);
 
-  // Ayagin altindaki hucreleri ezik olarak isaretler.
+  // Ayagin altindaki hucreleri ezik olarak isaretler (hem karoya hem penceredeki dokuya).
   function izBirak(x, z) {
-    const merkezI = Math.floor((x + haritaBoyutu / 2) * 2);
-    const merkezJ = Math.floor((z + haritaBoyutu / 2) * 2);
+    const merkezI = Math.floor(x * 2);
+    const merkezJ = Math.floor(z * 2);
     for (let j = merkezJ - 2; j <= merkezJ + 2; j++) {
       for (let i = merkezI - 2; i <= merkezI + 2; i++) {
-        if (i < 0 || j < 0 || i >= ezikKenar || j >= ezikKenar) continue;
-        const uzaklik = Math.hypot((i + 0.5) / 2 - haritaBoyutu / 2 - x, (j + 0.5) / 2 - haritaBoyutu / 2 - z);
+        const uzaklik = Math.hypot((i + 0.5) / 2 - x, (j + 0.5) / 2 - z);
         const guc = Math.round(255 * (1 - THREE.MathUtils.smoothstep(uzaklik, 0.35, 0.9)));
-        const sira = j * ezikKenar + i;
-        if (guc > ezikVeri[sira]) {
-          ezikVeri[sira] = guc;
-          ezikDokusu.needsUpdate = true;
-        }
+        if (guc === 0) continue;
+        const sutun = Math.floor(i / karoHucre), satir = Math.floor(j / karoHucre);
+        const anahtar = sutun + "," + satir;
+        let karo = ezikKarolari.get(anahtar);
+        if (!karo) ezikKarolari.set(anahtar, (karo = new Uint8Array(karoHucre * karoHucre)));
+        const sira = (j - satir * karoHucre) * karoHucre + (i - sutun * karoHucre);
+        if (guc <= karo[sira]) continue;
+        karo[sira] = guc;
+        const dokuI = i - pencereBasi.x * 2, dokuJ = j - pencereBasi.y * 2;
+        if (dokuI < 0 || dokuJ < 0 || dokuI >= ezikKenar || dokuJ >= ezikKenar) continue;
+        ezikVeri[dokuJ * ezikKenar + dokuI] = guc;
+        ezikDokusu.needsUpdate = true;
       }
     }
   }
@@ -466,11 +520,12 @@ export function cimOlustur({
     engelAyarla,
     // Mevsim dongusu icin: butun ezik cimi dogrultur.
     mevsimYenile() {
-      ezikVeri.fill(0);
-      ezikDokusu.needsUpdate = true;
+      ezikKarolari.clear();
+      ezikDoldur();
       sonIz.set(1e9, 1e9);
     },
     guncelle(kameraKonumu, zaman) {
+      pencereyiTasi(kameraKonumu.x, kameraKonumu.z);
       if (Math.hypot(kameraKonumu.x - sonIz.x, kameraKonumu.z - sonIz.y) > 0.3) {
         sonIz.set(kameraKonumu.x, kameraKonumu.z);
         izBirak(sonIz.x, sonIz.y);
