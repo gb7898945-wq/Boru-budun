@@ -33,7 +33,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
 - Taş alanı: `tas.daireler` (`{x,z,yaricap}`) → `cim.engelAyarla(daireler)` (taş hareket edince yeniden çağır) ve `bitkiOlustur({tasDaireleri})`.
-- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh, daireler }` (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~900 taş (dokunmatikte ~500), taş yığınları var (biri (3,-11)'de), taş başına 320 (dokunmatikte 180) üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
+- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh, daireler, guncelle(konum, oncekiKonum, dt) }` (itme/yuvarlanma; yarıçap ≥0.3 m kımıldamaz ve oyuncuyu durdurur; true dönerse çim maskesi yenilenir) (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~900 taş (dokunmatikte ~500), taş yığınları var (biri (3,-11)'de), taş başına 320 (dokunmatikte 180) üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
 - `bocek.js` — `bocekOlustur({haritaBoyutu, cicekler})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`. Kelebek 30 (dokunmatik 15), çekirge 25 (12); oyuncunun çevresinde tutulur.
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
@@ -43,21 +43,21 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Telefon testi bekliyor: kelebek ve çekirgeler (`bocek.js`; bakılacak: kanat çırpma, boyut, yaklaşınca zıplama, FPS).
 - Telefon testi bekliyor: zemindeki çizik izleri için gölge düzeltmesi (`ana.js`; bakılacak: iz kayboldu mu, gölge titriyor mu).
 - Telefon testi bekliyor: taş altında ot/çiçek yok, kenardaki otlar dışa eğik (`cim.js`, `bitki.js`).
+- Telefon testi bekliyor: taş itme/tekmeleme, yığından düşen taşlar, büyük kayada durma, hareket sonrası takılma (`tas.js`).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Taşlar kütlesine göre hareket ettirilebilir  ← SIRADAKİ
-2. Taş kalkınca altı toprak rengi (yeşil değil; koyu kahve/farklı tonlar, ıslak-kuru farkı)
-3. Bazı taşlar kısmen gömülü; kaldırılınca gömülü çap kadar çukur kalır
-4. Dağlar/tepeler, nehirler, yerleşim yerleri
-5. Karakterler (insan, hayvan)
-6. Olay hikâyeleri, konuşmalar, görevler
+1. Taş kalkınca altı toprak rengi (yeşil değil; koyu kahve/farklı tonlar, ıslak-kuru farkı)  ← SIRADAKİ
+2. Bazı taşlar kısmen gömülü; kaldırılınca gömülü çap kadar çukur kalır
+3. Dağlar/tepeler, nehirler, yerleşim yerleri
+4. Karakterler (insan, hayvan)
+5. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Taşlar kütlesine göre hareket eder
-- Küçük taş yürürken çarpınca kayar/yuvarlanır; orta taş yavaş itilir; büyük kaya kımıldamaz (kütle ~ yarıçap³).
-- `tas.js`: örnek matrisleri güncellenebilir (`DynamicDrawUsage`), yalnız oyuncuya yakın taşlar işlenir; `guncelle(konum, dt)` eklenir.
-- Taş oynayınca `daireler` güncellenir; çim maskesi (`cim.engelAyarla`) yalnız hareket bitince yenilenir (2048² doku; gerekirse kısmi güncelle).
+## 6) SIRADAKİ İŞ: Taş kalkınca altı toprak rengi
+- Taş ilk yerinden oynayınca eski yerinde toprak izi kalır (yeşil değil): koyu kahve, tohumlu ton farkı; bazıları nemli (koyu, daha parlak), bazıları kuru (açık, mat).
+- İz alanında çim bitmez (`cim.engelAyarla` listesine eski daire de eklenir).
+- Öneri: tek `InstancedMesh`, Canvas dokulu, zemine eğimle oturan, kenarı yumuşak daireler.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.

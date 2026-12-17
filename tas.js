@@ -1,6 +1,6 @@
 // tas.js — TAŞ VE KAYALAR (aşama 2/5, parça: taş/kaya)
 // Dış model/resim yok: geometri ve doku tamamen koddan üretilir.
-// Kullanım: const tas = tasOlustur(); sahne.add(tas.mesh);   (statik; guncelle gerekmez)
+// Kullanım: const tas = tasOlustur(); sahne.add(tas.mesh);   (her karede tas.guncelle(konum, oncekiKonum, dt))
 //
 // Bütçe: 3 kaya çeşidi x ~320 üçgen. Çeşit başına tek InstancedMesh (3 çizim çağrısı).
 // Masaüstünde ~900 taş (320 üçgen/taş), dokunmatik ekranda ~500 taş (180 üçgen/taş).
@@ -266,7 +266,12 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     donus.setFromEuler(euler);
     olcek.set(yariCap * aralik(0.85, 1.15), yariCap * aralik(0.9, 1.1), yariCap * aralik(0.85, 1.15));
     matris.compose(konum, donus, olcek);
-    daireler.push({ x, z, yaricap: 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ) });
+    daireler.push({
+      x, z, yaricap: 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ),
+      c, sira: cesitler[c].matrisler.length, yariCap, yassilik: cesit.yassilik,
+      konum: konum.clone(), donus: donus.clone(), olcek: olcek.clone(),
+      vx: 0, vz: 0, dususHizi: 0, aktif: false,
+    });
 
     // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
     const parlaklik = aralik(0.72, 1.05);
@@ -347,6 +352,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
 
   const grup = new THREE.Group();
   grup.userData.tip = "tas";
+  const ornekler = [];
   KAYA_CESITLERI.forEach((cesit, c) => {
     const adet = cesitler[c].matrisler.length;
     if (adet === 0) return;
@@ -355,11 +361,115 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       mesh.setMatrixAt(i, cesitler[c].matrisler[i]);
       mesh.setColorAt(i, cesitler[c].renkler[i]);
     }
-    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    ornekler[c] = mesh;
     grup.add(mesh);
   });
 
-  return { mesh: grup, daireler };
+  // ---- Hareket: kütle yarıçapın küpüyle artar ----
+  const OYUNCU_YARICAPI = 0.25;
+  const AGIR = 0.3; // bu yarıçaptan büyük taş kımıldamaz
+  const UFAK = 0.12; // bundan küçük taş tekmelenince kayıp yuvarlanır
+  const aktifler = new Set();
+  const eksen = new THREE.Vector3();
+  const yuvarlanma = new THREE.Quaternion();
+  let maskeEskidi = false;
+
+  const oturmaYuksekligi = (tasi) =>
+    Math.min(
+      yukseklik(tasi.x, tasi.z),
+      yukseklik(tasi.x + tasi.yariCap, tasi.z),
+      yukseklik(tasi.x - tasi.yariCap, tasi.z),
+      yukseklik(tasi.x, tasi.z + tasi.yariCap),
+      yukseklik(tasi.x, tasi.z - tasi.yariCap)
+    ) + tasi.yariCap * tasi.yassilik * 0.6 + 0.005;
+
+  function uyandir(tasi) {
+    if (tasi.aktif) return;
+    tasi.aktif = true;
+    aktifler.add(tasi);
+  }
+
+  function kaydir(tasi, dx, dz) {
+    const yol = Math.hypot(dx, dz);
+    if (yol < 1e-5) return;
+    tasi.x = Math.max(-sinir, Math.min(sinir, tasi.x + dx));
+    tasi.z = Math.max(-sinir, Math.min(sinir, tasi.z + dz));
+    if (tasi.c !== 2) { // yassı taş yuvarlanmaz, yalnız kayar
+      eksen.set(dz, 0, -dx).normalize();
+      tasi.donus.premultiply(yuvarlanma.setFromAxisAngle(eksen, yol / tasi.yariCap));
+    }
+    uyandir(tasi);
+    maskeEskidi = true;
+    // Üstüne yaslanan taşlar desteğini kaybeder ve düşer.
+    for (const diger of daireler) {
+      if (diger === tasi || diger.aktif) continue;
+      if (Math.hypot(diger.x - tasi.x, diger.z - tasi.z) > tasi.yaricap + diger.yaricap) continue;
+      if (diger.konum.y > oturmaYuksekligi(diger) + 0.03) uyandir(diger);
+    }
+  }
+
+  // Taş hareketi bitip çim maskesi yenilenmesi gerekiyorsa true döner.
+  function guncelle(oyuncu, onceki, dt) {
+    const gecen = Math.max(0.001, Math.min(dt, 0.05));
+    const hizX = (oyuncu.x - onceki.x) / gecen, hizZ = (oyuncu.z - onceki.z) / gecen;
+
+    for (const tasi of daireler) {
+      const dx = tasi.x - oyuncu.x, dz = tasi.z - oyuncu.z;
+      const enYakin = tasi.yaricap + OYUNCU_YARICAPI;
+      if (Math.abs(dx) >= enYakin || Math.abs(dz) >= enYakin) continue;
+      const uzaklik = Math.hypot(dx, dz);
+      if (uzaklik >= enYakin || uzaklik < 1e-4) continue;
+      const nx = dx / uzaklik, nz = dz / uzaklik;
+      const binme = enYakin - uzaklik;
+      const direnc = Math.min(1, Math.pow(tasi.yaricap / AGIR, 3)); // 0 hafif .. 1 kımıldamaz
+      oyuncu.x -= nx * binme * direnc;
+      oyuncu.z -= nz * binme * direnc;
+      if (direnc >= 1) continue;
+      kaydir(tasi, nx * binme * (1 - direnc), nz * binme * (1 - direnc));
+      const carpma = hizX * nx + hizZ * nz;
+      if (tasi.yaricap < UFAK && carpma > 0.5) {
+        tasi.vx = nx * carpma * 0.9;
+        tasi.vz = nz * carpma * 0.9;
+      }
+    }
+
+    const degisen = new Set();
+    for (const tasi of aktifler) {
+      const hiz = Math.hypot(tasi.vx, tasi.vz);
+      if (hiz > 0.05) {
+        kaydir(tasi, tasi.vx * gecen, tasi.vz * gecen);
+        const surtunme = Math.exp(-4 * gecen);
+        tasi.vx *= surtunme;
+        tasi.vz *= surtunme;
+      } else tasi.vx = tasi.vz = 0;
+
+      const hedefY = oturmaYuksekligi(tasi);
+      let y = hedefY;
+      if (tasi.konum.y > hedefY + 0.02) { // düşüyor
+        tasi.dususHizi += 9.8 * gecen;
+        y = Math.max(hedefY, tasi.konum.y - tasi.dususHizi * gecen);
+        maskeEskidi = true;
+      }
+      if (y === hedefY) tasi.dususHizi = 0;
+      tasi.konum.set(tasi.x, y, tasi.z);
+      ornekler[tasi.c].setMatrixAt(tasi.sira, matris.compose(tasi.konum, tasi.donus, tasi.olcek));
+      degisen.add(ornekler[tasi.c]);
+      if (tasi.vx === 0 && tasi.vz === 0 && y === hedefY) {
+        tasi.aktif = false;
+        aktifler.delete(tasi);
+      }
+    }
+    for (const mesh of degisen) mesh.instanceMatrix.needsUpdate = true;
+
+    if (maskeEskidi && aktifler.size === 0) {
+      maskeEskidi = false;
+      return true;
+    }
+    return false;
+  }
+
+  return { mesh: grup, daireler, guncelle };
 }

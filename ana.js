@@ -101,6 +101,7 @@ function dongu() {
   oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen);
   bitki.engelle(kamera.position, oncekiKonum);
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla(tas.daireler);
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
