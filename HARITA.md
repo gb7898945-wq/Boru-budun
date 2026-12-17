@@ -20,7 +20,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 ## 2) Sabit kurallar (bozma)
 - three.js **0.160.0** (CDN, ES module importmap). Yeni bir THREE sınıfı/sabiti kullanmadan önce bu sürümde var olduğunu doğrula (`npm i three@0.160.0` + `grep`).
 - Okunabilir **Türkçe** isimler; tek harfli/sıkıştırılmış kod yok. GLSL dizeleri içinde **yalnızca ASCII** (Türkçe karakter yok, yorumlarda bile).
-- **Harici resim/doku/model yok.** Tüm dokular Canvas ile kodda üretilir. Gerçek PBR (`MeshStandardMaterial`). İlgili her parçada `castShadow`/`receiveShadow`.
+- **Harici resim/doku/model yok.** Tüm dokular kodda üretilir. **Eğilen/uzayan yüzeylerde (kazı, çukur, duvar) Canvas dokusu da kullanılmaz:** renk gölgelendiricide dünya konumunun 3B gürültüsünden üretilir (doku uzamaz, bükülmez). Gerçek PBR (`MeshStandardMaterial`). İlgili her parçada `castShadow`/`receiveShadow`.
 - Kullanıcı tek mesajda birkaç istek yazsa bile **yalnız biri** yapılır; kalanlar 5. bölüme ayrı maddeler olarak yazılır.
 - Her seferinde **tek özellik**; çalışan işi bozma; `export` edilen ad değişmez (yalnızca yeni export eklenir).
 - Mobil FPS: poligon/çizim çağrısı bilinçli tutulur (çok nesne → `InstancedMesh`/`InstancedBufferGeometry`; dokunmatikte daha az örnek: `matchMedia("(pointer: coarse)")`).
@@ -40,6 +40,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
 ## 4) Durum
+- `kazma-3`: kazılan yer artık resim/Canvas dokusu olmadan, gölgelendiricide 3B prosedürel toprakla boyanıyor (duvarda uzama/bükülme yok); toprak oranı piksel başına derinlikten hesaplanıyor (dik duvarda çim çizgisi kalmadı); en derin sınır 1.2 m → 4.8 m (4 kat). Vuruş başına kazı (0.15 m) aynı. Telefon testi bekliyor (görünüm, derin çukurda yürüme, FPS).
 - `kazma-2`: kazılan yerde ayrı kesekli toprak dokusu ve pütürlü yüzey (`kazma.js`). `kazma-1` telefonda kazıyor; `kazma-2` testi bekliyor (çizgiler, pütür, FPS).
 - `kazma-1`: toprak kazma (`kazma.js`; `kazmaOlustur` → `mesh, daireler, zemin`; Kaz düğmesi / E tuşu). Kazılanlar sayfa yenilenince sıfırlanır; taş ve çiçek henüz çukura uymuyor. Telefon testi bekliyor.
 - Taş işleri başka sohbette yapılacak, şimdilik beklemede.

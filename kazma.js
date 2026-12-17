@@ -3,31 +3,46 @@ import * as THREE from "three";
 
 const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
 const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
-const YARICAP = 0.7, VURUS = 0.15, EN_DERIN = 1.2;
+const YARICAP = 0.7, VURUS = 0.15, EN_DERIN = 4.8;   // en derin 4.8 m (eskiden 1.2 m)
 
 const karma = (i, j) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
 
-// Kesekli toprak dokusu: her tanenin altinda golge, ustunde isik.
-function toprakDokusu() {
-  const tuval = document.createElement("canvas");
-  tuval.width = tuval.height = 256;
-  const ctx = tuval.getContext("2d");
-  ctx.fillStyle = "#5c4029";
-  ctx.fillRect(0, 0, 256, 256);
-  const daire = (x, y, r, renk) => { ctx.fillStyle = renk; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
-  const tonlar = ["#6e4e33", "#7d5c3e", "#4a321f", "#66482f"];
-  for (let n = 0; n < 2600; n++) {
-    const x = karma(n, 1) * 256, y = karma(n, 2) * 256, r = 1 + karma(n, 3) ** 3 * 6;
-    daire(x + 1, y + 2, r, "#2b1c10");
-    daire(x, y, r, tonlar[n % 4]);
-    daire(x - r * 0.3, y - r * 0.3, r * 0.4, "rgba(176,140,100,0.35)");
-  }
-  const doku = new THREE.CanvasTexture(tuval);
-  doku.wrapS = doku.wrapT = THREE.RepeatWrapping;
-  doku.colorSpace = THREE.SRGBColorSpace;
-  doku.anisotropy = 8;
-  return doku;
+// Toprak rengi tamamen kodla (golgelendirici) uretilir; resim/Canvas dokusu YOK.
+// Gurultu dunya konumunun 3 boyutuyla hesaplanir (x, y, z); bu yuzden dik cukur
+// duvarlarinda doku uzamaz, bukulmez.
+const TOPRAK_GOLGELENDIRICI = `
+float kHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
+float kGurultu(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(kHash(i), kHash(i + vec3(1.0, 0.0, 0.0)), f.x),
+        mix(kHash(i + vec3(0.0, 1.0, 0.0)), kHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+    mix(mix(kHash(i + vec3(0.0, 0.0, 1.0)), kHash(i + vec3(1.0, 0.0, 1.0)), f.x),
+        mix(kHash(i + vec3(0.0, 1.0, 1.0)), kHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+    f.z);
+}
+// yer: dunya konumu, uzaklik: kameraya mesafe (uzakta ince detay silinir, titreme olmaz)
+vec3 kToprakRengi(vec3 yer, float uzaklik) {
+  float yakin = 1.0 - smoothstep(3.0, 10.0, uzaklik);
+  float orta = 1.0 - smoothstep(12.0, 35.0, uzaklik);
+  float buyuk = kGurultu(yer * 5.0);
+  float kesekDeseni = kGurultu(yer * 14.0);
+  float tane = kGurultu(yer * 48.0);
+  float kesek = smoothstep(0.30, 0.72, buyuk * 0.6 + mix(0.5, kesekDeseni, orta) * 0.4);
+  vec3 koyu = pow(vec3(0.29, 0.20, 0.12), vec3(2.2));
+  vec3 acik = pow(vec3(0.49, 0.36, 0.24), vec3(2.2));
+  vec3 renk = mix(koyu, acik, kesek);
+  renk *= 0.80 + 0.40 * mix(0.5, tane, yakin);
+  renk *= 0.75 + 0.25 * mix(0.5, kesekDeseni, orta);
+  return renk;
+}
+`;
 
 export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} }) {
   const derinlikler = new Map();   // ince kose -> kazilan derinlik (m)
@@ -35,17 +50,22 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
   const daireler = [];             // cim maskesi icin
   const grup = new THREE.Group();
   const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, roughness: 0.95 });
-  // Kazilan yerde cim zemin dokusu yerine toprak dokusu gosterilir.
-  const toprakHaritasi = { value: toprakDokusu() };
+  // Kazilan yerde cim zemin dokusu yerine kodla uretilen toprak gosterilir.
   malzeme.onBeforeCompile = (golgeleyici) => {
-    golgeleyici.uniforms.uToprak = toprakHaritasi;
-    golgeleyici.vertexShader = "attribute vec2 aToprak; varying vec2 vToprak; varying vec2 vYer;\n" +
-      golgeleyici.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvToprak = aToprak; vYer = position.xz;");
-    golgeleyici.fragmentShader = "uniform sampler2D uToprak; varying vec2 vToprak; varying vec2 vYer;\n" +
+    // aDerin: kazilan derinlik (m). Ucgen icinde dogrusal degistigi icin dik duvarda da
+    // toprak orani her pikselde dogru hesaplanir (cim dokusu duvara uzamaz).
+    golgeleyici.vertexShader = "attribute float aDerin; varying float vDerin; varying vec3 vYer;\n" +
+      golgeleyici.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDerin = aDerin; vYer = position;");
+    golgeleyici.fragmentShader = "varying float vDerin; varying vec3 vYer;\n" + TOPRAK_GOLGELENDIRICI +
       golgeleyici.fragmentShader.replace("#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uToprak, vYer * 0.9).rgb * vToprak.y, vToprak.x);");
+        "#include <color_fragment>\n" +
+        "if (vDerin > 0.0) {\n" +
+        "  float oran = clamp(vDerin / 0.05 * (0.6 + 0.8 * kGurultu(vYer * 40.0)), 0.0, 1.0);\n" +
+        "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition)) * (1.0 - 0.5 * min(1.0, vDerin / 2.5));\n" +
+        "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
+        "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-4";
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
@@ -77,7 +97,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
       kareler.set(anahtar, ag);
       grup.add(ag);
     }
-    const konumlar = [], normaller = [], uvler = [], topraklar = [], indisler = [];
+    const konumlar = [], normaller = [], uvler = [], derinler = [], indisler = [];
     for (let s = 0; s <= INCE; s++) {
       for (let t = 0; t <= INCE; t++) {
         const i = ix * INCE + t, j = iz * INCE + s, u = t / INCE, v = s / INCE;
@@ -89,9 +109,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
         const boy = Math.hypot(nx, 1, nz);
         normaller.push(nx / boy, 1 / boy, nz / boy);
         uvler.push(i / (BOLME * INCE), 1 - j / (BOLME * INCE));
-        // x: toprak orani (kenari duzensiz), y: derinlikle koyulasma.
-        const oran = Math.max(0, Math.min(1, oku(i, j) / 0.05 * (0.6 + 0.8 * karma(i, j))));
-        topraklar.push(oran, 1 - 0.45 * oku(i, j) / EN_DERIN);
+        derinler.push(oku(i, j));
         if (s < INCE && t < INCE) {
           const a = s * (INCE + 1) + t, b = a + INCE + 1;
           indisler.push(a, b, a + 1, b, b + 1, a + 1);
@@ -103,7 +121,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
     ag.geometry.setAttribute("position", new THREE.Float32BufferAttribute(konumlar, 3));
     ag.geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normaller, 3));
     ag.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvler, 2));
-    ag.geometry.setAttribute("aToprak", new THREE.Float32BufferAttribute(topraklar, 2));
+    ag.geometry.setAttribute("aDerin", new THREE.Float32BufferAttribute(derinler, 1));
     ag.geometry.setIndex(indisler);
   }
 
@@ -124,7 +142,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
       }
     }
     for (const anahtar of degisen) kareKur(anahtar % BOLME, Math.floor(anahtar / BOLME));
-    daireler.push({ x, z, yaricap: YARICAP * 0.8 });
+    daireler.push({ x, z, yaricap: YARICAP * 0.95 });
     degisince();
   }
 
