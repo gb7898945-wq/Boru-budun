@@ -28,7 +28,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 
 ## 3) Dosyalar (okumadan bilmen yeterli)
 - `index.html` — importmap + her açılışta `?v=<zaman>` ile önbellek aşma. **Yeni .js dosyası eklenince adını `moduller` listesine yaz.**
-- `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
+- `ana.js` — sahne/kamera/ışık/döngü. Değişkenler: `sahne, kamera, olusturucu, gunes (DirectionalLight), saat (THREE.Clock)`. Güneş gölgesi `golgeyiTasi` ile oyuncuyu izler; ışık yönü için `gunesYonu` kullan (`gunes.position` yön değildir). Döngü: `kontrol.guncelle(saat.getDelta()); cim.guncelle(kamera.position, saat.elapsedTime); render`. Yeni modül = `import` + `sahne.add(...)` + gerekiyorsa döngüye `guncelle`.
 - `harita.js` — `yukseklik(x,z)` (zemin yüksekliği, her yerden çağrılır), `araziOlustur({genislik=300, derinlik=300, segment=160})`. Harita x,z ∈ [-150,150], yükseklik ≈ 0–10 m.
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
@@ -40,23 +40,22 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Telefonda doğrulandı: arazi, yürüme/bakma. Çim ve çiçek, kullanıcı geri bildirimiyle (çok uzun, seyrek, bazı yerler çıplak) yeniden ayarlandı: çim ~10-24 cm, her yerde var (maske asla 0 değil), ~255/m² (dokunmatik ~125/m²); çiçek ~20-33 cm, baş ~5-8 cm. Yeniden telefon testi bekliyor.
 - Telefon testi bekliyor: çalı ve çiçekler (`bitki.js`), taş ve kayalar (`tas.js`; bakılacak: taşlar zemine oturuyor mu, kümeler doğal mı, FPS düştü mü; düştüyse `tas.js` içindeki `hedefSayi` ve `yiginSayisi` azaltılır).
 - Telefon testi bekliyor: kelebek ve çekirgeler (`bocek.js`; bakılacak: kanat çırpma, boyut, yaklaşınca zıplama, FPS).
+- Telefon testi bekliyor: zemindeki çizik izleri için gölge düzeltmesi (`ana.js`; bakılacak: iz kayboldu mu, gölge titriyor mu).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Taş yanında zeminde iki çizik gibi iz (gerçekçi değil)  ← SIRADAKİ
-2. Taşın kapladığı alanda ot/çiçek bitmez; yalnız temas sınırından çevreye uzar
-3. Taşlar kütlesine göre hareket ettirilebilir
-4. Taş kalkınca altı toprak rengi (yeşil değil; koyu kahve/farklı tonlar, ıslak-kuru farkı)
-5. Bazı taşlar kısmen gömülü; kaldırılınca gömülü çap kadar çukur kalır
-6. Dağlar/tepeler, nehirler, yerleşim yerleri
-7. Karakterler (insan, hayvan)
-8. Olay hikâyeleri, konuşmalar, görevler
+1. Taşın kapladığı alanda ot/çiçek bitmez; yalnız temas sınırından çevreye uzar  ← SIRADAKİ
+2. Taşlar kütlesine göre hareket ettirilebilir
+3. Taş kalkınca altı toprak rengi (yeşil değil; koyu kahve/farklı tonlar, ıslak-kuru farkı)
+4. Bazı taşlar kısmen gömülü; kaldırılınca gömülü çap kadar çukur kalır
+5. Dağlar/tepeler, nehirler, yerleşim yerleri
+6. Karakterler (insan, hayvan)
+7. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Zemindeki çizik izleri
-- Kullanıcının ekran görüntüsü: küçük taşın sağ altında, gölge yönünde iki soluk çapraz çizgi.
-- Olası neden (doğrulanmadı): `ana.js` güneş gölgesi 240 m alana 2048 px (~12 cm/piksel), `bias`/`normalBias` yok.
-- Deneme: gölge kamerasını oyuncuyu izleyen ~60 m alana daralt, `shadow.bias` ve `shadow.normalBias` ayarla.
+## 6) SIRADAKİ İŞ: Taşın altında ot/çiçek bitmez
+- `tas.js` taşların konum ve yarıçap listesini yeni bir export/dönüş alanıyla verir (ileride taşlar hareket edeceği için güncellenebilir olmalı).
+- `cim.js` (çim) ve `bitki.js` (çiçek, çalı) bu dairelerin içinde bitki çizmez; sınırdakiler taşa değip dışa doğru eğilir.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.

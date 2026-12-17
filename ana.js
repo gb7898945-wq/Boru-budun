@@ -33,14 +33,34 @@ document.body.appendChild(olusturucu.domElement);
 
 // Güneş (yönlü ışık) + gökyüzü/toprak dolgu ışığı (gerçekçi dış mekân aydınlatması)
 const gunes = new THREE.DirectionalLight(0xfff1d6, 2.2);
-gunes.position.set(-60, 90, 40);
+// Gölge alanı dar tutulur (80 m, ~4 cm/piksel) ve oyuncuyu izler: keskin, izsiz gölge.
+const gunesUzakligi = new THREE.Vector3(-60, 90, 40);
+const gunesYonu = gunesUzakligi.clone().normalize();
+gunes.position.copy(gunesUzakligi);
 gunes.castShadow = true;
 gunes.shadow.mapSize.set(2048, 2048);
-gunes.shadow.camera.left = -120;
-gunes.shadow.camera.right = 120;
-gunes.shadow.camera.top = 120;
-gunes.shadow.camera.bottom = -120;
+gunes.shadow.camera.left = -40;
+gunes.shadow.camera.right = 40;
+gunes.shadow.camera.top = 40;
+gunes.shadow.camera.bottom = -40;
 gunes.shadow.camera.far = 300;
+gunes.shadow.bias = -0.0004;
+gunes.shadow.normalBias = 0.03; // yüzeyin kendi üstüne çizgi düşürmesini önler
+sahne.add(gunes.target);
+
+// Gölge alanı tam piksel adımlarıyla kayar; yoksa yürürken gölge kenarları titrer.
+const golgeSag = new THREE.Vector3(0, 1, 0).cross(gunesYonu).normalize();
+const golgeUst = gunesYonu.clone().cross(golgeSag);
+const golgeMerkezi = new THREE.Vector3();
+const pikselBoyu = 80 / 2048;
+function golgeyiTasi(konum) {
+  golgeMerkezi.set(0, 0, 0)
+    .addScaledVector(golgeSag, Math.round(konum.dot(golgeSag) / pikselBoyu) * pikselBoyu)
+    .addScaledVector(golgeUst, Math.round(konum.dot(golgeUst) / pikselBoyu) * pikselBoyu)
+    .addScaledVector(gunesYonu, konum.dot(gunesYonu));
+  gunes.target.position.copy(golgeMerkezi);
+  gunes.position.copy(golgeMerkezi).add(gunesUzakligi);
+}
 sahne.add(gunes);
 
 const dolguIsik = new THREE.HemisphereLight(0x9fc6ff, 0x4a3b25, 0.6);
@@ -49,7 +69,7 @@ sahne.add(dolguIsik);
 const arazi = araziOlustur();
 sahne.add(arazi);
 
-const cim = cimOlustur({ gunesIsigi: gunes });
+const cim = cimOlustur({ gunesIsigi: { position: gunesYonu } }); // çim yalnız ışık yönünü kullanır
 sahne.add(cim.mesh);
 
 const bitki = bitkiOlustur();
@@ -83,6 +103,7 @@ function dongu() {
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
+  golgeyiTasi(kamera.position);
   olusturucu.render(sahne, kamera);
 }
 dongu();
