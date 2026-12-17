@@ -33,7 +33,7 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - `kontrol.js` — `kontrolOlustur(kamera, domElement, yukseklikFn)` → `{ guncelle(dt) }`. Birinci şahıs, göz 1.7 m; mobil: sol yarı joystick, sağ yarı bakış; masaüstü: WASD + fare. Harita sınırı yarıçap 140.
 - `bitki.js` — `bitkiOlustur({haritaBoyutu})` → `{ mesh }` (grup: çalı + 3 renk çiçek), `guncelle(oyuncuKonumu, gecen)` çiçek ezilmesi (kalıcı), `engelle(konum, oncekiKonum)` çalıya takılma. Çim ezilmesi `cim.js` içinde. Mevsim döngüsü gelince `cim.mevsimYenile()` ve `bitki.mevsimYenile()` çağrılacak.
 - Taş alanı: `tas.daireler` (`{x,z,yaricap}`) → `cim.engelAyarla(daireler)` (taş hareket edince yeniden çağır) ve `bitkiOlustur({tasDaireleri})`.
-- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh, daireler, izler, guncelle(konum, oncekiKonum, dt) }` (itme/yuvarlanma; yarıçap ≥0.3 m kımıldamaz ve oyuncuyu durdurur; true dönerse çim maskesi yenilenir) (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~900 taş (dokunmatikte ~500), taş yığınları var (biri (3,-11)'de), taş başına 320 (dokunmatikte 180) üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
+- `tas.js` — `tasOlustur({haritaBoyutu})` → `{ mesh, daireler, izler, araziyeBagla(arazi), guncelle(konum, oncekiKonum, dt) }` (itme/yuvarlanma; yarıçap ≥0.3 m kımıldamaz ve oyuncuyu durdurur; true dönerse çim maskesi yenilenir) (grup: 3 çeşit `InstancedMesh`, statik, `guncelle` yok). Tohumlu küme dağılımı, ~900 taş (dokunmatikte ~500), taş yığınları var (biri (3,-11)'de), taş başına 320 (dokunmatikte 180) üçgen, kendi Canvas kaya dokusu. (0,0) çevresi 6 m boş.
 - `bocek.js` — `bocekOlustur({haritaBoyutu, cicekler})` → `{ mesh, guncelle(oyuncuKonumu, zaman) }`. Kelebek 30 (dokunmatik 15), çekirge 25 (12); oyuncunun çevresinde tutulur.
 - `cim.js` — `cimOlustur({gunesIsigi})` → `{ mesh, guncelle(kameraKonumu, zaman), yogunlukAyarla(oran) }`. Çim kameranın çevresinde döner (toroidal), boy `uBoy` (m).
 
@@ -45,19 +45,19 @@ Oynanabilir: https://gb7898945-wq.github.io/Boru-budun/ (yüklemeden 1-2 dk sonr
 - Telefon testi bekliyor: taş altında ot/çiçek yok, kenardaki otlar dışa eğik (`cim.js`, `bitki.js`).
 - Telefon testi bekliyor: taş itme/tekmeleme, yığından düşen taşlar, büyük kayada durma, hareket sonrası takılma (`tas.js`).
 - Telefon testi bekliyor: taş kalkınca toprak izi (nemli/kuru tonlar, zemine oturuyor mu, üstünde çim yok).
+- Telefon testi bekliyor: gömülü taşlar (orta/büyüklerin ~%40'ı) ve kalkınca çukur (en çok 32 açık çukur; arazi gölgelendiricisi yamalandı).
 - Ortamlar gerçek WebGL çalıştıramaz: yalnızca JS söz dizimi (`node --check` için dosyayı `.mjs` kopyala) ve gölgelendirici derlemesi (`glslangValidator`, `apt-get update && apt-get install glslang-tools`) doğrulanabilir. Bunu her teslimde belirt.
 
 ## 5) Kuyruk (sırayla, bitenler silinir)
-1. Bazı taşlar kısmen gömülü; kaldırılınca gömülü çap kadar çukur kalır  ← SIRADAKİ
+1. Taşlar birbirine çarpar, iç içe geçmez  ← SIRADAKİ (önce aşama 2 telefon testi)
 2. Dağlar/tepeler, nehirler, yerleşim yerleri
 3. Karakterler (insan, hayvan)
 4. Olay hikâyeleri, konuşmalar, görevler
 Bir aşamanın bütün parçaları telefonda doğrulanmadan sonraki aşamaya geçilmez.
 
-## 6) SIRADAKİ İŞ: Gömülü taşlar ve çukur
-- Orta/büyük taşların bir kısmı daha derine gömülü başlar; gömülü olan daha zor oynar.
-- Yerinden çıkınca eski yerde gömülü çap kadar çukur kalır. Arazi ağı 1,9 m bölmeli olduğundan küçük çukur ağı oyarak yapılamaz; ayrı çukur geometrisi ve arazide o bölgenin kesilmesi (maske ile `discard`) gerekir.
-- `tas.izler` / `izBirak` (`tas.js`) üzerine kurulur.
+## 6) SIRADAKİ İŞ: Taş-taş çarpışması
+- Yalnız hareketli (`aktifler`) taşlar komşularıyla denetlenir; hafif olan daha çok itilir, `yaricap ≥ 0.3` ve gömülü taşlar sabit kalır.
+- Yığında üst üste duran taşlar (yükseklik farkı varsa) birbirini yana fırlatmamalı.
 
 ## 7) Teslim biçimi
 - Yalnızca değişen/eklenen dosyaların **eksiksiz** hali (parça/diff değil), ayrıca güncel HARITA.md. Dosyaları indirilebilir olarak ver.

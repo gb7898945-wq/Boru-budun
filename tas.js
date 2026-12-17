@@ -213,7 +213,7 @@ function kayaGeometrisiUret(cesit, ayrinti) {
 // Toprak izi: kalkan taşın altında kalan, kenarı düzensiz ve yumuşak toprak.
 // ---------------------------------------------------------------------------
 
-function toprakDokusuUret() {
+function toprakDokusuUret(yumusakKenar = true) {
   const boyut = 128;
   const tuval = document.createElement("canvas");
   tuval.width = tuval.height = boyut;
@@ -228,7 +228,7 @@ function toprakDokusuUret() {
       goruntu.data[i] = 255 * Math.min(1, ton);
       goruntu.data[i + 1] = 250 * Math.min(1, ton);
       goruntu.data[i + 2] = 245 * Math.min(1, ton);
-      goruntu.data[i + 3] = 255 * Math.max(0, Math.min(1, (0.98 - kenar) / 0.18));
+      goruntu.data[i + 3] = yumusakKenar ? 255 * Math.max(0, Math.min(1, (0.98 - kenar) / 0.18)) : 255;
     }
   }
   ctx.putImageData(goruntu, 0, 0);
@@ -270,6 +270,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   // Çeşit başına matris ve renk listeleri.
   const cesitler = KAYA_CESITLERI.map(() => ({ matrisler: [], renkler: [] }));
   let yerlesen = 0;
+  const gommeZari = tohumluUretec(4242);
   const daireler = []; // her taşın zeminde kapladığı alan: { x, z, yaricap }
 
   const konum = new THREE.Vector3();
@@ -315,8 +316,18 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       x, z, yaricap: 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ),
       c, sira: cesitler[c].matrisler.length, yariCap, yassilik: cesit.yassilik,
       konum: konum.clone(), donus: donus.clone(), olcek: olcek.clone(),
-      vx: 0, vz: 0, dususHizi: 0, aktif: false, izVar: false,
+      vx: 0, vz: 0, dususHizi: 0, aktif: false, izVar: false, gomme: 0,
     });
+    // Yere oturan taşların bir kısmı toprağa gömülü başlar.
+    const tasi = daireler[daireler.length - 1];
+    if (yukselti === 0 && tasi.yaricap >= 0.1 && gommeZari() < 0.4) {
+      const yariBoy = tasi.olcek.y * cesit.yassilik;
+      const oran = 0.45 + gommeZari() * 0.25; // boyun toprak altindaki orani
+      tasi.gomme = Math.min(0.45, 2 * oran * yariBoy);
+      konum.y = zemin + yariBoy * (1 - 2 * oran);
+      tasi.konum.copy(konum);
+      matris.compose(konum, donus, olcek);
+    }
 
     // Hafif ton farkı: bazı taşlar daha koyu/sıcak, bazıları daha açık/soğuk.
     const parlaklik = aralik(0.72, 1.05);
@@ -434,12 +445,15 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   const zeminNormali = new THREE.Vector3();
   const izNesnesi = new THREE.Object3D();
 
+  // Alçak yerler ve bazı bölgeler nemli kalır.
+  const nemliMi = (x, z) => gurultu2(x * 0.06, z * 0.06, 71) * 0.65 + (1 - yukseklik(x, z) / 9.6) * 0.35 > 0.52;
+  // Çanak için kenarı saydam olmayan toprak dokusu (saydamlık köşe renginden gelir).
+  const toprakIcDokusu = toprakDokusuUret(false);
+
   function izBirak(tasi) {
     const { x, z, yaricap } = tasi;
     izler.push({ x, z, yaricap });
-    // Alçak yerler ve bazı bölgeler nemli kalır.
-    const nem = gurultu2(x * 0.06, z * 0.06, 71) * 0.65 + (1 - yukseklik(x, z) / 9.6) * 0.35;
-    const mesh = nem > 0.52 ? nemliIz : kuruIz;
+    const mesh = nemliMi(x, z) ? nemliIz : kuruIz;
     const y = araziYuzeyi(x, z, haritaBoyutu, zeminNormali);
     izNesnesi.position.set(x, y + 0.008, z);
     izNesnesi.quaternion.setFromUnitVectors(yukariYon, zeminNormali);
@@ -452,6 +466,88 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     mesh.count++;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
+  }
+
+  // ---- Çukurlar: arazinin o dairesi çizilmez, yerine toprak çanak konur ----
+  const EN_COK_CUKUR = 32; // dolunca en eski çukur kapanıp düz toprak izine döner
+  const cukurlar = [];
+  const cukurUniformlari = {
+    uCukurlar: { value: Array.from({ length: EN_COK_CUKUR }, () => new THREE.Vector3()) },
+    uCukurSayisi: { value: 0 },
+  };
+
+  function araziyeBagla(arazi) {
+    arazi.material.onBeforeCompile = (golgelendirici) => {
+      Object.assign(golgelendirici.uniforms, cukurUniformlari);
+      golgelendirici.vertexShader = "varying vec2 vCukurXZ;\n" + golgelendirici.vertexShader.replace(
+        "#include <begin_vertex>", "#include <begin_vertex>\nvCukurXZ = position.xz;");
+      golgelendirici.fragmentShader =
+        "varying vec2 vCukurXZ;\nuniform vec3 uCukurlar[" + EN_COK_CUKUR + "];\nuniform int uCukurSayisi;\n" +
+        golgelendirici.fragmentShader.replace("#include <clipping_planes_fragment>",
+          "#include <clipping_planes_fragment>\n" +
+          "for (int i = 0; i < " + EN_COK_CUKUR + "; i++) {\n" +
+          "  if (i >= uCukurSayisi) break;\n" +
+          "  if (distance(vCukurXZ, uCukurlar[i].xy) < uCukurlar[i].z) discard;\n" +
+          "}");
+    };
+    arazi.material.customProgramCacheKey = () => "arazi-cukur";
+    arazi.material.needsUpdate = true;
+  }
+
+  function cukurUniformlariniYaz() {
+    cukurlar.forEach((cukur, i) => cukurUniformlari.uCukurlar.value[i].set(cukur.x, cukur.z, cukur.r * 1.08));
+    cukurUniformlari.uCukurSayisi.value = cukurlar.length;
+  }
+
+  function canakGeometrisi(x, z, r, derinlik) {
+    const DILIM = 20;
+    // [yaricap orani, derinlik orani, saydamlik, parlaklik]
+    const halkalar = [[1.35, 0, 0, 1], [1.15, 0, 1, 1], [1, 0, 1, 0.95], [0.72, 0.7, 1, 0.7], [0.38, 0.95, 1, 0.55], [0, 1, 1, 0.5]];
+    const kose = [], renkler = [], uv = [], sira = [];
+    for (const [oran, derin, alfa, parlak] of halkalar) {
+      for (let i = 0; i <= DILIM; i++) {
+        const aci = (i / DILIM) * Math.PI * 2;
+        const px = x + Math.cos(aci) * r * oran, pz = z + Math.sin(aci) * r * oran;
+        kose.push(px, araziYuzeyi(px, pz, haritaBoyutu, zeminNormali) + 0.005 - derin * derinlik, pz);
+        renkler.push(parlak, parlak, parlak, alfa);
+        uv.push(0.5 + Math.cos(aci) * oran * 0.3, 0.5 + Math.sin(aci) * oran * 0.3);
+      }
+    }
+    for (let h = 0; h < halkalar.length - 1; h++) {
+      for (let i = 0; i < DILIM; i++) {
+        const d = h * (DILIM + 1) + i, ic = d + DILIM + 1;
+        sira.push(d, ic, d + 1, d + 1, ic, ic + 1);
+      }
+    }
+    const geometri = new THREE.BufferGeometry();
+    geometri.setAttribute("position", new THREE.Float32BufferAttribute(kose, 3));
+    geometri.setAttribute("color", new THREE.Float32BufferAttribute(renkler, 4));
+    geometri.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometri.setIndex(sira);
+    geometri.computeVertexNormals();
+    return geometri;
+  }
+
+  function cukurAc(tasi) {
+    const { x, z } = tasi;
+    const r = tasi.yaricap * 1.05;
+    const nemli = nemliMi(x, z);
+    const mesh = new THREE.Mesh(canakGeometrisi(x, z, r, tasi.gomme), new THREE.MeshStandardMaterial({
+      color: nemli ? 0x2e1d10 : 0x6e5034, map: toprakIcDokusu, roughness: nemli ? 0.55 : 1,
+      vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }));
+    mesh.receiveShadow = true;
+    grup.add(mesh);
+    if (cukurlar.length === EN_COK_CUKUR) {
+      const eski = cukurlar.shift();
+      grup.remove(eski.mesh);
+      eski.mesh.geometry.dispose();
+      eski.mesh.material.dispose();
+      izBirak(eski.tasKaydi);
+    }
+    cukurlar.push({ x, z, r, mesh, tasKaydi: { x, z, yaricap: tasi.yaricap } });
+    izler.push({ x, z, yaricap: r * 1.2 });
+    cukurUniformlariniYaz();
   }
 
   // ---- Hareket: kütle yarıçapın küpüyle artar ----
@@ -484,7 +580,10 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     // İlk kımıldamada, yere oturan taş eski yerinde toprak izi bırakır.
     if (!tasi.izVar) {
       tasi.izVar = true;
-      if (tasi.konum.y <= oturmaYuksekligi(tasi) + 0.03) izBirak(tasi);
+      if (tasi.gomme > 0) {
+        cukurAc(tasi);
+        tasi.gomme = 0;
+      } else if (tasi.konum.y <= oturmaYuksekligi(tasi) + 0.03) izBirak(tasi);
     }
     tasi.x = Math.max(-sinir, Math.min(sinir, tasi.x + dx));
     tasi.z = Math.max(-sinir, Math.min(sinir, tasi.z + dz));
@@ -515,7 +614,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       if (uzaklik >= enYakin || uzaklik < 1e-4) continue;
       const nx = dx / uzaklik, nz = dz / uzaklik;
       const binme = enYakin - uzaklik;
-      const direnc = Math.min(1, Math.pow(tasi.yaricap / AGIR, 3)); // 0 hafif .. 1 kımıldamaz
+      const direnc = Math.min(1, Math.pow(tasi.yaricap * (1 + tasi.gomme * 2) / AGIR, 3)); // gömülü taş daha zor oynar
       oyuncu.x -= nx * binme * direnc;
       oyuncu.z -= nz * binme * direnc;
       if (direnc >= 1) continue;
@@ -538,7 +637,8 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       } else tasi.vx = tasi.vz = 0;
 
       const hedefY = oturmaYuksekligi(tasi);
-      let y = hedefY;
+      // Çukurdan çıkan taş bir anda zıplamaz, yavaşça yükselir.
+      let y = Math.min(hedefY, tasi.konum.y + 0.9 * gecen);
       if (tasi.konum.y > hedefY + 0.02) { // düşüyor
         tasi.dususHizi += 9.8 * gecen;
         y = Math.max(hedefY, tasi.konum.y - tasi.dususHizi * gecen);
@@ -562,5 +662,5 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     return false;
   }
 
-  return { mesh: grup, daireler, izler, guncelle };
+  return { mesh: grup, daireler, izler, guncelle, araziyeBagla };
 }

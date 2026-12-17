@@ -74,6 +74,7 @@ sahne.add(cim.mesh);
 
 const tas = tasOlustur();
 sahne.add(tas.mesh);
+tas.araziyeBagla(arazi);
 cim.engelAyarla(tas.daireler);
 
 const bitki = bitkiOlustur({ tasDaireleri: tas.daireler });
