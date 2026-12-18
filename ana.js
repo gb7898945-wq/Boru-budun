@@ -14,6 +14,7 @@ import { dunyaOlustur } from "./dunya.js";
 import { gokyuzuOlustur } from "./gokyuzu.js";
 import { dokuntuOlustur } from "./dokuntu.js";
 import { ayakIziOlustur } from "./ayakizi.js";
+import { yuzeyOlustur } from "./yuzey.js";
 import { ruzgarOlustur } from "./ruzgar.js";
 import { kalintiOlustur } from "./kalinti.js";
 
@@ -117,7 +118,8 @@ sahne.add(ayakIzleri.mesh);
 const ruzgar = ruzgarOlustur();
 sahne.add(ruzgar.mesh);
 
-const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity });
+const yuzey = yuzeyOlustur();
+const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity, hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
 document.getElementById("yukleniyor").remove();
 

@@ -1,0 +1,104 @@
+// yuzey.js — YÜZEYE GÖRE YÜRÜME (aşama 1.5.1)
+// Bastığın zemin türüne göre yürüme hızı değişir ve ayak sesi farklı çıkar.
+// Zemin türü haritanın çizdiği bölgelerle aynıdır (harita.js): çayır, kuru bozkır, çıplak toprak, çakıl, patika.
+// Ses dosyası yok: her yüzeyin adım sesi, gürültüden kodla üretilir.
+//
+// Kullanım (ana.js içinde):
+//   const yuzey = yuzeyOlustur();
+//   kontrolOlustur(kamera, alan, yukseklik, { hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
+
+import { bolgeAgirliklari, yolAgirligi } from "./harita.js";
+
+// Hız çarpanları (1 = normal). Rahatça ayarlanabilir.
+const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, yol: 1.1 };
+
+const rnd = () => Math.random() * 2 - 1;
+
+// Adım sesi tarifleri: sure (sn), suzgec [tip, frekans, q], kazanc, uret(veri, ornekHizi)
+const SES_TARIFLERI = {
+  // çayır: yumuşak, uzun hışırtı
+  cayir: {
+    sure: 0.17, suzgec: ["lowpass", 1500, 0.6], kazanc: 0.5,
+    uret(v) { for (let i = 0; i < v.length; i++) v[i] = rnd() * Math.sin(Math.PI * Math.pow(i / v.length, 0.6)); },
+  },
+  // kuru bozkır otu: çıtırtılı, tiz hışırtı
+  kuru: {
+    sure: 0.15, suzgec: ["bandpass", 3200, 0.7], kazanc: 0.4,
+    uret(v) { for (let i = 0; i < v.length; i++) v[i] = rnd() * Math.pow(1 - i / v.length, 2) * (Math.random() < 0.18 ? 1.6 : 0.5); },
+  },
+  // çıplak toprak: boğuk, kısa tok ses
+  ciplak: {
+    sure: 0.11, suzgec: ["lowpass", 800, 0.7], kazanc: 0.45,
+    uret(v, sr) { for (let i = 0; i < v.length; i++) { const s = i / sr; v[i] = (rnd() * 0.6 + Math.sin(6.283 * 70 * s) * 1.2) * Math.exp(-s * 38); } },
+  },
+  // çakıl: birçok küçük taşın çıtırtısı
+  cakil: {
+    sure: 0.2, suzgec: ["bandpass", 3800, 0.6], kazanc: 0.4,
+    uret(v, sr) {
+      v.fill(0);
+      for (let k = 0; k < 16; k++) {
+        const bas = Math.floor(Math.random() * sr * 0.15), genlik = 0.4 + Math.random() * 0.8;
+        for (let j = 0; j < sr * 0.006 && bas + j < v.length; j++) v[bas + j] += rnd() * genlik * Math.exp(-j / (sr * 0.0015));
+      }
+    },
+  },
+  // patika: sıkışmış toprak, kısa ve sert vuruş
+  yol: {
+    sure: 0.09, suzgec: ["bandpass", 1200, 0.9], kazanc: 0.4,
+    uret(v, sr) { for (let i = 0; i < v.length; i++) { const s = i / sr; v[i] = (rnd() * 0.8 + Math.sin(6.283 * 110 * s) * 0.9) * Math.exp(-s * 55); } },
+  },
+};
+
+export function yuzeyOlustur() {
+  const gecici = {};
+  let baglam = null;
+  const tamponlar = {}; // yüzey adı -> 3 çeşit ses
+
+  // (x,z) noktasındaki baskın yüzey: harita zemini çizerken kullandığı ağırlıklarla aynı.
+  function tur(x, z) {
+    if (yolAgirligi(x, z) > 0.5) return "yol";
+    const a = bolgeAgirliklari(x, z, gecici);
+    let secilen = "cayir", en = 0.5;
+    for (const ad of ["kuru", "ciplak", "cakil"]) if (a[ad] > en) { secilen = ad; en = a[ad]; }
+    return secilen;
+  }
+
+  // Yumuşak geçişli hız çarpanı (zemin rengi karışımıyla aynı sırada karışır).
+  function hizCarpani(x, z) {
+    const a = bolgeAgirliklari(x, z, gecici);
+    let c = HIZ.cayir;
+    c += (HIZ.kuru - c) * a.kuru;
+    c += (HIZ.ciplak - c) * a.ciplak;
+    c += (HIZ.cakil - c) * a.cakil;
+    c += (HIZ.yol - c) * yolAgirligi(x, z);
+    return c;
+  }
+
+  function sesleriHazirla(ad) {
+    const tarif = SES_TARIFLERI[ad], sr = baglam.sampleRate;
+    tamponlar[ad] = Array.from({ length: 3 }, () => {
+      const tampon = baglam.createBuffer(1, Math.floor(sr * tarif.sure), sr);
+      tarif.uret(tampon.getChannelData(0), sr);
+      return tampon;
+    });
+  }
+
+  // Bir adım sesi çal. kosuyor: koşarken biraz daha güçlü ve hızlı.
+  function adim(x, z, kosuyor = false) {
+    try {
+      baglam = baglam || new (window.AudioContext || window.webkitAudioContext)();
+      if (baglam.state === "suspended") baglam.resume();
+      const ad = tur(x, z), tarif = SES_TARIFLERI[ad];
+      if (!tamponlar[ad]) sesleriHazirla(ad);
+      const kaynak = baglam.createBufferSource(), suzgec = baglam.createBiquadFilter(), kazanc = baglam.createGain();
+      kaynak.buffer = tamponlar[ad][Math.floor(Math.random() * 3)];
+      kaynak.playbackRate.value = (0.9 + Math.random() * 0.2) * (kosuyor ? 1.12 : 1);
+      [suzgec.type, suzgec.frequency.value, suzgec.Q.value] = tarif.suzgec;
+      kazanc.gain.value = tarif.kazanc * (kosuyor ? 1.25 : 1) * (0.85 + Math.random() * 0.3);
+      kaynak.connect(suzgec).connect(kazanc).connect(baglam.destination);
+      kaynak.start();
+    } catch (hata) { /* ses olmasa da oyun çalışır */ }
+  }
+
+  return { tur, hizCarpani, adim };
+}

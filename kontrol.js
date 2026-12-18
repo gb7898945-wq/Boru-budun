@@ -18,6 +18,10 @@ export function kontrolOlustur(kamera, dokunmaAlani, yukseklikFonksiyonu, ayarla
   const fareHassasiyeti = ayarlar.fareHassasiyeti ?? 0.0022;
   const dokunmaHassasiyeti = ayarlar.dokunmaHassasiyeti ?? 0.005;
   const joystickYaricapi = 60;
+  // İsteğe bağlı kancalar (yuzey.js): zemine göre hız çarpanı ve adım olayı
+  const hizCarpani = ayarlar.hizCarpani ?? null;      // (x, z) => çarpan
+  const adimOlunca = ayarlar.adimOlunca ?? null;      // (x, z, kosuyor) => {}
+  let adimMesafesi = 0.8;                             // ilk adım hemen duyulsun
 
   // Bakış açıları (radyan)
   let yatayAci = 0;
@@ -157,7 +161,7 @@ export function kontrolOlustur(kamera, dokunmaAlani, yukseklikFonksiyonu, ayarla
       yanGirdi /= girdiBuyuklugu;
     }
 
-    const hiz = tuslar.kos ? kosmaHizi : yurumeHizi;
+    const hiz = (tuslar.kos ? kosmaHizi : yurumeHizi) * (hizCarpani ? hizCarpani(kamera.position.x, kamera.position.z) : 1);
     const sinY = Math.sin(yatayAci);
     const cosY = Math.cos(yatayAci);
 
@@ -180,7 +184,18 @@ export function kontrolOlustur(kamera, dokunmaAlani, yukseklikFonksiyonu, ayarla
     const yumusatma = 1 - Math.exp(-12 * dt);
     const yeniY = kamera.position.y + (hedefY - kamera.position.y) * yumusatma;
 
+    const yurunen = Math.hypot(yeniX - kamera.position.x, yeniZ - kamera.position.z);
     kamera.position.set(yeniX, yeniY, yeniZ);
+
+    // Adım olayı: yürünen mesafe bir adım boyunu aşınca (koşarken adım daha uzun)
+    if (adimOlunca) {
+      adimMesafesi += yurunen;
+      const adimBoyu = tuslar.kos ? 2.3 : 1.5;
+      if (adimMesafesi >= adimBoyu) {
+        adimMesafesi -= adimBoyu;
+        adimOlunca(yeniX, yeniZ, tuslar.kos);
+      }
+    }
     kamera.rotation.set(dikeyAci, yatayAci, 0);
   }
 
