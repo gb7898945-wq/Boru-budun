@@ -1,5 +1,8 @@
 // minharita.js — MİNİ HARİTA (aşama 1.6.3)
-// Sağ alt köşede küçük yuvarlak harita; dokununca (ya da M tuşuyla) tam ekran açılır, tekrar dokununca kapanır.
+// Üç basamaklı: sağ üstte (gökyüzü düğmesinin altında) minicik yuvarlak düğme -> bir dokunuş küçük haritayı açar
+// (düğmeye tekrar dokunmak küçük haritayı kapatır) -> küçük haritaya dokunmak tam ekran haritayı açar;
+// tam ekrana dokununca küçük haritaya dönülür. Masaüstünde M tuşu tam ekranı açıp kapatır.
+// Sağ alt köşe (Kaz düğmesi) boş bırakılır.
 // Harita yukarısı kuzeydir (kara). Çevresindeki halka pusuladaki gibi yönün rengini taşır:
 // üstte Kara, sağda Gök, altta Kızıl, solda Ak; aralarda iki rengin karışımı.
 // Arazi gerçek veriden çizilir (zemin rengi + yamaç gölgesi, patikalar dahil), bölge sınırları ince çizgiyle gösterilir,
@@ -16,7 +19,8 @@ import { bolgeBul, bolgeHucreleri } from "./bolgeler.js";
 import { yonDerece, renkAl, YON_RENKLERI, ARA_YONLER } from "./pusula.js";
 
 // ---- Ayarlar ----
-const MINI_CSS = 112;            // köşedeki haritanın çapı (css px)
+const MINI_CSS = 92;             // açılan küçük haritanın çapı (css px)
+const DUGME_CSS = 36;            // minicik düğmenin çapı (css px)
 const MINI_GORUNEN = 240;        // köşedeki haritanın gösterdiği alan (m)
 const MINI_CIZIM = 360;          // arka planda çizilen alan (m): yürürken kenarda boşluk görünmesin
 const MINI_PIKSEL = 112;         // çizilen alanın piksel sayısı
@@ -25,7 +29,7 @@ const TAM_KAPSAM = 1500;         // tam ekran haritanın gösterdiği alan (m)
 const TAM_PIKSEL = 190;
 const ZAMAN_PAYI = 5;            // her karede harita çizimine ayrılan süre (ms)
 const GOLGE_ADIMI = 6;           // yamaç gölgesi için örnekleme aralığı (m)
-const HALKA_KALINLIK = 5;
+const HALKA_KALINLIK = 4;
 const KREM = "#f2e6c9";
 
 // ---- Piksel rengi: zemin rengi + yamaç gölgesi (ışık kuzeybatıdan) ----
@@ -135,9 +139,28 @@ export function miniHaritaOlustur() {
   // ---- Köşedeki küçük harita ----
   const mini = tuvalKur(MINI_CSS);
   mini.tuval.style.cssText =
-    `position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));` +
-    `width:${MINI_CSS}px;height:${MINI_CSS}px;z-index:12;touch-action:none;cursor:pointer;opacity:.94;`;
+    `position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(98px + env(safe-area-inset-top,0px));` +
+    `width:${MINI_CSS}px;height:${MINI_CSS}px;z-index:12;touch-action:none;cursor:pointer;opacity:.94;display:none;`;
   document.body.appendChild(mini.tuval);
+  let miniAcik = false;   // küçük harita görünüyor mu (düğmeyle açılıp kapanır)
+
+  // ---- Minicik düğme: yön renkli halka + oyuncu oku ----
+  const dugme = tuvalKur(DUGME_CSS);
+  dugme.tuval.style.cssText =
+    `position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top,0px));` +
+    `width:${DUGME_CSS}px;height:${DUGME_CSS}px;z-index:12;touch-action:none;cursor:pointer;opacity:.92;`;
+  document.body.appendChild(dugme.tuval);
+  const dugmeHalka = halkaUret(Math.round(DUGME_CSS * dugme.dpr), 3.5 * dugme.dpr);
+  function dugmeCiz() {
+    const g = dugme.g, c = DUGME_CSS / 2;
+    g.setTransform(dugme.dpr, 0, 0, dugme.dpr, 0, 0);
+    g.clearRect(0, 0, DUGME_CSS, DUGME_CSS);
+    g.beginPath(); g.arc(c, c, c - 4, 0, 6.2832); g.fillStyle = miniAcik ? "rgba(60,48,26,0.9)" : "rgba(26,23,16,0.85)"; g.fill();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(dugmeHalka, 0, 0);
+    g.setTransform(dugme.dpr, 0, 0, dugme.dpr, 0, 0);
+    oyuncuOku(g, c, c, 5, derece);
+  }
   const miniHalka = halkaUret(Math.round(MINI_CSS * mini.dpr), HALKA_KALINLIK * mini.dpr);
   let miniKatman = null, miniIs = null;   // gösterilen çizim ve hazırlanmakta olan çizim
 
@@ -158,7 +181,7 @@ export function miniHaritaOlustur() {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(miniHalka, 0, 0);
     g.setTransform(mini.dpr, 0, 0, mini.dpr, 0, 0);
-    oyuncuOku(g, c, c, 6.5, derece);
+    oyuncuOku(g, c, c, 5.5, derece);
   }
 
   // ---- Tam ekran harita ----
@@ -242,8 +265,16 @@ export function miniHaritaOlustur() {
       tamIs = isOlustur(oyuncuX, oyuncuZ, TAM_KAPSAM, TAM_PIKSEL, 0.45);
     }
   }
-  function kapat() { acik = false; kaplama.style.display = "none"; }
-
+  function kapat() { acik = false; kaplama.style.display = "none"; }   // tam ekrandan küçük haritaya döner
+  function miniDegistir() {
+    miniAcik = !miniAcik;
+    mini.tuval.style.display = miniAcik ? "block" : "none";
+  }
+  for (const o of [dugme.tuval, mini.tuval]) {   // oyun kontrolleri (joystick vb.) dokunuşu görmesin
+    o.addEventListener("pointerdown", (olay) => olay.stopPropagation());
+    o.addEventListener("touchstart", (olay) => olay.stopPropagation(), { passive: true });
+  }
+  dugme.tuval.addEventListener("click", (olay) => { olay.stopPropagation(); miniDegistir(); });
   mini.tuval.addEventListener("click", (olay) => { olay.stopPropagation(); ac(); });
   kaplama.addEventListener("click", (olay) => { olay.stopPropagation(); kapat(); });
   addEventListener("keydown", (olay) => {
@@ -261,7 +292,7 @@ export function miniHaritaOlustur() {
       oyuncuX = kamera.position.x; oyuncuZ = kamera.position.z;
 
       // Köşedeki harita: oyuncu çizim merkezinden uzaklaştıysa yenisini hazırla
-      if (!miniIs && (!miniKatman || Math.hypot(miniKatman.merkezX - oyuncuX, miniKatman.merkezZ - oyuncuZ) > MINI_YENILE)) {
+      if (miniAcik && !miniIs && (!miniKatman || Math.hypot(miniKatman.merkezX - oyuncuX, miniKatman.merkezZ - oyuncuZ) > MINI_YENILE)) {
         miniIs = isOlustur(oyuncuX, oyuncuZ, MINI_CIZIM, MINI_PIKSEL, 0.3);
       }
       // Zaman payı: tam ekran açıkken önce o, değilse köşedeki
@@ -269,12 +300,13 @@ export function miniHaritaOlustur() {
         isIlerlet(tamIs, ZAMAN_PAYI);
         tamKatman = tamIs;
         if (tamIs.bitti) tamIs = null;
-      } else if (miniIs) {
+      } else if (miniIs && miniAcik) {
         isIlerlet(miniIs, ZAMAN_PAYI);
         if (miniIs.bitti) { miniKatman = miniIs; miniIs = null; }
         else if (!miniKatman) miniKatman = miniIs;   // ilk çizimde yarım kalan hali göster
       }
-      miniCiz();
+      if (miniAcik) miniCiz();
+      if (!acik) dugmeCiz();
       if (acik) tamCiz();
     },
   };
