@@ -97,7 +97,7 @@ function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 0 }) {
 }
 
 // Noktalar boyunca incelen, yuvarlak kesitli çubuk (dal, sap, kemik). Uçlar kapalı.
-function cubuk(o, noktalar, yaricaplar, renkAl, yuz = 5) {
+function cubuk(o, noktalar, yaricaplar, renkAl, yuz = 5, kap = null) {
   const halkalar = noktalar.map((m, i) => {
     const yon = noktalar[Math.min(i + 1, noktalar.length - 1)].clone().sub(noktalar[Math.max(i - 1, 0)]).normalize();
     const yan = Math.abs(yon.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0).cross(yon).normalize();
@@ -119,7 +119,7 @@ function cubuk(o, noktalar, yaricaplar, renkAl, yuz = 5) {
   for (const [halka, ters] of [[halkalar[0], true], [halkalar[halkalar.length - 1], false]]) {
     for (let k = 1; k + 1 < yuz; k++) {
       const u = ters ? [halka[0], halka[k + 1], halka[k]] : [halka[0], halka[k], halka[k + 1]];
-      o.ucgen(u.map((q) => q.p), [renk(0xb59a72), renk(0xa58a63), renk(0x96794f)]); // kırık uç: açık odun
+      o.ucgen(u.map((q) => q.p), kap || [renk(0xb59a72), renk(0xa58a63), renk(0x96794f)]); // kırık uç: açık odun
     }
   }
 }
@@ -139,6 +139,20 @@ function dalGeometrisi(tohum, catal, anaRenk) {
     const uc = orta.clone().add(v3(Math.cos(aci * 0.6) * boy * 0.5, 0.05 * rastgele(), Math.sin(aci * 0.6) * boy * 0.5));
     cubuk(o, [bas, orta, uc], [0.016, 0.01, 0.003], boya, 4);
   }
+  return o.bitir();
+}
+
+// Kırılmış dalın bir yarısı (x: -0.5 .. 0). Renk örnekle çarpılır: beyaz tabanlı, uç açık odun.
+function yariDalGeometrisi(tohum) {
+  const rastgele = tohumluUretec(tohum);
+  const boya = (i, k) => renk(0xffffff).multiplyScalar(0.65 + 0.7 * gurultu(i * 1.7 + tohum, k * 1.3, 0.5));
+  const o = orgu();
+  const govde = Array.from({ length: 4 }, (_, i) => v3(-0.5 + i / 6, 0.012 * rastgele(), (rastgele() - 0.5) * 0.1));
+  cubuk(o, govde, [0.032, 0.0295, 0.0265, 0.0235], boya, 5, [renk(0x2a2a28).multiplyScalar(0), renk(0xffffff), renk(0xffffff)].map((c) => c.set(1.7, 1.5, 1.2)));
+  const bas = govde[1], aci = 0.9, boy = 0.22;
+  const orta = bas.clone().add(v3(Math.cos(aci) * boy * 0.5, 0.02, Math.sin(aci) * boy * 0.5));
+  const uc = orta.clone().add(v3(Math.cos(aci * 0.6) * boy * 0.5, 0.04, Math.sin(aci * 0.6) * boy * 0.5));
+  cubuk(o, [bas, orta, uc], [0.016, 0.01, 0.003], boya, 4);
   return o.bitir();
 }
 
@@ -313,7 +327,7 @@ export function dokuntuOlustur() {
   const yakin = [
     ...[[11, 0.62, 5, 0x878073], [23, 0.45, 8, 0x8a7a64], [37, 0.8, 2, 0x9d9587]].map(([tohum, yassi, koseli, anaRenk]) => ({
       geo: tasGeometrisi({ tohum, ayrinti: dokunmatik ? 0 : 1, yassi, koseli, anaRenk }),
-      adet: 190, olcek: [0.018, 0.075], gom: 0.2, golge: 1.8, kume: 6, yay: 0.9,
+      sert: 0.95, adet: 190, olcek: [0.018, 0.075], gom: 0.2, golge: 1.8, kume: 6, yay: 0.9,
       sans: (b, yol) => 0.4 + 0.6 * b.cakil + 0.35 * b.ciplak + 0.3 * yol,
     })),
     ...[5, 19].map((tohum) => ({
@@ -325,18 +339,18 @@ export function dokuntuOlustur() {
       sans: (b, yol, cayir) => (0.55 * cayir + 0.4 * b.kuru + 0.2 * b.ciplak) * (1 - yol), cift: true,
     },
     {
-      geo: dalGeometrisi(91, 2, 0x9c8260), adet: 36, olcek: [0.18, 0.45], gom: 0.028, golge: 0.3, kume: 3, yay: 0.5,
+      geo: dalGeometrisi(91, 2, 0x9c8260), sert: 0.5, kirilir: true, taban: 0x9c8260, adet: 36, olcek: [0.18, 0.45], gom: 0.028, golge: 0.3, kume: 3, yay: 0.5,
       sans: (b, yol, cayir) => (0.5 * cayir + 0.7 * b.kuru + 0.4 * b.ciplak) * (1 - 0.8 * yol),
     },
   ];
   const uzak = [
     ...[[41, 0.55, 6, 0x8d877b, 1], [53, 0.75, 9, 0x796d5c, 0.6], [67, 0.38, 4, 0x8a8071, 0.9]].map(([tohum, yassi, koseli, anaRenk, liken]) => ({
       geo: tasGeometrisi({ tohum, ayrinti: dokunmatik ? 1 : 2, yassi, koseli, anaRenk, liken }),
-      adet: 6, olcek: [0.08, 0.26], gom: 0.18, golge: 1.6, kume: 3, yay: 0.8,
+      sert: 0.95, adet: 6, olcek: [0.08, 0.26], gom: 0.18, golge: 1.6, kume: 3, yay: 0.8,
       sans: (b) => 0.4 + 0.6 * b.cakil + 0.35 * b.ciplak,
     })),
     ...[[3, 2, 0x8a7458], [13, 4, 0x6a543c], [29, 3, 0x9a8a70]].map(([tohum, catal, anaRenk]) => ({
-      geo: dalGeometrisi(tohum, catal, anaRenk), adet: 3, olcek: [0.4, 1.1], gom: 0.028, golge: 0.3, kume: 2, yay: 1,
+      geo: dalGeometrisi(tohum, catal, anaRenk), sert: 0.5, kirilir: true, taban: anaRenk, adet: 3, olcek: [0.4, 1.1], gom: 0.028, golge: 0.3, kume: 2, yay: 1,
       sans: (b, yol, cayir) => (0.55 * cayir + 0.8 * b.kuru + 0.45 * b.ciplak) * (1 - yol),
     })),
     { // sarı kuru ot öbeği
@@ -360,9 +374,9 @@ export function dokuntuOlustur() {
     },
     { // tezek
       geo: tasGeometrisi({ tohum: 113, ayrinti: 1, yassi: 0.32, koseli: 0, anaRenk: 0x4f3d26 }),
-      adet: 1.2, olcek: [0.07, 0.13], gom: 0.15, golge: 1.5, kume: 4, yay: 0.6, sans: (b) => 0.6 - 0.3 * b.cakil,
+      sert: 0.9, adet: 1.2, olcek: [0.07, 0.13], gom: 0.15, golge: 1.5, kume: 4, yay: 0.6, sans: (b) => 0.6 - 0.3 * b.cakil,
     },
-    { geo: kemikGeometrisi(), adet: 0.12, olcek: [0.25, 0.5], gom: 0.04, golge: 0.35, kume: 1, yay: 0, sans: () => sert.kuru },
+    { geo: kemikGeometrisi(), sert: 0.5, adet: 0.12, olcek: [0.25, 0.5], gom: 0.04, golge: 0.35, kume: 1, yay: 0, sans: () => sert.kuru },
   ];
 
   const grup = new THREE.Group();
@@ -393,8 +407,58 @@ export function dokuntuOlustur() {
     return c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
 
+  // ---- Kırılan dallar ----
+  const kirikKapasite = 400;
+  const kirikMesh = new THREE.InstancedMesh(
+    yariDalGeometrisi(5), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), kirikKapasite);
+  kirikMesh.setColorAt(0, new THREE.Color(1, 1, 1));
+  kirikMesh.receiveShadow = true;
+  kirikMesh.frustumCulled = false;
+  kirikMesh.count = 0;
+  grup.add(kirikMesh);
+  const kirikSeti = new Set(); // kırılmış dalların anahtarları: hücre yeniden kurulsa da kırık kalır
+  let kirikSayaci = 0, sesBaglami = null;
+
+  // Çıt sesi: kısa, süzülmüş gürültü patlaması (ses dosyası yok).
+  function kirikSesi() {
+    try {
+      sesBaglami = sesBaglami || new (window.AudioContext || window.webkitAudioContext)();
+      if (sesBaglami.state === "suspended") sesBaglami.resume();
+      const uzunluk = Math.floor(sesBaglami.sampleRate * 0.09);
+      const tampon = sesBaglami.createBuffer(1, uzunluk, sesBaglami.sampleRate);
+      const veri = tampon.getChannelData(0);
+      for (let i = 0; i < uzunluk; i++) {
+        const t = i / uzunluk;
+        veri[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3) * (i % 900 < 60 ? 1 : 0.45);
+      }
+      const kaynak = sesBaglami.createBufferSource(), suzgec = sesBaglami.createBiquadFilter(), kazanc = sesBaglami.createGain();
+      kaynak.buffer = tampon;
+      suzgec.type = "bandpass"; suzgec.frequency.value = 1800 + Math.random() * 1500; suzgec.Q.value = 0.8;
+      kazanc.gain.value = 0.5;
+      kaynak.connect(suzgec).connect(kazanc).connect(sesBaglami.destination);
+      kaynak.start();
+    } catch (hata) { /* ses olmasa da oyun çalışır */ }
+  }
+
+  function dalKir(oge, tur) {
+    kirikSeti.add(oge.anahtar);
+    const renkli = new THREE.Color(tur.taban).multiplyScalar(oge.ton);
+    // İki yarı birbirinden biraz ayrılır ve hafif açılır; ikincisi ters çevrilir.
+    for (const [kayma, aci] of [[-0.05, 0.22], [0.05, Math.PI - 0.22]]) {
+      const parca = oge.matris.clone().multiply(new THREE.Matrix4().compose(
+        v3(kayma, 0, (kayma > 0 ? 1 : -1) * 0.02), new THREE.Quaternion().setFromAxisAngle(YUKARI, aci), v3(1, 1, 1)));
+      const sira = kirikSayaci++ % kirikKapasite;
+      kirikMesh.setMatrixAt(sira, parca);
+      kirikMesh.setColorAt(sira, renkli);
+    }
+    kirikMesh.count = Math.min(kirikSayaci, kirikKapasite);
+    kirikMesh.instanceMatrix.needsUpdate = true;
+    kirikMesh.instanceColor.needsUpdate = true;
+    kirikSesi();
+  }
+
   // ---- Katman: hücre hücre üretim, ortak temas gölgesi ----
-  function katmanKur(turler, hucre, menzil, tohumEki) {
+  function katmanKur(turler, hucre, menzil, tohumEki, digeri, hiz) {
     const alanOrani = (hucre * hucre) / 100;
     const gorunenAlan = Math.PI * (menzil + hucre * 0.7) ** 2 / 100;
     let golgeKapasitesi = 0;
@@ -435,10 +499,12 @@ export function dokuntuOlustur() {
     grup.add(golge);
 
     const hucreler = new Map(); // "i,j" -> tür başına öğe listesi
+    const yedek = new Map(); // öteki katmanın sorguları için geçici hücreler
     const normal = v3(), donus = new THREE.Quaternion(), egim = new THREE.Quaternion(), bolge = {};
 
     function hucreKur(i, j) {
-      return turler.map((tur, sira) => {
+      const sertler = []; // bu hücrede yer kaplayan taş/dal/tezek/kemik: birbirine girmesin
+      const sonuc = turler.map((tur, sira) => {
         const rastgele = tohumluUretec(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(sira + tohumEki, 83492791));
         const ogeler = [];
         const beklenen = tur.adet * alanOrani;
@@ -461,8 +527,21 @@ export function dokuntuOlustur() {
             egim.setFromUnitVectors(YUKARI, normal);
             donus.setFromAxisAngle(YUKARI, don).premultiply(egim);
             const boyut = v3(olcek * (0.8 + rastgele() * 0.4), olcek * (0.75 + rastgele() * 0.5), olcek * (0.8 + rastgele() * 0.4));
+            // Sert nesneler: hücre kenarından ve birbirinden uzak durur.
+            if (tur.sert) {
+              const yari = Math.max(boyut.x, boyut.z) * 1.2 * tur.sert;
+              if (x < i * hucre + yari || x > (i + 1) * hucre - yari || z < j * hucre + yari || z > (j + 1) * hucre - yari) continue;
+              if (sertler.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + yari) ** 2)) continue;
+              if (digeri && digeri.cakisiyor(x, z, yari)) continue;
+              sertler.push({ x, z, r: yari });
+            }
             const oge = {
-              x, z,
+              x, z, ton,
+              anahtar: tur.kirilir ? i + "," + j + "," + tohumEki + "," + sira + "," + ogeler.length : null,
+              parca: tur.kirilir ? (() => {
+                const yon = v3(1, 0, 0).applyQuaternion(donus).multiplyScalar(0.5 * boyut.x);
+                return { ax: x - yon.x, az: z - yon.z, bx: x + yon.x, bz: z + yon.z };
+              })() : null,
               matris: new THREE.Matrix4().compose(v3(x, y + tur.gom * olcek, z), donus, boyut),
               renk: new THREE.Color(ton * (1 + sicak), ton, ton * (1 - sicak)),
               golge: null,
@@ -476,6 +555,58 @@ export function dokuntuOlustur() {
         }
         return ogeler;
       });
+      sonuc.sertler = sertler;
+      return sonuc;
+    }
+
+    function hucreAl(i, j) {
+      const anahtar = i + "," + j;
+      let veri = hucreler.get(anahtar) || yedek.get(anahtar);
+      if (!veri) {
+        if (yedek.size > 300) yedek.clear();
+        yedek.set(anahtar, (veri = hucreKur(i, j)));
+      }
+      return veri;
+    }
+
+    // Öteki katman: (x,z) çevresinde r yarıçaplı bir nesne buradaki sert nesnelerle çakışır mı?
+    function cakisiyor(x, z, r) {
+      const gorulen = new Set(), pay = r + 0.7;
+      for (const dx of [-1, 0, 1]) {
+        for (const dz of [-1, 0, 1]) {
+          const ci = Math.floor((x + dx * pay) / hucre), cj = Math.floor((z + dz * pay) / hucre);
+          const anahtar = ci + "," + cj;
+          if (gorulen.has(anahtar)) continue;
+          gorulen.add(anahtar);
+          if (hucreAl(ci, cj).sertler.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + r) ** 2)) return true;
+        }
+      }
+      return false;
+    }
+
+    // Oyuncu hareket ederken ayağının altındaki kuru dalı kırar.
+    function kirmaKontrol(oyuncu) {
+      const ci = Math.floor(oyuncu.x / hucre), cj = Math.floor(oyuncu.z / hucre);
+      let kirdi = false;
+      for (let j = cj - 1; j <= cj + 1; j++) {
+        for (let i = ci - 1; i <= ci + 1; i++) {
+          const veri = hucreler.get(i + "," + j);
+          if (!veri) continue;
+          turler.forEach((tur, sira) => {
+            if (!tur.kirilir) return;
+            for (const oge of veri[sira]) {
+              if (kirikSeti.has(oge.anahtar)) continue;
+              const p = oge.parca, dx = p.bx - p.ax, dz = p.bz - p.az;
+              const t = Math.max(0, Math.min(1, ((oyuncu.x - p.ax) * dx + (oyuncu.z - p.az) * dz) / (dx * dx + dz * dz)));
+              if (Math.hypot(oyuncu.x - (p.ax + dx * t), oyuncu.z - (p.az + dz * t)) < 0.3) {
+                dalKir(oge, tur);
+                kirdi = true;
+              }
+            }
+          });
+        }
+      }
+      return kirdi;
     }
 
     function doldur(kazilan) {
@@ -486,6 +617,7 @@ export function dokuntuOlustur() {
         for (const hucreVerisi of hucreler.values()) {
           for (const oge of hucreVerisi[sira]) {
             if (sayi >= mesh.instanceMatrix.count) break;
+            if (oge.anahtar && kirikSeti.has(oge.anahtar)) continue; // kırılmış
             // Kazılan yerde döküntü kalmaz.
             if (kazilan.some((d) => (d.x - oge.x) ** 2 + (d.z - oge.z) ** 2 < d.yaricap ** 2)) continue;
             mesh.setMatrixAt(sayi, oge.matris);
@@ -505,7 +637,7 @@ export function dokuntuOlustur() {
     let sonAnahtar = "", sonKazi = 0, eksik = [];
     let ilk = true;
 
-    return (oyuncu, kazilan) => {
+    const katman = (oyuncu, kazilan, hareket) => {
       const anahtar = Math.floor(oyuncu.x / hucre) + "," + Math.floor(oyuncu.z / hucre);
       let degisti = kazilan.length !== sonKazi;
       sonKazi = kazilan.length;
@@ -524,24 +656,34 @@ export function dokuntuOlustur() {
         eksik = [...gerekli].filter(([a]) => !hucreler.has(a)).sort((a, b) => a[1].mesafe - b[1].mesafe);
       }
       // Açılışta hepsi, sonra karede en çok 2 hücre: yürürken takılma olmasın.
-      for (const [a, { i, j }] of eksik.splice(0, ilk ? eksik.length : 2)) {
-        hucreler.set(a, hucreKur(i, j));
+      for (const [a, { i, j }] of eksik.splice(0, ilk ? eksik.length : hiz)) {
+        hucreler.set(a, yedek.get(a) || hucreKur(i, j));
+        yedek.delete(a);
         degisti = true;
       }
       ilk = false;
+      if (hareket && kirmaKontrol(oyuncu)) degisti = true;
       if (degisti) doldur(kazilan);
     };
+    katman.cakisiyor = cakisiyor;
+    katman.dallar = () => [...hucreler.values()].flatMap((v) => turler.flatMap((t, k) => (t.kirilir ? v[k] : []))).filter((o) => !kirikSeti.has(o.anahtar)).map((o) => [o.x, o.z]);
+    return katman;
   }
 
-  const katmanlar = [
-    katmanKur(yakin, 4, dokunmatik ? 12 : 22, 1),
-    katmanKur(uzak, 10, dokunmatik ? 30 : 55, 101),
-  ];
+  const uzakKatman = katmanKur(uzak, 10, dokunmatik ? 30 : 55, 101, null, 1);
+  const yakinKatman = katmanKur(yakin, 4, dokunmatik ? 12 : 22, 1, uzakKatman, 2);
+  const katmanlar = [yakinKatman, uzakKatman];
+  const sonOyuncu = new THREE.Vector3(1e9, 0, 1e9);
 
   return {
     mesh: grup,
     guncelle(oyuncu, kazilan = []) {
-      for (const katman of katmanlar) katman(oyuncu, kazilan);
+      // Yerinde dururken dal kırılmaz; yürüyünce kırılır.
+      const hareket = sonOyuncu.x < 1e8 && Math.hypot(oyuncu.x - sonOyuncu.x, oyuncu.z - sonOyuncu.z) > 0.005;
+      sonOyuncu.copy(oyuncu);
+      for (const katman of katmanlar) katman(oyuncu, kazilan, hareket);
     },
+    kirikSayisi: () => kirikSayaci / 2,
+    dallar: () => katmanlar.flatMap((k) => k.dallar()),
   };
 }
