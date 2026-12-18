@@ -21,7 +21,6 @@ import { kalintiOlustur } from "./kalinti.js";
 import { bolgelerOlustur } from "./bolgeler.js";
 import { pusulaOlustur } from "./pusula.js";
 import { miniHaritaOlustur } from "./minharita.js";
-import { isaretlerOlustur } from "./isaretler.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -97,15 +96,10 @@ sahne.add(cim.mesh);
 const kalinti = kalintiOlustur();
 sahne.add(kalinti.mesh);
 
-// Yer işaretleri: yalnız ağaç, büyük kaya, tepe kayası; yaklaşınca parça parça kurulur.
-const isaretler = isaretlerOlustur();
-sahne.add(isaretler.mesh);
-isaretler.guncelle({ x: 0, z: 0 }, Infinity);
-
 const tas = tasOlustur();
 sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
-cim.engelAyarla([...tas.daireler, ...kalinti.daireler, ...isaretler.daireler]);
+cim.engelAyarla([...tas.daireler, ...kalinti.daireler]);
 
 const bitki = bitkiOlustur({ tasDaireleri: tas.daireler });
 sahne.add(bitki.mesh);
@@ -115,7 +109,7 @@ sahne.add(bocek.mesh);
 
 const kazma = kazmaOlustur({
   arazi, kamera, yukseklik,
-  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaretler.daireler]),
+  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]),
   kazildiginda: (x, z) => buluntu.kazildi(x, z),
 });
 sahne.add(kazma.mesh);
@@ -156,13 +150,11 @@ function dongu() {
   kontrol.guncelle(gecen);
   dunya.guncelle(kamera.position);
   bitki.engelle(kamera.position, oncekiKonum);
-  isaretler.engelle(kamera.position, oncekiKonum);
-  const isaretDegisti = isaretler.guncelle(kamera.position);
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen) || isaretDegisti) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaretler.daireler]);
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]);
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), isaretler.yakin(kamera.position, 70)));
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70)));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
   bolgeler.guncelle(kamera.position, gecen);
   pusula.guncelle(kamera, gecen);

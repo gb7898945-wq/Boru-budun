@@ -53,8 +53,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - ✅ 1.6.1 Adlı bölgeler (`bolgeler.js`): her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
   - ✅ 1.6.2 Pusula (`pusula.js`): gece ve gündüz okunur, yönü akıcı gösterir; ince ve gerçekçiliği bozmayan çizgi. Yönler harfle değil Türk geleneğindeki renklerle: kuzey kara, güney kızıl, doğu gök, batı ak, merkez sarı; ara yönler iki rengin karışımı ve iki adla (Kara Gök, Kızıl Gök, Kızıl Ak, Kara Ak); şerit baktığın yönün rengine yumuşakça geçer
   - ✅ 1.6.3 Mini harita (`minharita.js`): köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
-  - [ ] 1.6.4 Yer işaretleri (`isaretler.js`) ← **sıradaki, yazıldı, telefonda denenip onay bekliyor**: uzaktan seçilen tek ağaç, büyük kaya, tepe kayası; kaybolmamak için. Her 300 m'lik hücrede tek işaret, yaklaşınca kurulur; mini haritada gösterilmesi ayrı bir iş (`isaretBul` hazır)
-  - [ ] 1.6.5 Dünya planı (`yerler.js`): obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
+  - ❌ 1.6.4 Yer işaretleri: denendi, düşük poligonlu ve gerçekçi durmadığı için iptal edildi (kod kaldırıldı)
+  - [ ] 1.6.5 Dünya planı (`yerler.js`) ← **sıradaki, yazıldı, onay bekliyor (görünmez; plan_haritasi.png ile kontrol edilir)**: obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
   - [ ] 1.6.6 Patika ağı planı: mevcut patikaları plana bağlamak (oba, su, otlak, uzak yerler)
   - [ ] 1.6.7 Yaşam izleri: oba çevresinde ezilmiş otlar, çiğnenmiş zemin, kül ve tezek yığınları
   - [ ] 1.6.8 Yapı zemini hazırlığı: yapıların altını düzleyen (tesviye) ve çimi kaldıran altyapı; Aşama 3 için gerekli
@@ -106,13 +106,13 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `bolgeler.js` — adlı bölgeler (~300 m'lik Voronoi bölgeleri, Göktürk temalı adlar); girilen bölgenin adı ekranda kısa süre görünür. `bolgeBul(x, z)` dışa açık (pusula/mini harita için).
 - `pusula.js` — ekranın üst ortasında ince yatay pusula çizgisi; renkten oluşan ince şerit (ana yönde saf renk, arada geçiş), ana yönler Kara/Gök/Kızıl/Ak, ara yönler Kara Gök/Kızıl Gök/Kızıl Ak/Kara Ak adıyla; kuzey = -z, doğu = +x. `YON_RENKLERI`, `ARA_YONLER`, `renkAl(derece)` dışa açık.
 - `minharita.js` — sağ üstte düğme + küçük harita + tam ekran harita (M tuşu); yukarısı kuzey (kara), yön renkli halka, bölge adları, oyuncu oku.
-- `isaretler.js` — yer işaretleri: yalnız ağaç, büyük kaya, tepe kayası (her 300 m'lik hücrede tek işaret, sabit tohum). 285 m'ye yaklaşınca kurulur, 340 m'de silinir; oyuncu içinden geçemez, çim üzerinde bitmez. Uzakta en çok %60 sisle boyanır. `isaretBul(x0,z0,x1,z1)` dışa açık (mini harita için).
+- `yerler.js` — görünmez dünya planı: oba (0,0), obanın suyu (200–450 m) ve iki otlağı, hücre başına (600 m) en alçak noktada pınar/göl ve düz yerde otlak. `OBA`, `yerleriBul`, `yerBul(x,z)`, `enYakinYer(tur,x,z)` dışa açık. Ekranda bir şey çizmez; `ana.js` henüz kullanmıyor, sonraki aşamalar okur.
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (18.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1–1.5 onaylandı (hava durumu yapılmadı). 1.5 tamamlandı: 1.5.1, 1.5.2 ve 1.5.3 onaylandı (ses geçici, dosyalar sonra). 1.6.1 (adlı bölgeler) onaylandı; 1.6.2 (pusula) onaylandı; 1.6.3 (mini harita) onaylandı; 1.6.4 (yer işaretleri) yazıldı, telefonda denenip onay bekliyor.
+- 1.1–1.5 onaylandı (hava durumu yapılmadı). 1.5 tamamlandı: 1.5.1, 1.5.2 ve 1.5.3 onaylandı (ses geçici, dosyalar sonra). 1.6.1 (adlı bölgeler) onaylandı; 1.6.2 (pusula) onaylandı; 1.6.3 (mini harita) onaylandı; 1.6.4 (yer işaretleri) denendi, beğenilmedi, iptal edildi; 1.6.5 (dünya planı) yazıldı, onay bekliyor.
 - Aşama 1 genişletildi: 1.6 dokuz alt başlığa ayrıldı (1.6.1–1.6.9), 1.8 hava durumu, 1.9 gece ve ışık, 1.10 zemin dolgusu eklendi; yurt, ağıl, kurgan gibi yapılar Aşama 3'e taşındı.
 
 ## 7) GitHub
