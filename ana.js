@@ -14,6 +14,7 @@ import { dunyaOlustur } from "./dunya.js";
 import { gokyuzuOlustur } from "./gokyuzu.js";
 import { dokuntuOlustur } from "./dokuntu.js";
 import { ayakIziOlustur } from "./ayakizi.js";
+import { ruzgarOlustur } from "./ruzgar.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -109,6 +110,9 @@ sahne.add(dokuntu.mesh);
 const ayakIzleri = ayakIziOlustur();
 sahne.add(ayakIzleri.mesh);
 
+const ruzgar = ruzgarOlustur();
+sahne.add(ruzgar.mesh);
+
 const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity });
 
 document.getElementById("yukleniyor").remove();
@@ -135,6 +139,7 @@ function dongu() {
   bocek.guncelle(kamera.position, saat.elapsedTime);
   dokuntu.guncelle(kamera.position, kazma.daireler);
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
+  ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu());
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
   // Güneş hareket ettiği için gölge eksenleri her karede yenilenir.
