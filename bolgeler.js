@@ -1,0 +1,132 @@
+// bolgeler.js — ADLI BÖLGELER (aşama 1.6.1)
+// Dünya sonsuz olduğu için bölgeler elle çizilmez: her ~300 m'lik karenin içinde sabit bir "merkez nokta"
+// vardır ve bir yer, hangi merkez noktaya en yakınsa o bölgenin içindedir (Voronoi). Merkez noktalar ve adlar
+// hücre numarasından türetilir: her açılışta aynı yerde aynı ad vardır.
+// Oyuncu yeni bir bölgeye girince adı ekranda kısa süre görünür (üst orta, kendiliğinden kaybolur).
+//
+// Dışa açık (sonraki alt başlıklar için): bolgeBul(x, z) -> { ad, merkezX, merkezZ, anahtar }
+//
+// Kullanım (ana.js içinde):
+//   const bolgeler = bolgelerOlustur();
+//   döngüde: bolgeler.guncelle(kamera.position, gecen);
+
+const HUCRE = 300;        // bölge boyu (m), merkez haritayla aynı
+const GECIS_PAYI = 10;    // yeni bölgeye geçiş için gereken derinlik (m): sınırda gidip gelince ad titremez
+const KONTROL_ARALIGI = 0.25;  // saniye; her karede değil, dörtte bir saniyede bir bakılır
+const GORUNME_SURESI = 4.5;    // adın ekranda kalma süresi (s)
+
+// Deterministik sayı (hücre numarasından)
+const karma = (i, j, k) => {
+  const n = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+  return n - Math.floor(n);
+};
+
+// Ad kaynakları (Göktürk / bozkır teması)
+const OZEL_ADLAR = [
+  "Ötüken", "Kögmen", "Orhun", "Selenge", "Tola", "Yenisey", "Altun", "Bumın", "İstemi", "Kürşad",
+  "Bilge", "Tonyukuk", "Çölge", "Ülgen", "Umay", "Tengri", "Börü", "Tamga", "Kengü", "Kutluk",
+  "Irkıl", "Aşina", "Tuğ", "Yağma", "Basmıl", "Karluk", "Çigil", "Türgiş", "Tarduş", "Oğuz",
+];
+const SIFATLAR = [
+  "Kök", "Kızıl", "Boz", "Ak", "Kara", "Yağız", "Altın", "Kutlu", "Uzun", "Yalçın",
+  "Ulu", "Çiğ", "Alaca", "Sarı", "Yaşıl",
+];
+// sıfatlı biçim: "Kızıl Yazı"; özel adlı biçim (izafet): "Ötüken Yazısı"
+const YERLER = [
+  ["Yazı", "Yazısı"], ["Yalın", "Yalını"], ["Otlak", "Otlağı"], ["Yaylak", "Yaylağı"],
+  ["Kır", "Kırı"], ["Düz", "Düzü"], ["Bayır", "Bayırı"], ["Sırt", "Sırtı"], ["Etek", "Etekleri"],
+];
+
+function adUret(i, j) {
+  const yer = YERLER[Math.floor(karma(i, j, 21) * YERLER.length)];
+  if (karma(i, j, 22) < 0.5) {
+    return OZEL_ADLAR[Math.floor(karma(i, j, 23) * OZEL_ADLAR.length)] + " " + yer[1];
+  }
+  return SIFATLAR[Math.floor(karma(i, j, 24) * SIFATLAR.length)] + " " + yer[0];
+}
+
+// Hücre önbelleği: yalnızca bakılan hücreler üretilir
+const hucreler = new Map();
+function hucreAl(i, j) {
+  const anahtar = i + "," + j;
+  let h = hucreler.get(anahtar);
+  if (!h) {
+    h = {
+      anahtar,
+      ad: adUret(i, j),
+      merkezX: (i + 0.2 + karma(i, j, 11) * 0.6) * HUCRE,   // hücrenin ortasına yakın, tam ortada değil
+      merkezZ: (j + 0.2 + karma(i, j, 12) * 0.6) * HUCRE,
+    };
+    hucreler.set(anahtar, h);
+  }
+  return h;
+}
+
+// (x, z) noktasının bölgesi: dokuz komşu hücrenin merkez noktalarından en yakın olanı.
+export function bolgeBul(x, z) {
+  const i0 = Math.floor(x / HUCRE), j0 = Math.floor(z / HUCRE);
+  let en = null, enUzak = Infinity;
+  for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
+    const h = hucreAl(i, j), d = Math.hypot(h.merkezX - x, h.merkezZ - z);
+    if (d < enUzak) { enUzak = d; en = h; }
+  }
+  return en;
+}
+
+function mesafe(h, x, z) { return Math.hypot(h.merkezX - x, h.merkezZ - z); }
+
+// ---- Ekran yazısı: kodla kurulan, tıklamayı engellemeyen, kendiliğinden kaybolan başlık ----
+function yaziKur() {
+  const kutu = document.createElement("div");
+  kutu.style.cssText =
+    "position:fixed;left:0;right:0;top:14%;text-align:center;pointer-events:none;z-index:12;" +
+    "opacity:0;transition:opacity 1.2s ease;";
+  const ad = document.createElement("div");
+  ad.style.cssText =
+    "display:inline-block;padding:0 1.2em;font:600 clamp(20px,5.2vw,34px) Georgia,'Times New Roman',serif;" +
+    "letter-spacing:.14em;text-transform:uppercase;color:#f2e6c9;" +
+    "text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 18px rgba(0,0,0,.55);";
+  const cizgi = document.createElement("div");
+  cizgi.style.cssText =
+    "width:min(46vw,260px);height:1px;margin:.55em auto 0;" +
+    "background:linear-gradient(90deg,transparent,#d9c89a,transparent);box-shadow:0 1px 4px rgba(0,0,0,.7);";
+  kutu.append(ad, cizgi);
+  document.body.appendChild(kutu);
+  return { kutu, ad };
+}
+
+export function bolgelerOlustur() {
+  const yazi = yaziKur();
+  let simdiki = null;       // şu an içinde bulunulan bölge
+  let kontrolSayaci = 0;    // bir sonraki bakışa kalan süre
+  let gorunmeSayaci = 0;    // adın ekranda kalmasına kalan süre
+
+  function duyur(bolge) {
+    yazi.ad.textContent = bolge.ad;
+    yazi.kutu.style.opacity = "1";
+    gorunmeSayaci = GORUNME_SURESI;
+  }
+
+  return {
+    // Şu anki bölgenin adı (mini harita / pusula için)
+    get simdiki() { return simdiki; },
+    guncelle(konum, gecen) {
+      if (gorunmeSayaci > 0) {
+        gorunmeSayaci -= gecen;
+        if (gorunmeSayaci <= 0) yazi.kutu.style.opacity = "0";
+      }
+      kontrolSayaci -= gecen;
+      if (kontrolSayaci > 0) return;
+      kontrolSayaci = KONTROL_ARALIGI;
+
+      const aday = bolgeBul(konum.x, konum.z);
+      if (!simdiki) { simdiki = aday; duyur(simdiki); return; }       // oyun açılışında bulunulan bölge
+      if (aday.anahtar === simdiki.anahtar) return;
+      // Sınırda titremesin: yeni bölgenin merkezi eskisinden GECIS_PAYI kadar daha yakın olmalı
+      if (mesafe(simdiki, konum.x, konum.z) - mesafe(aday, konum.x, konum.z) > GECIS_PAYI) {
+        simdiki = aday;
+        duyur(simdiki);
+      }
+    },
+  };
+}
