@@ -14,7 +14,33 @@ const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const HUCRE = 20;                     // kalıntı ızgarası (m); hücre başına en çok bir kalıntı
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
-const kemikRengi = (i, k, acik = 0xe3dac2) => renk(acik).multiplyScalar(0.62 + 0.5 * gurultu(i * 2.3, k * 1.7, 4));
+const TOPRAK_RENGI = renk(0x5a4630), YAGLI_KAHVE = renk(0x5e4d34);
+const KIRIK_UC = [renk(0xb8a888), renk(0xa99a79), renk(0x9b8c6c)];   // kırık kemik ucu (iç kısım)
+const SAGLAM_UC = [renk(0xa89c82), renk(0x9d9178), renk(0x92876e)];  // eklem ucu
+
+// Eskimiş kemik rengi: geniş lekeler + ince benekler + (isteğe bağlı) toprak lekesi.
+// Konuma bağlı gürültüyle boyanır; doku dosyası yok, köşe renkleriyle yapılır.
+function kemikRengi(p, acik = 0xd9cfb6, sik = 1, toprakli = 0) {
+  const c = renk(acik);
+  const genis = gurultu(p.x * 6 * sik + 3.1, p.y * 6 * sik + 1.7, p.z * 6 * sik + 9.3);
+  const ince = gurultu(p.x * 25 * sik, p.y * 25 * sik + 5, p.z * 25 * sik - 2);
+  c.multiplyScalar(0.5 + 0.5 * genis + 0.2 * ince);
+  c.lerp(YAGLI_KAHVE, Math.max(0, genis - 0.5) * 1.8);
+  if (toprakli) c.lerp(TOPRAK_RENGI, toprakli);
+  return c;
+}
+
+// Artan x değerli [x, değer] tablosundan doğrusal ara değer.
+function profil(x, tablo) {
+  if (x <= tablo[0][0]) return tablo[0][1];
+  for (let i = 1; i < tablo.length; i++) {
+    if (x <= tablo[i][0]) {
+      const t = (x - tablo[i - 1][0]) / (tablo[i][0] - tablo[i - 1][0]);
+      return tablo[i - 1][1] + (tablo[i][1] - tablo[i - 1][1]) * t;
+    }
+  }
+  return tablo[tablo.length - 1][1];
+}
 
 // Yumuşak normalli elipsoit; renk ve çukurlaştırma fonksiyonlarıyla (göz çukuru gibi) biçimlenir.
 function elipsoit(o, [cx, cy, cz], [rx, ry, rz], boya, ayrinti = 2, bukme = null) {
@@ -32,57 +58,182 @@ function elipsoit(o, [cx, cy, cz], [rx, ry, rz], boya, ayrinti = 2, bukme = null
   }
 }
 
-// Kafatası: kafa kutusu + burun + alt çene; göz çukuru ve burun deliği koyu. İsteğe bağlı kıvrık boynuz.
+// Kemik borusu: eliptik kesitli, yumuşak normalli, uçları kapalı.
+//   genis[i] / kalin[i]: i. noktadaki kesitin iki yarıçapı (yassı kemik için farklı verilir)
+//   yan: kesitin "geniş" ekseninin yönü (verilmezse boru boyunca kendiliğinden taşınır)
+//   bukme(p): yüzeyi içeri çeken miktar (göz çukuru gibi); boya(p): köşe rengi
+function kemikBorusu(o, noktalar, genis, kalin, boya, { yuz = 8, yan = null, uc = KIRIK_UC, bukme = null } = {}) {
+  const N = noktalar.length;
+  let tasinan = null;
+  const halkalar = noktalar.map((m, i) => {
+    const yon = noktalar[Math.min(i + 1, N - 1)].clone().sub(noktalar[Math.max(i - 1, 0)]).normalize();
+    let y1 = (yan || tasinan || v3(0, 1, 0)).clone();
+    y1.addScaledVector(yon, -y1.dot(yon));
+    if (y1.lengthSq() < 1e-4) { y1 = v3(1, 0, 0); y1.addScaledVector(yon, -y1.dot(yon)); }
+    y1.normalize();
+    if (!yan) tasinan = y1;
+    const u1 = yon.clone().cross(y1).normalize();
+    return Array.from({ length: yuz }, (_, k) => {
+      const a = (k / yuz) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const n = y1.clone().multiplyScalar(ca / genis[i]).addScaledVector(u1, sa / kalin[i]).normalize();
+      const p = m.clone().addScaledVector(y1, genis[i] * ca).addScaledVector(u1, kalin[i] * sa);
+      const c = boya(p); // renk, çukur açılmadan önceki yüzeyden alınır (göz çukuru tam koyu olsun)
+      if (bukme) p.addScaledVector(n, -bukme(p));
+      return { n, p, c };
+    });
+  });
+  const ekle = (a, b, c) => o.ucgen([a.p, b.p, c.p], [a.c, b.c, c.c], [a.n, b.n, c.n]);
+  for (let i = 0; i + 1 < N; i++) {
+    for (let k = 0; k < yuz; k++) {
+      const s = (k + 1) % yuz;
+      ekle(halkalar[i][k], halkalar[i][s], halkalar[i + 1][k]);
+      ekle(halkalar[i][s], halkalar[i + 1][s], halkalar[i + 1][k]);
+    }
+  }
+  for (const [halka, ters] of [[halkalar[0], true], [halkalar[N - 1], false]]) {
+    for (let k = 1; k + 1 < yuz; k++) {
+      const u = ters ? [halka[0], halka[k + 1], halka[k]] : [halka[0], halka[k], halka[k + 1]];
+      o.ucgen(u.map((q) => q.p), uc);
+    }
+  }
+}
+
+// Kafatası (+x ileri, +y yukarı): kafa kutusu, çıkıntılı göz çukurlu yüz, elmacık kemiği,
+// ayrı alt çene, dişler, burun delikleri. İsteğe bağlı kıvrık, halkalı boynuz.
+const YUZ_ORTA = [[0.04, 0.07], [0.26, 0.04], [0.5, -0.01], [0.8, -0.04]];
+const YUZ_GENIS = [[0.04, 0.16], [0.22, 0.235], [0.4, 0.14], [0.58, 0.095], [0.72, 0.09], [0.8, 0.1]];
+const YUZ_YUKSEK = [[0.04, 0.2], [0.24, 0.2], [0.4, 0.15], [0.58, 0.115], [0.8, 0.1]];
+
 function kafataciGeometrisi(boynuz) {
   const o = orgu();
-  const gozler = [v3(0.3, 0.17, 0.16), v3(0.3, 0.17, -0.16)];
-  const burun = [v3(1.0, -0.04, 0.045), v3(1.0, -0.04, -0.045)];
-  const koyu = renk(0x120e0a);
+  const rastgele = tohumluUretec(boynuz ? 61 : 37);
+  const koyu = renk(0x14100c);
+  const gozler = [v3(0.22, 0.05, 0.228), v3(0.22, 0.05, -0.228)];
+  const burunlar = [v3(0.82, -0.02, 0.045), v3(0.82, -0.02, -0.045)];
+  const yakinlik = (p, liste, yaricap) => Math.max(0, 1 - Math.min(...liste.map((g) => p.distanceTo(g))) / yaricap);
+
   const boya = (p) => {
-    const c = kemikRengi(p.x * 4, p.y * 4 + p.z * 3);
-    for (const g of gozler) c.lerp(koyu, Math.min(1, Math.max(0, 1.6 - p.distanceTo(g) / 0.11)));
-    for (const b of burun) c.lerp(koyu, Math.min(1, Math.max(0, 1.4 - p.distanceTo(b) / 0.05)));
-    if (p.y < -0.1) c.multiplyScalar(0.8);
+    const c = kemikRengi(p, 0xcdc1a2, 1);
+    c.lerp(koyu, Math.min(1, yakinlik(p, gozler, 0.12) * 2.4));
+    c.lerp(koyu, Math.min(1, yakinlik(p, burunlar, 0.05) * 2));
     return c;
   };
-  const cukur = (p) => {
+  const oyuk = (p) => {
     let b = 0;
-    for (const g of gozler) b += Math.max(0, 0.15 * (1 - p.distanceTo(g) / 0.2));
-    for (const n of burun) b += Math.max(0, 0.06 * (1 - p.distanceTo(n) / 0.08));
+    for (const g of gozler) {
+      const d = p.distanceTo(g);
+      b += 0.085 * Math.max(0, 1 - d / 0.105) - 0.028 * Math.exp(-(((d - 0.125) / 0.03) ** 2));
+    }
+    for (const n of burunlar) b += 0.035 * Math.max(0, 1 - p.distanceTo(n) / 0.045);
     return b;
   };
-  elipsoit(o, [0, 0.03, 0], [0.4, 0.3, 0.29], boya, 2, cukur);                    // kafa kutusu
-  elipsoit(o, [0.5, -0.02, 0], [0.34, 0.16, 0.115], boya, 2, cukur);             // burun kemiği
-  elipsoit(o, [0.88, -0.05, 0], [0.17, 0.115, 0.1], boya, 2, cukur);             // burun ucu
-  elipsoit(o, [0.5, -0.22, 0], [0.4, 0.07, 0.1], (p) => boya(p).multiplyScalar(0.9), 1); // alt çene
+
+  // kafa kutusu + ense plakası
+  elipsoit(o, [-0.05, 0.05, 0], [0.27, 0.23, 0.2], boya, 2);
+  elipsoit(o, [-0.27, 0.01, 0], [0.07, 0.16, 0.15], boya, 1);
+
+  // yüz: kafa kutusundan burun ucuna daralan, ucu yuvarlak boru
+  const xs = Array.from({ length: 20 }, (_, i) => 0.04 + i * 0.04).concat([0.82, 0.835]);
+  const kucul = (x) => (x <= 0.805 ? 1 : x < 0.83 ? 0.72 : 0.38);
+  const nok = xs.map((x) => v3(x, profil(x, YUZ_ORTA), 0));
+  kemikBorusu(o, nok,
+    xs.map((x) => profil(x, YUZ_GENIS) * kucul(x)),
+    xs.map((x) => profil(x, YUZ_YUKSEK) * kucul(x)),
+    boya, { yuz: 12, yan: v3(0, 0, 1), bukme: oyuk });
+
+  // elmacık kemikleri (göz çukurunun altından kafa kutusuna köprü)
+  for (const t of [1, -1]) {
+    const yay = new THREE.CatmullRomCurve3([v3(0.24, -0.03, 0.2 * t), v3(0.14, -0.055, 0.26 * t), v3(0.02, -0.04, 0.245 * t), v3(-0.08, 0.0, 0.2 * t)]).getPoints(6);
+    kemikBorusu(o, yay, yay.map(() => 0.02), yay.map(() => 0.014), boya, { yuz: 6, yan: v3(0, 1, 0) });
+  }
+
+  // alt çene: iki yan gövde + yukarı çıkan dal
+  for (const t of [1, -1]) {
+    const govde = [[0.72, -0.2, 0.04], [0.56, -0.2, 0.065], [0.38, -0.21, 0.1], [0.2, -0.2, 0.13], [0.04, -0.17, 0.15]];
+    kemikBorusu(o, govde.map(([x, y, z]) => v3(x, y, z * t)),
+      [0.03, 0.036, 0.044, 0.05, 0.055], [0.016, 0.018, 0.02, 0.02, 0.02],
+      (p) => boya(p).multiplyScalar(0.92), { yuz: 8, yan: v3(0, 1, 0) });
+    const dal = [v3(0.1, -0.19, 0.15 * t), v3(0.02, -0.11, 0.175 * t), v3(-0.05, -0.04, 0.185 * t)];
+    kemikBorusu(o, dal, [0.05, 0.045, 0.04], [0.016, 0.016, 0.016], (p) => boya(p).multiplyScalar(0.92), { yuz: 8, yan: v3(1, 0, 0) });
+  }
+
+  // dişler (bazıları dökülmüş)
+  const disRengi = (p) => kemikRengi(p, 0xcbbd93, 3);
+  for (const t of [1, -1]) {
+    for (let k = 0; k < 4; k++) {
+      const x = 0.34 + k * 0.075;
+      if (rastgele() > 0.2) {
+        const y = profil(x, YUZ_ORTA) - profil(x, YUZ_YUKSEK) * 0.82 - 0.012;
+        elipsoit(o, [x, y, profil(x, YUZ_GENIS) * 0.62 * t], [0.032, 0.028, 0.02], disRengi, 0);
+      }
+      if (rastgele() > 0.2) {
+        const xa = x - 0.05;
+        elipsoit(o, [xa, -0.172, (0.04 + (0.72 - xa) * 0.16) * t], [0.03, 0.026, 0.018], disRengi, 0);
+      }
+    }
+  }
+
+  // boynuz: gövdeden dışa, geriye, sonra aşağı-öne kıvrılır; büyüme halkaları, ucu kırık olabilir
   if (boynuz) {
-    for (const taraf of [1, -1]) {
-      const yol = [[0.08, 0.22, 0.17], [-0.08, 0.42, 0.28], [-0.32, 0.5, 0.42], [-0.5, 0.36, 0.52], [-0.46, 0.15, 0.46]]
-        .map(([x, y, z]) => v3(x, y, z * taraf));
-      cubuk(o, yol, [0.075, 0.062, 0.045, 0.028, 0.012],
-        (i, k) => renk(0x9c8d6c).multiplyScalar(0.55 + 0.6 * ((i % 2) * 0.35 + gurultu(i * 3, k, 2) * 0.65)), 6,
-        [renk(0x7a6a4c), renk(0x7a6a4c), renk(0x7a6a4c)]);
+    for (const t of [1, -1]) {
+      const yol = new THREE.CatmullRomCurve3([
+        v3(-0.02, 0.2, 0.12 * t), v3(-0.1, 0.3, 0.24 * t), v3(-0.26, 0.34, 0.38 * t), v3(-0.42, 0.25, 0.47 * t),
+        v3(-0.47, 0.08, 0.43 * t), v3(-0.38, -0.02, 0.34 * t), v3(-0.25, 0.0, 0.28 * t),
+      ]).getPoints(12);
+      const r = yol.map((_, i) => 0.05 * (1 - i / 12) + 0.01);
+      const halka = (p) => {
+        const c = kemikRengi(p, 0xa08f6a, 2.5);
+        return c.multiplyScalar(0.78 + 0.28 * Math.sin(p.x * 60 + p.y * 32 + p.z * 44));
+      };
+      kemikBorusu(o, yol, r, r.map((v) => v * 0.8), halka, { yuz: 6 });
     }
   }
   return o.bitir();
 }
 
-// Kaburga: omurga ve iki yana kavisli kaburgalar; bir kısmı kırık/eksik.
+// Kaburga kafesi (+x boyunca omurga; dışa-aşağı kıvrılan yassı kaburgalar). Bir kısmı eksik veya kırık.
 function kaburgaGeometrisi(tohum) {
   const rastgele = tohumluUretec(tohum);
   const o = orgu();
-  const omurga = Array.from({ length: 7 }, (_, i) => v3(-0.85 + i * 0.28, 0.04, (rastgele() - 0.5) * 0.06));
-  cubuk(o, omurga, omurga.map(() => 0.045), (i, k) => kemikRengi(i, k, 0xd2c8ae), 6);
-  for (let i = 0; i < 6; i++) {
-    const x = -0.7 + i * 0.28;
-    for (const taraf of [1, -1]) {
-      if (rastgele() < 0.22) continue; // eksik kaburga
-      const boy = 5 - (rastgele() < 0.25 ? 2 : 0); // kırık olanlar kısa
-      const yol = Array.from({ length: boy }, (_, t) => {
-        const a = (t / 5) * Math.PI * 0.95 + 0.1;
-        return v3(x + t * 0.012, 0.05 + 0.5 * Math.sin(a) * (1 - 0.15 * i / 5), taraf * (0.45 * Math.sin((t / 5) * 1.5) + 0.02));
+  const ADET = 8, ARALIK = 0.125, YUKSEKLIK = 0.3, GENISLIK = 0.27, NOKTA = 9;
+  const xi = (i) => (i - 3.5) * ARALIK;
+  const boy = (i) => 0.62 + 0.38 * Math.sin((Math.PI * (i + 1)) / 9.5);
+  const boya = (p) => kemikRengi(p, 0xd4c9ae, 2.2, p.y < 0.08 ? 0.4 : 0);
+
+  // omurga: boncuk gibi omurlar + her birinin üstünde küçük diken
+  const omurlar = Array.from({ length: ADET + 2 }, (_, k) => {
+    const i = k - 1;
+    return v3(xi(i), YUKSEKLIK * boy(i), (rastgele() - 0.5) * 0.02);
+  });
+  const omurYolu = new THREE.CatmullRomCurve3(omurlar).getPoints((ADET + 2) * 3);
+  const omurYaricap = omurYolu.map((_, k) => 0.02 + 0.014 * (0.5 + 0.5 * Math.cos((k / 3) * Math.PI * 2)));
+  kemikBorusu(o, omurYolu, omurYaricap, omurYaricap.map((r) => r * 0.9), boya, { yuz: 5 });
+  for (const m of omurlar) {
+    kemikBorusu(o, [m.clone().add(v3(0, 0.02, 0)), m.clone().add(v3(-0.012, 0.06, 0))], [0.014, 0.007], [0.01, 0.006], boya, { yuz: 5, uc: SAGLAM_UC });
+  }
+
+  for (let i = 0; i < ADET; i++) {
+    for (const t of [1, -1]) {
+      if (rastgele() < 0.14) continue; // eksik kaburga
+      const olcek = boy(i) * (0.94 + 0.12 * rastgele());
+      const yuk = YUKSEKLIK * olcek, gen = GENISLIK * olcek * (0.92 + 0.16 * rastgele());
+      const us = 0.85 + 0.35 * rastgele(), egimX = 0.07 * (0.6 + 0.8 * rastgele());
+      let yol = Array.from({ length: NOKTA }, (_, k) => {
+        const u = k / (NOKTA - 1), a = Math.pow(u, us) * (Math.PI / 2) * 1.06;
+        return v3(xi(i) + egimX * u, yuk * Math.cos(a), t * (0.02 + gen * Math.sin(a) * (1 - 0.2 * u * u * u)));
       });
-      cubuk(o, yol, yol.map((_, t) => 0.04 - 0.0055 * t), (a, k) => kemikRengi(a + i, k + taraf), 5);
+      // çökme: kaburga omurga ekseni etrafında hafifçe dışa/içe yatar
+      const sarkma = (rastgele() - 0.5) * 0.36 * t, pivotY = yol[0].y;
+      yol = yol.map((q) => {
+        const dy = q.y - pivotY;
+        return v3(q.x, pivotY + dy * Math.cos(sarkma) - q.z * Math.sin(sarkma), dy * Math.sin(sarkma) + q.z * Math.cos(sarkma));
+      });
+      const kirik = rastgele() < 0.28;
+      if (kirik) yol = yol.slice(0, Math.max(4, Math.floor(NOKTA * (0.45 + 0.35 * rastgele()))));
+      kemikBorusu(o, yol,
+        yol.map((_, k) => 0.028 * (1 - 0.4 * (k / (NOKTA - 1))) * (k < 2 ? 1.25 : 1)),
+        yol.map((_, k) => 0.012 * (1 - 0.35 * (k / (NOKTA - 1)))),
+        boya, { yuz: 5, yan: v3(1, 0, 0), uc: kirik ? KIRIK_UC : SAGLAM_UC });
     }
   }
   return o.bitir();
