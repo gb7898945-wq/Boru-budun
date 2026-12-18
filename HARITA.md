@@ -49,8 +49,34 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - ✅ 1.5.1 Yüzeye göre yürüme hızı (`yuzey.js`): hız onaylandı; ses geçici (yukarıdaki nota bakın)
   - ✅ 1.5.2 Kazma katmanları (`kazma.js`): humus / löss / kil / ayrışmış taban / taş; kalınlık ve kil rengi bölgeye göre değişir, geçişler yumuşak
   - [ ] 1.5.3 Gömülü buluntular (`buluntu.js`): gerçek 3B, toprağa gömülü, kazdıkça ortaya çıkar (yazı yok); taş, kök, kireç yumrusu, kömür/kül, çömlek kırığı, kemik, hayvan iskeleti, nadir insan iskeleti; metal eşya yok ← **sıradaki**
-- [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
+- [ ] 1.6 Yerleşim düzeni (genişletilmiş)
+  - [ ] 1.6.1 Adlı bölgeler: her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
+  - [ ] 1.6.2 Pusula: gece ve gündüz okunur, yönü akıcı gösterir
+  - [ ] 1.6.3 Mini harita: köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
+  - [ ] 1.6.4 Yer işaretleri: uzaktan seçilen tek ağaç, büyük kaya, tepe gibi; kaybolmamak için
+  - [ ] 1.6.5 Dünya planı (`yerler.js`): obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
+  - [ ] 1.6.6 Patika ağı planı: mevcut patikaları plana bağlamak (oba, su, otlak, uzak yerler)
+  - [ ] 1.6.7 Yaşam izleri: oba çevresinde ezilmiş otlar, çiğnenmiş zemin, kül ve tezek yığınları
+  - [ ] 1.6.8 Yapı zemini hazırlığı: yapıların altını düzleyen (tesviye) ve çimi kaldıran altyapı; Aşama 3 için gerekli
+  - [ ] 1.6.9 İşaret koyma: oyuncu kazık ya da taş yığını dikip yerini hatırlayabilir
 - [ ] 1.7 Görsellik (bloom / SSAO en son)
+- [ ] 1.8 Hava durumu: yağmur, kar, sis, fırtına. Yağmurda toprak çamurlaşır, karda ayak izi kalır, kazma da buna göre değişir (1.3'te "henüz yapılmadı" diye bırakılan iş)
+- [ ] 1.9 Gece ve ışık: ocak ışığı, meşale, aya göre gece görüşü
+- [ ] 1.10 Zemin dolgusu: su birikintileri, çatlak toprak, kurumuş dere yatağı izleri
+
+### 3. aşamaya taşınanlar (başlıkları Aşama 3'e geçilince ayrıca derinleştirilir)
+
+- Yurt / otağ
+- Ağıllar
+- At bağlama yerleri
+- Balbal sırası
+- Kurgan
+- Kutsal ağaç
+- Tuğ direği
+- Demirci ocağı
+- Deri / kürk işlik alanı
+- Terk edilmiş oba
+- Pınar ve su kaynağı
 
 **Liste dışı:** toprak kazma özelliği eklendi (17.12.2026). Taş işi beklemede, başka sohbette yapılacak.
 
@@ -79,6 +105,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
 - 1.1–1.4 onaylandı (hava durumu yapılmadı). 1.5 sürüyor: 1.5.1 ve 1.5.2 onaylandı (ses geçici, dosyalar sonra); sırada 1.5.3 (gömülü buluntular).
+- Aşama 1 genişletildi: 1.6 dokuz alt başlığa ayrıldı (1.6.1–1.6.9), 1.8 hava durumu, 1.9 gece ve ışık, 1.10 zemin dolgusu eklendi; yurt, ağıl, kurgan gibi yapılar Aşama 3'e taşındı.
 
 ## 7) GitHub
 
