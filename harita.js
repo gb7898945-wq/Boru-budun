@@ -5,6 +5,7 @@
 // zemine oturtmak için) — bu yüzden ayrıca dışa aktarılıyor.
 
 import * as THREE from "three";
+import { yolAgirligi as planYolAgirligi, yolDaireleri as planYolDaireleri } from "./patika.js";
 
 function tohumluRastgele(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -41,7 +42,7 @@ export function yukseklik(x, z) {
   const ince = katmanliGurultu(x * 0.08, z * 0.08, 2);
   const obaUzagi = duzgun(15, 60, Math.hypot(x, z));
   const engebe = duzgun(0.4, 0.65, katmanliGurultu(x * 0.006 + 12.3, z * 0.006 - 4.7, 2)) * obaUzagi;
-  const yol = yolAgirligi(x, z);
+  const yol = anaYolAgirligi(x, z);
   const tumsek = duzgun(0.62, 0.85, degerGurultusu(x * 0.11 - 19.4, z * 0.11 + 27.8));
   return 5
     + (genis - 0.5) * (4.5 + 4.5 * engebe)
@@ -68,7 +69,7 @@ const DOKU_DUZELTME = 1 / 0.69;
 
 const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0 };
 
-// ---- Patikalar: obada kesişen, kıvrılarak uzayan iki toprak yol ----
+// ---- Patikalar: obada kesişen iki eski ana yol + 1.6.6'da plana (su/otlak/uzak yerler) bağlanan yeni ağ ----
 const RENK_YOL = renkOlustur(146, 116, 80);
 const YOL_IC = 1.2;  // tam toprak yarı genişliği (m)
 const YOL_DIS = 3.0; // çayıra karıştığı yarı genişlik (m)
@@ -81,20 +82,30 @@ function egriUzakligi(kivrim, t, deger) {
   return Math.abs(deger - kivrim(t)) / Math.hypot(1, egim);
 }
 
-// (x,z) noktasının yol olma derecesi (0 = yol değil, 1 = yolun ortası).
-export function yolAgirligi(x, z) {
+// İki eski ana yolun ağırlığı: kendi içinde tamamlanmış, yerler.js'e muhtaç değil.
+// yukseklik() yalnız bunu kullanır — zemin çökmesi hesaplanırken plana bağlı patika ağına
+// (patika.js) başvurulmaz, çünkü yerler.js'nin kendisi de en alçak noktayı ararken
+// yukseklik()'i çağırıyor; döngüye (harita.js -> patika.js -> yerler.js -> harita.js)
+// girmemek için zemin şekli hep bu basit/sabit yollara göre belirlenir.
+function anaYolAgirligi(x, z) {
   const uzaklik = Math.min(egriUzakligi(kivrim1, x, z), egriUzakligi(kivrim2, z, x));
   return 1 - duzgun(YOL_IC, YOL_DIS, uzaklik);
 }
 
-// Verilen kare pencereden geçen yol boyunca daireler (çimi yoldan uzak tutmak için).
+// (x,z) noktasının yol olma derecesi (0 = yol değil, 1 = yolun ortası):
+// iki eski ana yol + obadan suya/otlaklara/yakın yerlere uzanan yeni patika ağının (patika.js) birleşimi.
+export function yolAgirligi(x, z) {
+  return Math.max(anaYolAgirligi(x, z), planYolAgirligi(x, z));
+}
+
+// Verilen kare pencereden geçen yol boyunca daireler (çimi yoldan uzak tutmak için): ana yollar + patika ağı.
 export function yolDaireleri(x0, z0, boy) {
   const daireler = [];
   for (let t = 0; t <= boy; t += 0.6) {
     daireler.push({ x: x0 + t, z: kivrim1(x0 + t), yaricap: 1.3 });
     daireler.push({ x: kivrim2(z0 + t), z: z0 + t, yaricap: 1.3 });
   }
-  return daireler;
+  return [...daireler, ...planYolDaireleri(x0, z0, boy)];
 }
 
 // (x,z) için kuru bozkır / çıplak toprak / çakıl ağırlıkları (0-1). Kalan yer çayırdır.
