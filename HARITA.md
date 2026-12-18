@@ -42,8 +42,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - [ ] 1.4 İnce detaylar ← **sıradaki**
   - ✅ Zemin döküntüleri (çakıl, taş, dal, saman, yaprak, ot öbekleri, tezek, kemik; basınca kırılan dallar)
   - ✅ Ayak izleri (`ayakizi.js`)
-  - ⏳ Rüzgârda toz ve yaprak (`ruzgar.js`): teslim edildi, onay bekliyor
-  - ☐ Bozkır kalıntıları (kafatası, eski ocak izi)
+  - ✅ Rüzgârda toz ve yaprak (`ruzgar.js`)
+  - ⏳ Bozkır kalıntıları (`kalinti.js`): ocak yeri, kafatası, kaburga; teslim edildi, onay bekliyor
 - [ ] 1.5 Oynanış etkileri (yüzeye göre hız/ses, kazma katmanları)
 - [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
 - [ ] 1.7 Görsellik (bloom / SSAO en son)
@@ -71,7 +71,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 ## 6) Son durum (17.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1–1.3 onaylandı (hava durumu yapılmadı). 1.4 sürüyor: döküntüler tamam, ayak izleri tamam; toz/yaprak onay bekliyor; sırada kalıntılar.
+- 1.1–1.3 onaylandı (hava durumu yapılmadı). 1.4 sürüyor: döküntüler tamam, ayak izleri tamam; kalıntılar onay bekliyor.
 
 ## 7) GitHub
 

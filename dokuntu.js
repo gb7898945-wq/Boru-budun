@@ -12,7 +12,7 @@ import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
-function tohumluUretec(tohum) {
+export function tohumluUretec(tohum) {
   let durum = tohum >>> 0;
   return () => {
     durum = (durum + 0x6d2b79f5) >>> 0;
@@ -23,7 +23,7 @@ function tohumluUretec(tohum) {
 }
 
 // Üç boyutlu yumuşak gürültü (taş yüzeyi ve leke için).
-function gurultu(x, y, z) {
+export function gurultu(x, y, z) {
   const h = (a, b, c) => { const n = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return n - Math.floor(n); };
   const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
   const s = (t) => t * t * (3 - 2 * t);
@@ -35,11 +35,11 @@ function gurultu(x, y, z) {
     w);
 }
 
-const renk = (hex) => new THREE.Color(hex);
-const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+export const renk = (hex) => new THREE.Color(hex);
+export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Üçgen biriktirici: konum + normal + köşe rengi.
-function orgu() {
+export function orgu() {
   const konum = [], normal = [], boya = [];
   const n = v3(), e1 = v3(), e2 = v3();
   return {
@@ -64,7 +64,7 @@ function orgu() {
 }
 
 // Taş: gürültüyle bozulmuş küre, düz kırık yüzler, damarlı renk, altı koyu, üstünde yer yer liken.
-function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 0 }) {
+export function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 0 }) {
   const rastgele = tohumluUretec(tohum);
   const kaynak = new THREE.IcosahedronGeometry(1, ayrinti).attributes.position;
   const kesikler = Array.from({ length: koseli }, () => ({
@@ -97,7 +97,7 @@ function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 0 }) {
 }
 
 // Noktalar boyunca incelen, yuvarlak kesitli çubuk (dal, sap, kemik). Uçlar kapalı.
-function cubuk(o, noktalar, yaricaplar, renkAl, yuz = 5, kap = null) {
+export function cubuk(o, noktalar, yaricaplar, renkAl, yuz = 5, kap = null) {
   const halkalar = noktalar.map((m, i) => {
     const yon = noktalar[Math.min(i + 1, noktalar.length - 1)].clone().sub(noktalar[Math.max(i - 1, 0)]).normalize();
     const yan = Math.abs(yon.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0).cross(yon).normalize();

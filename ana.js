@@ -15,6 +15,7 @@ import { gokyuzuOlustur } from "./gokyuzu.js";
 import { dokuntuOlustur } from "./dokuntu.js";
 import { ayakIziOlustur } from "./ayakizi.js";
 import { ruzgarOlustur } from "./ruzgar.js";
+import { kalintiOlustur } from "./kalinti.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -87,10 +88,13 @@ const cimIsigi = { position: gunesYonu, guc: 1 }; // çim: ışık yönü ve par
 const cim = cimOlustur({ gunesIsigi: cimIsigi });
 sahne.add(cim.mesh);
 
+const kalinti = kalintiOlustur();
+sahne.add(kalinti.mesh);
+
 const tas = tasOlustur();
 sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
-cim.engelAyarla(tas.daireler);
+cim.engelAyarla([...tas.daireler, ...kalinti.daireler]);
 
 const bitki = bitkiOlustur({ tasDaireleri: tas.daireler });
 sahne.add(bitki.mesh);
@@ -100,7 +104,7 @@ sahne.add(bocek.mesh);
 
 const kazma = kazmaOlustur({
   arazi, kamera, yukseklik,
-  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler]),
+  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]),
 });
 sahne.add(kazma.mesh);
 
@@ -133,11 +137,11 @@ function dongu() {
   kontrol.guncelle(gecen);
   dunya.guncelle(kamera.position);
   bitki.engelle(kamera.position, oncekiKonum);
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler]);
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]);
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
-  dokuntu.guncelle(kamera.position, kazma.daireler);
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70)));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
   ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu());
   gokyuzu.guncelle(kamera.position, gecen);
