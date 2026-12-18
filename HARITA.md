@@ -49,9 +49,9 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - ✅ 1.5.1 Yüzeye göre yürüme hızı (`yuzey.js`): hız onaylandı; ses geçici (yukarıdaki nota bakın)
   - ✅ 1.5.2 Kazma katmanları (`kazma.js`): humus / löss / kil / ayrışmış taban / taş; kalınlık ve kil rengi bölgeye göre değişir, geçişler yumuşak
   - ✅ 1.5.3 Gömülü buluntular (`buluntu.js`): gerçek 3B, toprağa gömülü, kazdıkça ortaya çıkar (yazı yok); taş, kök, kireç yumrusu, kömür/kül, çömlek kırığı, kemik, hayvan iskeleti, nadir insan iskeleti; metal eşya yok
-- [ ] 1.6 Yerleşim düzeni (genişletilmiş) ← **sıradaki**
-  - [ ] 1.6.1 Adlı bölgeler ← **sıradaki**: her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
-  - [ ] 1.6.2 Pusula: gece ve gündüz okunur, yönü akıcı gösterir
+- [ ] 1.6 Yerleşim düzeni (genişletilmiş)
+  - ✅ 1.6.1 Adlı bölgeler (`bolgeler.js`): her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
+  - [ ] 1.6.2 Pusula (`pusula.js`) ← **sıradaki**: gece ve gündüz okunur, yönü akıcı gösterir
   - [ ] 1.6.3 Mini harita: köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
   - [ ] 1.6.4 Yer işaretleri: uzaktan seçilen tek ağaç, büyük kaya, tepe gibi; kaybolmamak için
   - [ ] 1.6.5 Dünya planı (`yerler.js`): obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
@@ -100,12 +100,13 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `kazma.js` — toprak kazma + bölgeye göre katmanlı toprak; `kazildiginda(x, z)` kancasıyla `buluntu.js`'e bağlanır.
 - `buluntu.js` — gömülü buluntular (konumları dünya konumundan türetilir, her açılışta aynı).
 - `bolgeler.js` — adlı bölgeler (~300 m'lik Voronoi bölgeleri, Göktürk temalı adlar); girilen bölgenin adı ekranda kısa süre görünür. `bolgeBul(x, z)` dışa açık (pusula/mini harita için).
+- `pusula.js` — ekranın üst ortasında yatay pusula şeridi (K/D/G/B + ara yönler, derece çentikleri); kuzey = -z, doğu = +x.
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (18.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1–1.5 onaylandı (hava durumu yapılmadı). 1.5 tamamlandı: 1.5.1, 1.5.2 ve 1.5.3 onaylandı (ses geçici, dosyalar sonra). 1.6.1 (adlı bölgeler) yazıldı, telefonda denenip onay bekliyor.
+- 1.1–1.5 onaylandı (hava durumu yapılmadı). 1.5 tamamlandı: 1.5.1, 1.5.2 ve 1.5.3 onaylandı (ses geçici, dosyalar sonra). 1.6.1 (adlı bölgeler) onaylandı; 1.6.2 (pusula) yazıldı, telefonda denenip onay bekliyor.
 - Aşama 1 genişletildi: 1.6 dokuz alt başlığa ayrıldı (1.6.1–1.6.9), 1.8 hava durumu, 1.9 gece ve ışık, 1.10 zemin dolgusu eklendi; yurt, ağıl, kurgan gibi yapılar Aşama 3'e taşındı.
 
 ## 7) GitHub
