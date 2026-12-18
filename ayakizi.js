@@ -1,0 +1,134 @@
+// ayakizi.js — AYAK İZLERİ (aşama 1.4)
+// Oyuncu yürürken çıplak toprakta, kuru bozkırda ve patikada sağ-sol ayak izi kalır; zamanla silinir.
+// Dış resim yok: iz şekli köşe rengi/saydamlığıyla koddan üretilir.
+// Kullanım: const izler = ayakIziOlustur(); sahne.add(izler.mesh);
+//           her karede: izler.guncelle(kamera.position, saniye);
+
+import * as THREE from "three";
+import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
+
+const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
+const KAPASITE = 140;      // aynı anda en çok iz
+const OMUR = 50;           // saniye: iz bu sürede tamamen silinir
+const ADIM = 0.8;          // iki iz arası yürüme mesafesi (m)
+const YAN = 0.13;          // sağ-sol ayak ayrımı (m)
+const YUKARI = new THREE.Vector3(0, 1, 0);
+
+// Tek ayak: ön taban + topuk. İleri yön +X. Saydamlık merkezde yüksek, kenarda sıfır.
+function izGeometrisi() {
+  const konum = [], boya = [];
+  const halka = (cx, rx, rz, merkezA) => {
+    const dilim = 12;
+    const nokta = (k, olcek) => {
+      const a = (k / dilim) * Math.PI * 2;
+      return [cx + Math.cos(a) * rx * olcek, 0, Math.sin(a) * rz * olcek];
+    };
+    const ekle = (p, a) => { konum.push(...p); boya.push(1, 1, 1, a); };
+    for (let k = 0; k < dilim; k++) {
+      // merkezden iç halkaya
+      ekle([cx, 0, 0], merkezA); ekle(nokta(k, 0.78), 0.7); ekle(nokta(k + 1, 0.78), 0.7);
+      // iç halkadan dış halkaya (yumuşak kenar)
+      ekle(nokta(k, 0.78), 0.7); ekle(nokta(k, 1), 0); ekle(nokta(k + 1, 1), 0);
+      ekle(nokta(k, 0.78), 0.7); ekle(nokta(k + 1, 0.78), 0.7); ekle(nokta(k + 1, 1), 0);
+    }
+  };
+  halka(0.075, 0.125, 0.058, 0.5); // ön taban
+  halka(-0.105, 0.058, 0.046, 0.55); // topuk
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(konum, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(boya, 4));
+  return g;
+}
+
+export function ayakIziOlustur() {
+  const malzeme = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  });
+  // İzin rengi sabit koyu toprak; silinme, örnek renginin kırmızı kanalıyla (0..1) saydamlığa çevrilir.
+  malzeme.onBeforeCompile = (g) => {
+    g.fragmentShader = g.fragmentShader.replace("#include <color_fragment>",
+      "#include <color_fragment>\ndiffuseColor.rgb = vec3(0.07, 0.05, 0.035);\ndiffuseColor.a = vColor.a * vColor.r;");
+  };
+  malzeme.customProgramCacheKey = () => "ayakizi";
+
+  const mesh = new THREE.InstancedMesh(izGeometrisi(), malzeme, KAPASITE);
+  mesh.setColorAt(0, new THREE.Color(0, 0, 0));
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  mesh.renderOrder = 2;
+
+  // Çizilen arazi üçgeninin üstündeki yükseklik ve normal (iz zemine oturur).
+  const normal = new THREE.Vector3();
+  const kose = (i, j) => yukseklik(i * KARE - ARAZI_YARI, j * KARE - ARAZI_YARI);
+  function zemin(x, z) {
+    const gx = (x + ARAZI_YARI) / KARE, gz = (z + ARAZI_YARI) / KARE;
+    const ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz;
+    const b = kose(ix, iz + 1), d = kose(ix + 1, iz);
+    if (u + v <= 1) {
+      const a = kose(ix, iz);
+      normal.set(a - d, KARE, a - b).normalize();
+      return a + (d - a) * u + (b - a) * v;
+    }
+    const c = kose(ix + 1, iz + 1);
+    normal.set(b - c, KARE, d - c).normalize();
+    return c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  }
+
+  const kayitlar = []; // { matris, dogum, guc }
+  let sayac = 0, sagAyak = false, katedilen = 0, sonX = null, sonZ = null;
+  const bolge = {};
+  const egim = new THREE.Quaternion(), don = new THREE.Quaternion();
+  const m = new THREE.Matrix4(), konum = new THREE.Vector3(), olcek = new THREE.Vector3(1, 1, 1);
+  const renk = new THREE.Color();
+
+  function izBirak(x, z, yonX, yonZ, simdi) {
+    // Yer sertliği: çıplak toprak ve patikada belirgin, çimde belli belirsiz, çakılda silik.
+    bolgeAgirliklari(x, z, bolge);
+    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * yolAgirligi(x, z) - 0.35 * bolge.cakil);
+    if (guc < 0.15) return;
+    const yan = sagAyak ? 1 : -1;
+    sagAyak = !sagAyak;
+    const px = x + -yonZ * YAN * yan, pz = z + yonX * YAN * yan;
+    const y = zemin(px, pz) + 0.012;
+    egim.setFromUnitVectors(YUKARI, normal);
+    don.setFromAxisAngle(YUKARI, Math.atan2(-yonZ, yonX)).premultiply(egim);
+    // Ayak boyu biraz değişir; sağ ayak hafif dışa bakar.
+    const boy = 0.95 + Math.random() * 0.15;
+    konum.set(px, y, pz);
+    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy, 1, boy));
+    const kayit = { matris, dogum: simdi, guc };
+    if (kayitlar.length < KAPASITE) kayitlar.push(kayit); else kayitlar[sayac % KAPASITE] = kayit;
+    sayac++;
+  }
+
+  return {
+    mesh,
+    guncelle(oyuncu, simdi) {
+      if (sonX === null) { sonX = oyuncu.x; sonZ = oyuncu.z; }
+      const dx = oyuncu.x - sonX, dz = oyuncu.z - sonZ, uzunluk = Math.hypot(dx, dz);
+      if (uzunluk > 4) { sonX = oyuncu.x; sonZ = oyuncu.z; katedilen = 0; } // ışınlanma: iz bırakma
+      else if (uzunluk > 0.001) {
+        katedilen += uzunluk;
+        if (katedilen >= ADIM) {
+          izBirak(oyuncu.x, oyuncu.z, dx / uzunluk, dz / uzunluk, simdi);
+          katedilen = 0;
+        }
+        sonX = oyuncu.x; sonZ = oyuncu.z;
+      }
+      // Silinme: her karede örnek renklerini güncelle (en çok 140 iz).
+      let n = 0;
+      for (const k of kayitlar) {
+        const yas = (simdi - k.dogum) / OMUR;
+        if (yas >= 1) continue;
+        const solma = k.guc * (1 - yas) * (1 - yas);
+        mesh.setMatrixAt(n, k.matris);
+        mesh.setColorAt(n, renk.setRGB(solma, solma, solma));
+        n++;
+      }
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    },
+  };
+}

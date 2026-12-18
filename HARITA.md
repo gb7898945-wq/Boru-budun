@@ -40,7 +40,10 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - [x] 1.2 Zemin şekli ✅
 - [x] 1.3 Gökyüzü / zaman / hava ✅ (hava durumu henüz yapılmadı)
 - [ ] 1.4 İnce detaylar ← **sıradaki**
-  - Zemin döküntüleri (çakıl, kuru dal, kuru ot tutamı): teslim edildi, onay bekliyor.
+  - ✅ Zemin döküntüleri (çakıl, taş, dal, saman, yaprak, ot öbekleri, tezek, kemik; basınca kırılan dallar)
+  - ⏳ Ayak izleri (`ayakizi.js`): teslim edildi, onay bekliyor
+  - ☐ Rüzgârda toz ve yaprak
+  - ☐ Bozkır kalıntıları (kafatası, eski ocak izi)
 - [ ] 1.5 Oynanış etkileri (yüzeye göre hız/ses, kazma katmanları)
 - [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
 - [ ] 1.7 Görsellik (bloom / SSAO en son)
@@ -62,13 +65,13 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `index.html` — giriş noktası, three.js importmap'i.
 - `ana.js` — sahne/kamera/ışık/render döngüsü kurulumu. Yeni aşama eklendikçe burada sadece bir `import` + `sahne.add(...)` satırı büyür.
 - `gokyuzu.js` — gökyüzü, güneş/ay, yıldızlar, gün döngüsü.
-- `dokuntu.js` — zemin döküntüleri (çakıl, kuru dal, kuru ot tutamı).
+- `dokuntu.js` — zemin döküntüleri; sert nesneler iç içe girmez, kuru dallar basınca kırılır.
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (17.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1, 1.2 ve 1.3 onaylandı (hava durumu henüz yapılmadı). Sırada: **1.4**.
+- 1.1–1.3 onaylandı (hava durumu yapılmadı). 1.4 sürüyor: döküntüler tamam, ayak izleri onay bekliyor; sırada toz/yaprak ve kalıntılar.
 
 ## 7) GitHub
 
