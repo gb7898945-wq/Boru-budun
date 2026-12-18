@@ -47,7 +47,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - [ ] 1.5 Oynanış etkileri (yüzeye göre hız/ses, kazma katmanları) ← **sıradaki**
   - **Not (ses):** Şu anki ayak sesleri geçici, kodla üretilmiş ve beğenilmedi. Kullanıcı ileride TÜM sesler için ses dosyası yükleyecek; o zaman "harici dosya yok" kuralı yalnız sesler için esner ve `yuzey.js` içindeki üretilmiş sesler dosyalarla değiştirilir. O zamana kadar sesle uğraşılmaz.
   - ✅ 1.5.1 Yüzeye göre yürüme hızı (`yuzey.js`): hız onaylandı; ses geçici (yukarıdaki nota bakın)
-  - [ ] 1.5.2 Kazma katmanları
+  - ✅ 1.5.2 Kazma katmanları (`kazma.js`): humus / löss / kil / ayrışmış taban / taş; kalınlık ve kil rengi bölgeye göre değişir, geçişler yumuşak
+  - [ ] 1.5.3 Gömülü buluntular (`buluntu.js`): kemik, çömlek parçası, demir ok ucu, bronz halka; seyrek, derinliğe göre ← **sıradaki**
 - [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
 - [ ] 1.7 Görsellik (bloom / SSAO en son)
 
@@ -70,12 +71,14 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `gokyuzu.js` — gökyüzü, güneş/ay, yıldızlar, gün döngüsü.
 - `yuzey.js` — zemin türüne göre yürüme hızı çarpanı + üretilmiş ayak sesi; `kontrol.js` ona iki kanca ile bağlanır (`hizCarpani`, `adimOlunca`).
 - `dokuntu.js` — zemin döküntüleri; sert nesneler iç içe girmez, kuru dallar basınca kırılır.
+- `kazma.js` — toprak kazma + bölgeye göre katmanlı toprak; `kazildiginda(x, z)` kancasıyla `buluntu.js`'e bağlanır.
+- `buluntu.js` — gömülü buluntular (konumları dünya konumundan türetilir, her açılışta aynı).
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
-## 6) Son durum (17.12.2026)
+## 6) Son durum (18.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1–1.4 onaylandı (hava durumu yapılmadı). 1.5 sürüyor: 1.5.1 onaylandı (ses geçici, dosyalar sonra); sırada 1.5.2 (kazma katmanları).
+- 1.1–1.4 onaylandı (hava durumu yapılmadı). 1.5 sürüyor: 1.5.1 ve 1.5.2 onaylandı (ses geçici, dosyalar sonra); sırada 1.5.3 (gömülü buluntular).
 
 ## 7) GitHub
 

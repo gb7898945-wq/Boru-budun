@@ -118,7 +118,7 @@ vec3 kToprakRengi(vec3 yer, float uzaklik, float derinlik, vec4 sinir, float kir
 }
 `;
 
-export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} }) {
+export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, kazildiginda = () => {} }) {
   const derinlikler = new Map();   // ince kose -> kazilan derinlik (m)
   const kareler = new Map();       // arazi karesi -> ince ag
   const daireler = [];             // cim maskesi icin
@@ -229,6 +229,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
     for (const anahtar of degisen) kareKur(anahtar % BOLME, Math.floor(anahtar / BOLME));
     daireler.push({ x, z, yaricap: YARICAP * 0.95 });
     degisince();
+    kazildiginda(x, z);
   }
 
   // Oyuncunun 1.4 m onunu kazar.

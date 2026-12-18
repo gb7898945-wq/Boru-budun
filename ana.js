@@ -10,6 +10,7 @@ import { bitkiOlustur } from "./bitki.js";
 import { tasOlustur } from "./tas.js";
 import { bocekOlustur } from "./bocek.js";
 import { kazmaOlustur } from "./kazma.js";
+import { buluntuOlustur } from "./buluntu.js";
 import { dunyaOlustur } from "./dunya.js";
 import { gokyuzuOlustur } from "./gokyuzu.js";
 import { dokuntuOlustur } from "./dokuntu.js";
@@ -106,8 +107,12 @@ sahne.add(bocek.mesh);
 const kazma = kazmaOlustur({
   arazi, kamera, yukseklik,
   degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]),
+  kazildiginda: (x, z) => buluntu.kazildi(x, z),
 });
 sahne.add(kazma.mesh);
+
+const buluntu = buluntuOlustur({ zemin: kazma.zemin, yukseklik });
+sahne.add(buluntu.mesh);
 
 const dokuntu = dokuntuOlustur();
 sahne.add(dokuntu.mesh);
