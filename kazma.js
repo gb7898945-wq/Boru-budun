@@ -7,7 +7,8 @@ const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
 const YARICAP = 0.7, VURUS = 0.15, EN_DERIN = 4.8;   // en derin 4.8 m (eskiden 1.2 m)
 
 // Kazma katmanlari (asama 1.5.2): derinlige gore gecis sinirlari (m).
-// 0 - HUMUS_SINIR: ust toprak (humus), HUMUS_SINIR - KIL_SINIR: kil, KIL_SINIR - EN_DERIN: tasli taban.
+// 0 - HUMUS_SINIR: humus + los, HUMUS_SINIR - KIL_SINIR: kirmizi ve gri-yesil kil, KIL_SINIR - EN_DERIN: tasli taban.
+// Renk sinirlari golgelendiricide (0.45 / 1.2 / 2.2 / 3.0 m) bu sinirlarla uyumludur.
 const HUMUS_SINIR = 1.2, KIL_SINIR = 3.0;
 
 // Katmana gore kazi zorlugu: derinlik arttikca her vurusta eklenen derinlik azalir.
@@ -39,7 +40,11 @@ float kGurultu(vec3 x) {
         mix(kHash(i + vec3(0.0, 1.0, 1.0)), kHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
     f.z);
 }
+vec3 kSRGB(vec3 c) { return pow(c, vec3(2.2)); }
+
 // yer: dunya konumu, uzaklik: kameraya mesafe, derinlik: kazilan derinlik (m) - katman rengini secer
+// Katmanlar (yukaridan asagi): humus (kara) -> los (sari-bej) -> kirmizi kil (kiremit) -> gri-yesil kil -> tasli taban (gri)
+// Katman sinirlari duz degil, gurultuyle dalgali; gecisler dar tutulur ki katmanlar net secilsin.
 vec3 kToprakRengi(vec3 yer, float uzaklik, float derinlik) {
   float yakin = 1.0 - smoothstep(3.0, 10.0, uzaklik);
   float orta = 1.0 - smoothstep(12.0, 35.0, uzaklik);
@@ -48,21 +53,32 @@ vec3 kToprakRengi(vec3 yer, float uzaklik, float derinlik) {
   float tane = kGurultu(yer * 48.0);
   float kesek = smoothstep(0.30, 0.72, buyuk * 0.6 + mix(0.5, kesekDeseni, orta) * 0.4);
 
-  // Uc kazi katmani: humus (koyu/organik) -> kil (turuncumsu) -> tasli taban (gri)
-  vec3 koyu1 = pow(vec3(0.29, 0.20, 0.12), vec3(2.2)); vec3 acik1 = pow(vec3(0.49, 0.36, 0.24), vec3(2.2));
-  vec3 koyu2 = pow(vec3(0.45, 0.30, 0.15), vec3(2.2)); vec3 acik2 = pow(vec3(0.68, 0.50, 0.28), vec3(2.2));
-  vec3 koyu3 = pow(vec3(0.26, 0.25, 0.24), vec3(2.2)); vec3 acik3 = pow(vec3(0.47, 0.45, 0.42), vec3(2.2));
+  float d = derinlik + (kGurultu(vec3(yer.x * 1.7, 3.1, yer.z * 1.7)) - 0.5) * 0.35;
+  float s1 = smoothstep(0.42, 0.50, d);   // humus -> los
+  float s2 = smoothstep(1.17, 1.25, d);   // los -> kirmizi kil
+  float s3 = smoothstep(2.17, 2.25, d);   // kirmizi kil -> gri-yesil kil
+  float s4 = smoothstep(2.95, 3.03, d);   // gri-yesil kil -> tasli taban
+  float leke = smoothstep(0.55, 0.70, kGurultu(yer * 2.5 + vec3(7.0)));
 
-  float k1 = smoothstep(0.95, 1.45, derinlik);
-  float k2 = smoothstep(2.70, 3.30, derinlik);
-  vec3 koyu = mix(mix(koyu1, koyu2, k1), koyu3, k2);
-  vec3 acik = mix(mix(acik1, acik2, k1), acik3, k2);
+  vec3 koyu = kSRGB(vec3(0.15, 0.10, 0.06));  vec3 acik = kSRGB(vec3(0.30, 0.21, 0.13));  // humus
+  koyu = mix(koyu, kSRGB(vec3(0.50, 0.38, 0.20)), s1);  acik = mix(acik, kSRGB(vec3(0.74, 0.60, 0.36)), s1);  // los
+  koyu = mix(koyu, kSRGB(vec3(0.47, 0.20, 0.11)), s2);  acik = mix(acik, kSRGB(vec3(0.74, 0.38, 0.20)), s2);  // kirmizi kil
+  koyu = mix(koyu, kSRGB(vec3(0.33, 0.37, 0.34)), s3);  acik = mix(acik, kSRGB(vec3(0.56, 0.60, 0.54)), s3);  // gri-yesil kil
+  koyu = mix(koyu, kSRGB(vec3(0.24, 0.23, 0.22)), s4);  acik = mix(acik, kSRGB(vec3(0.50, 0.48, 0.45)), s4);  // tasli taban
+
+  // Kirmizi kilde gri-yesil lekeler, gri-yesil kilde pas lekeleri
+  acik = mix(acik, kSRGB(vec3(0.60, 0.62, 0.55)), leke * s2 * (1.0 - s3) * 0.6);
+  koyu = mix(koyu, kSRGB(vec3(0.45, 0.22, 0.10)), leke * s3 * (1.0 - s4) * 0.7);
 
   vec3 renk = mix(koyu, acik, kesek);
   renk *= 0.80 + 0.40 * mix(0.5, tane, yakin);
   renk *= 0.75 + 0.25 * mix(0.5, kesekDeseni, orta);
-  // Tasli tabanda ufak parlak cakil pariltilari
-  renk += vec3(pow(tane, 10.0)) * k2 * 0.12;
+  // Los ve kilde ince yatay seritler (tortul tabaka izi)
+  renk *= 1.0 + 0.05 * sin(d * 38.0 + kGurultu(yer * 3.0) * 5.0) * s1 * (1.0 - s4);
+  // Tasli tabanda acik renkli kirec parcalari ve cakil
+  renk += kSRGB(vec3(0.75, 0.72, 0.62)) * pow(tane, 8.0) * s4 * 0.35;
+  float cakil = smoothstep(0.78, 0.82, kGurultu(yer * 9.0));
+  renk = mix(renk, kSRGB(vec3(0.62, 0.60, 0.55)), cakil * s4 * 0.8);
   return renk;
 }
 `;
@@ -84,11 +100,11 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
         "#include <color_fragment>\n" +
         "if (vDerin > 0.0) {\n" +
         "  float oran = clamp(vDerin / 0.05 * (0.6 + 0.8 * kGurultu(vYer * 40.0)), 0.0, 1.0);\n" +
-        "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition), vDerin) * (1.0 - 0.5 * min(1.0, vDerin / 2.5));\n" +
+        "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition), vDerin) * (1.0 - 0.25 * min(1.0, vDerin / 4.0));\n" +
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-6";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-7";
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
