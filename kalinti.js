@@ -11,7 +11,7 @@ import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
 import { tohumluUretec, gurultu, orgu, tasGeometrisi, cubuk, renk, v3 } from "./dokuntu.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
-const HUCRE = 30;                     // kalıntı ızgarası (m); hücre başına en çok bir kalıntı
+const HUCRE = 20;                     // kalıntı ızgarası (m); hücre başına en çok bir kalıntı
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
 const kemikRengi = (i, k, acik = 0xe3dac2) => renk(acik).multiplyScalar(0.62 + 0.5 * gurultu(i * 2.3, k * 1.7, 4));
@@ -166,47 +166,54 @@ export function kalintiOlustur() {
     turler[tur].liste.push({ m: new THREE.Matrix4().compose(v3(x, y, z), don.clone(), v3(olcek, olcek, olcek)), c: renkCarpan });
   };
 
-  for (let j = -5; j < 5; j++) {
-    for (let i = -5; i < 5; i++) {
+  // Tek bir kalıntıyı (x,z) noktasına kurar. tur: 0..0.4 ocak, ..0.78 kafatası, gerisi kaburga.
+  function kur(x, z, tur, yaw, rastgele) {
+    const y = zemin(x, z);
+    egim.setFromUnitVectors(YUKARI, normal);
+    const duz = normal.y > 0.95;
+
+    if (tur < 0.4 && duz) {
+      // Eski ocak: taş halka (birkaç taş eksik/kaymış), kül lekesi, yarı yanmış odun.
+      const yaricap = 0.5 + rastgele() * 0.12, adet = 8 + Math.floor(rastgele() * 4);
+      for (let k = 0; k < adet; k++) {
+        if (rastgele() < 0.18) continue;
+        const a = (k / adet) * Math.PI * 2 + (rastgele() - 0.5) * 0.35, r = yaricap * (0.9 + rastgele() * 0.3);
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        const olcek = 0.09 + rastgele() * 0.08;
+        koy(rastgele() < 0.5 ? "tasA" : "tasB", px, zemin(px, pz) + olcek * 0.0, pz, rastgele() * 6.28, olcek, true, 0.85 + rastgele() * 0.3);
+      }
+      const kulOlcek = yaricap * (1.0 + rastgele() * 0.15);
+      egim.setFromUnitVectors(YUKARI, normal);
+      kul.push(new THREE.Matrix4().compose(v3(x, y + 0.015, z), egim.clone().multiply(new THREE.Quaternion().setFromAxisAngle(YUKARI, yaw)), v3(kulOlcek, 1, kulOlcek)));
+      koy("komur", x, y, z, yaw, 0.6 + rastgele() * 0.3, true);
+      daireler.push({ x, z, yaricap: yaricap + 0.5 });
+    } else if (tur < 0.78) {
+      // Kafatası: yüzeye yarı gömülü, yan yatmış; bazısı boynuzlu.
+      const boynuzlu = rastgele() < 0.5, olcek = 0.28 + rastgele() * 0.14;
+      const yatis = new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), (rastgele() - 0.5) * 0.9 + (rastgele() < 0.3 ? Math.PI * 0.5 : 0));
+      koy(boynuzlu ? "koc" : "kafatasi", x, y + olcek * 0.16, z, yaw, olcek, true, 1, yatis);
+      daireler.push({ x, z, yaricap: 0.5 });
+    } else {
+      const olcek = 0.7 + rastgele() * 0.3;
+      koy(rastgele() < 0.5 ? "kaburgaA" : "kaburgaB", x, y - 0.03, z, yaw, olcek, true, 1);
+      daireler.push({ x, z, yaricap: 0.75 });
+    }
+  }
+
+  // Başlangıç noktasına yakın birkaç kalıntı her zaman bulunur (keşfetmek kolay olsun).
+  const zorunlu = [[16, 8, 0.1], [-11, 15, 0.5], [9, -17, 0.62], [-17, -9, 0.9], [-26, 18, 0.2], [24, -14, 0.45]];
+  zorunlu.forEach(([x, z, tur], k) => kur(x, z, tur, k * 1.7, tohumluUretec(900 + k)));
+
+  for (let j = -7; j < 7; j++) {
+    for (let i = -7; i < 7; i++) {
       const rastgele = tohumluUretec(Math.imul(i + 11, 73856093) ^ Math.imul(j + 17, 19349663) ^ 0x51ed);
       const x = (i + 0.2 + rastgele() * 0.6) * HUCRE, z = (j + 0.2 + rastgele() * 0.6) * HUCRE;
       const sans = rastgele(), tur = rastgele(), yaw = rastgele() * Math.PI * 2;
-      if (Math.hypot(x, z) < 12 || Math.abs(x) > 138 || Math.abs(z) > 138) continue;
+      if (Math.hypot(x, z) < 30 || Math.abs(x) > 138 || Math.abs(z) > 138) continue;
       const b = bolgeAgirliklari(x, z, {});
-      const yol = yolAgirligi(x, z);
-      const agirlik = 0.2 + 0.7 * b.kuru + 0.5 * b.ciplak + 0.25 * b.cakil + 0.5 * yol;
-      if (sans > 0.42 * agirlik) continue;
-
-      const y = zemin(x, z);
-      egim.setFromUnitVectors(YUKARI, normal);
-      const duz = normal.y > 0.95;
-
-      if (tur < 0.4 && duz) {
-        // Eski ocak: taş halka (birkaç taş eksik/kaymış), kül lekesi, yarı yanmış odun.
-        const yaricap = 0.5 + rastgele() * 0.12, adet = 8 + Math.floor(rastgele() * 4);
-        for (let k = 0; k < adet; k++) {
-          if (rastgele() < 0.18) continue;
-          const a = (k / adet) * Math.PI * 2 + (rastgele() - 0.5) * 0.35, r = yaricap * (0.9 + rastgele() * 0.3);
-          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-          const olcek = 0.09 + rastgele() * 0.08;
-          koy(rastgele() < 0.5 ? "tasA" : "tasB", px, zemin(px, pz) + olcek * 0.0, pz, rastgele() * 6.28, olcek, true, 0.85 + rastgele() * 0.3);
-        }
-        const kulOlcek = yaricap * (1.0 + rastgele() * 0.15);
-        egim.setFromUnitVectors(YUKARI, normal);
-        kul.push(new THREE.Matrix4().compose(v3(x, y + 0.015, z), egim.clone().multiply(new THREE.Quaternion().setFromAxisAngle(YUKARI, yaw)), v3(kulOlcek, 1, kulOlcek)));
-        koy("komur", x, y, z, yaw, 0.6 + rastgele() * 0.3, true);
-        daireler.push({ x, z, yaricap: yaricap + 0.5 });
-      } else if (tur < 0.78) {
-        // Kafatası: yüzeye yarı gömülü, yan yatmış; bazısı boynuzlu.
-        const boynuzlu = rastgele() < 0.5, olcek = 0.28 + rastgele() * 0.14;
-        const yatis = new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), (rastgele() - 0.5) * 0.9 + (rastgele() < 0.3 ? Math.PI * 0.5 : 0));
-        koy(boynuzlu ? "koc" : "kafatasi", x, y + olcek * 0.16, z, yaw, olcek, true, 1, yatis);
-        daireler.push({ x, z, yaricap: 0.5 });
-      } else {
-        const olcek = 0.7 + rastgele() * 0.3;
-        koy(rastgele() < 0.5 ? "kaburgaA" : "kaburgaB", x, y - 0.03, z, yaw, olcek, true, 1);
-        daireler.push({ x, z, yaricap: 0.75 });
-      }
+      const agirlik = 0.35 + 0.7 * b.kuru + 0.5 * b.ciplak + 0.25 * b.cakil + 0.5 * yolAgirligi(x, z);
+      if (sans > 0.7 * agirlik) continue;
+      kur(x, z, tur, yaw, rastgele);
     }
   }
 
