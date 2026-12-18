@@ -85,7 +85,14 @@ function obaYakiniKur() {
   const otlaklar = secilen.map((s, i) => ({ tur: "otlak", ad: i === 0 ? "Yaz Otlağı" : "Kış Otlağı", x: s.x, z: s.z, yaricap: 170 + i * 30 }));
   return [obaSu, ...otlaklar];
 }
-const obaYakini = obaYakiniKur();
+// obaYakini, modül yüklenirken değil ilk gerçek ihtiyaçta kurulur: aksi halde harita.js'teki
+// yukseklik() henüz tam hazır olmadan (harita.js -> patika.js -> yerler.js döngüsü yüzünden)
+// çağrılır ve "Cannot access before initialization" hatasıyla tüm modül zinciri çöker.
+let _obaYakini = null;
+function obaYakiniGetir() {
+  if (!_obaYakini) _obaYakini = obaYakiniKur();
+  return _obaYakini;
+}
 
 // ---- Hücre planı (oba çevresi dışında kalan dünya) ----
 const hucreler = new Map();   // "i,j" -> yer listesi
@@ -97,7 +104,7 @@ function hucreYerleri(i, j) {
   liste = [];
   const r = tohumluUretec(karistir(i, j, 21));
   const x0 = i * HUCRE, z0 = j * HUCRE, pay = 70;
-  const uygun = (x, z) => Math.hypot(x, z) > OBA_BOSLUGU && obaYakini.every((y) => uzaklik(x, z, y) > y.yaricap + 60);
+  const uygun = (x, z) => Math.hypot(x, z) > OBA_BOSLUGU && obaYakiniGetir().every((y) => uzaklik(x, z, y) > y.yaricap + 60);
 
   // Su: hücrenin en alçak noktası
   let su = null;
@@ -142,7 +149,7 @@ function hucreYerleri(i, j) {
 function komsuYerler(x, z, uzak) {
   const i0 = Math.floor((x - uzak) / HUCRE), i1 = Math.floor((x + uzak) / HUCRE);
   const j0 = Math.floor((z - uzak) / HUCRE), j1 = Math.floor((z + uzak) / HUCRE);
-  const liste = [OBA, ...obaYakini];
+  const liste = [OBA, ...obaYakiniGetir()];
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) liste.push(...hucreYerleri(i, j));
   return liste;
 }
