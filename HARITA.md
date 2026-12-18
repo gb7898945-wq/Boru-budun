@@ -51,7 +51,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - ✅ 1.5.3 Gömülü buluntular (`buluntu.js`): gerçek 3B, toprağa gömülü, kazdıkça ortaya çıkar (yazı yok); taş, kök, kireç yumrusu, kömür/kül, çömlek kırığı, kemik, hayvan iskeleti, nadir insan iskeleti; metal eşya yok
 - [ ] 1.6 Yerleşim düzeni (genişletilmiş)
   - ✅ 1.6.1 Adlı bölgeler (`bolgeler.js`): her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
-  - [ ] 1.6.2 Pusula (`pusula.js`) ← **sıradaki**: gece ve gündüz okunur, yönü akıcı gösterir
+  - [ ] 1.6.2 Pusula (`pusula.js`) ← **sıradaki**: gece ve gündüz okunur, yönü akıcı gösterir; ince ve gerçekçiliği bozmayan çizgi. Yönler harfle değil Türk geleneğindeki renklerle: kuzey kara, güney kızıl, doğu gök, batı ak, merkez sarı
   - [ ] 1.6.3 Mini harita: köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
   - [ ] 1.6.4 Yer işaretleri: uzaktan seçilen tek ağaç, büyük kaya, tepe gibi; kaybolmamak için
   - [ ] 1.6.5 Dünya planı (`yerler.js`): obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
@@ -80,6 +80,10 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 **Liste dışı:** toprak kazma özelliği eklendi (17.12.2026). Taş işi beklemede, başka sohbette yapılacak.
 
+### Yön ve renk kuralı (HER AŞAMA İÇİN GEÇERLİ)
+
+- Eski Türk dünya düzeninde yönler renkle anılır: **kuzey kara, güney kızıl (al), doğu gök (mavi/yeşil), batı ak, merkez sarı (altun)**. Yön gösteren her şey (pusula, mini harita, yer adları, ileride oba düzeni) bu renkleri kullanır; K/D/G/B harfleri kullanılmaz.
+
 ## 4) Çalışma kuralları
 
 1. Yeni sohbette önce yalnız bu dosya okunur, sonra yalnız o an üzerinde çalışılan tek dosya.
@@ -100,7 +104,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `kazma.js` — toprak kazma + bölgeye göre katmanlı toprak; `kazildiginda(x, z)` kancasıyla `buluntu.js`'e bağlanır.
 - `buluntu.js` — gömülü buluntular (konumları dünya konumundan türetilir, her açılışta aynı).
 - `bolgeler.js` — adlı bölgeler (~300 m'lik Voronoi bölgeleri, Göktürk temalı adlar); girilen bölgenin adı ekranda kısa süre görünür. `bolgeBul(x, z)` dışa açık (pusula/mini harita için).
-- `pusula.js` — ekranın üst ortasında yatay pusula şeridi (K/D/G/B + ara yönler, derece çentikleri); kuzey = -z, doğu = +x.
+- `pusula.js` — ekranın üst ortasında ince yatay pusula çizgisi; ana yönler renkli işaret ve adla (Kara/Gök/Kızıl/Ak), aralarda küçük çentikler; kuzey = -z, doğu = +x. `YON_RENKLERI` dışa açık.
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (18.12.2026)
