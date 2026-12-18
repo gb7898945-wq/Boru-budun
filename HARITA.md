@@ -48,7 +48,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - **Not (ses):** Şu anki ayak sesleri geçici, kodla üretilmiş ve beğenilmedi. Kullanıcı ileride TÜM sesler için ses dosyası yükleyecek; o zaman "harici dosya yok" kuralı yalnız sesler için esner ve `yuzey.js` içindeki üretilmiş sesler dosyalarla değiştirilir. O zamana kadar sesle uğraşılmaz.
   - ✅ 1.5.1 Yüzeye göre yürüme hızı (`yuzey.js`): hız onaylandı; ses geçici (yukarıdaki nota bakın)
   - ✅ 1.5.2 Kazma katmanları (`kazma.js`): humus / löss / kil / ayrışmış taban / taş; kalınlık ve kil rengi bölgeye göre değişir, geçişler yumuşak
-  - [ ] 1.5.3 Gömülü buluntular (`buluntu.js`): kemik, çömlek parçası, demir ok ucu, bronz halka; seyrek, derinliğe göre ← **sıradaki**
+  - [ ] 1.5.3 Gömülü buluntular (`buluntu.js`): gerçek 3B, toprağa gömülü, kazdıkça ortaya çıkar (yazı yok); taş, kök, kireç yumrusu, kömür/kül, çömlek kırığı, kemik, hayvan iskeleti, nadir insan iskeleti; metal eşya yok ← **sıradaki**
 - [ ] 1.6 Yerleşim düzeni (adlı bölgeler, mini harita, pusula)
 - [ ] 1.7 Görsellik (bloom / SSAO en son)
 
