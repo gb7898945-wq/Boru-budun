@@ -1,12 +1,14 @@
-// pusula.js — PUSULA (aşama 1.6.2, ince ve renkli sürüm)
+// pusula.js — PUSULA (aşama 1.6.2, ince ve renk geçişli sürüm)
 // Eski Türk dünya düzeninde yönler harfle değil renkle söylenirdi: kuzey KARA, güney KIZIL, doğu GÖK, batı AK,
-// merkez SARI. Pusula bu geleneği izler: dört ana yön renkli bir işaret ve adıyla gösterilir.
-// Gerçekçiliği bozmamak için çok incedir: kutu/zemin yok; ince bir çizgi, küçük çentikler, küçük yazılar.
+// merkez SARI. Pusula bu geleneği izler: dört ana yön kendi renginde ve adıyla gösterilir; ara yönler iki rengin
+// karışımıdır ve iki adla söylenir (kuzeydoğu = Kara Gök, güneydoğu = Kızıl Gök, güneybatı = Kızıl Ak, kuzeybatı = Kara Ak).
+// Gerçekçiliği bozmamak için çok incedir: kutu/zemin yok; renkten oluşan ince bir şerit, küçük çentikler, küçük yazılar.
+// Şerit ana yönde saf renktir (kuzeyde kapkara), yön değiştikçe bir sonraki renge doğru yumuşakça geçer.
 // Dönmüyorken yarı saydam kalır, dönerken belirginleşir. Gölgeli yazı sayesinde gece ve gündüz okunur.
 // Yön düzeni: kuzey = -z, doğu = +x (three.js'in varsayılan "ileri" yönü kuzey sayılır).
 //
 // Dışa açık: yonDerece(dx, dz) -> 0..360 (0 = kuzey, 90 = doğu), saf fonksiyon.
-//             YON_RENKLERI (sonraki alt başlıklar için: mini harita vb.)
+//             YON_RENKLERI, ARA_YONLER, renkAl(derece) (sonraki alt başlıklar için: mini harita vb.)
 //
 // Kullanım (ana.js içinde):
 //   const pusula = pusulaOlustur();
@@ -16,16 +18,28 @@ import * as THREE from "three";
 
 const GORUS = 110;          // şeridin gösterdiği açı (derece)
 const YUMUSAKLIK = 12;      // büyükse yön daha hızlı oturur, küçükse daha akıcı kayar
-const BOYUT = { w: 300, h: 30 };
+const BOYUT = { w: 300, h: 34 };
 const DURGUN_SAYDAMLIK = 0.62, HAREKETLI_SAYDAMLIK = 0.95;
 
-// Ana yönler: derece, ad, işaret rengi, işaretin kenar rengi (koyu işaret karanlıkta kaybolmasın diye)
+// Ana yönler: derece, ad, renk (RGB)
 export const YON_RENKLERI = {
-  0:   { ad: "Kara",  renk: "#16130f", kenar: "#e7dcc0" },   // kuzey
-  90:  { ad: "Gök",   renk: "#4f9fd8", kenar: "#d6ecfa" },   // doğu
-  180: { ad: "Kızıl", renk: "#cf4a37", kenar: "#f3c9c0" },   // güney
-  270: { ad: "Ak",    renk: "#f6f2e7", kenar: "#8b8574" },   // batı
+  0:   { ad: "Kara",  renk: [10, 9, 7] },        // kuzey
+  90:  { ad: "Gök",   renk: [79, 159, 216] },    // doğu
+  180: { ad: "Kızıl", renk: [207, 74, 55] },     // güney
+  270: { ad: "Ak",    renk: [246, 242, 231] },   // batı
 };
+// Ara yönler: iki ana yönün adı yan yana (önce kuzey/güney rengi, sonra doğu/batı rengi)
+export const ARA_YONLER = { 45: "Kara Gök", 135: "Kızıl Gök", 225: "Kızıl Ak", 315: "Kara Ak" };
+
+// Bir yönün rengi: ana yönün yakınında saf renk (küçük bir düz bölge), arada yumuşak geçiş
+export function renkAl(derece) {
+  const n = ((derece % 360) + 360) % 360;
+  const parca = Math.floor(n / 90), kesir = (n % 90) / 90;
+  const t = Math.min(1, Math.max(0, (kesir - 0.1) / 0.8));
+  const f = t * t * (3 - 2 * t);   // smoothstep: uçlarda düz, ortada hızlı geçiş
+  const a = YON_RENKLERI[parca * 90].renk, b = YON_RENKLERI[((parca + 1) % 4) * 90].renk;
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
 
 export function yonDerece(dx, dz) {
   const d = Math.atan2(dx, -dz) * 180 / Math.PI;   // dz = -1 (kuzey) -> 0°, dx = +1 (doğu) -> 90°
@@ -57,54 +71,60 @@ export function pusulaOlustur() {
   let canlilik = 0;         // 0: durgun, 1: dönüyor (saydamlığı belirler)
 
   function ciz() {
-    const { w, h } = BOYUT, orta = w / 2, pxDerece = w / GORUS, cizgiY = 21;
+    const { w, h } = BOYUT, orta = w / 2, pxDerece = w / GORUS;
+    const bantUst = 17, bantAlt = 23;
     g.clearRect(0, 0, w, h);
     g.globalAlpha = DURGUN_SAYDAMLIK + (HAREKETLI_SAYDAMLIK - DURGUN_SAYDAMLIK) * canlilik;
     g.textAlign = "center"; g.textBaseline = "middle";
 
-    // ince yatay çizgi (koyu gölgeli, açık renkli: hem aydınlık hem karanlık zeminde seçilir)
-    g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 2.2;
-    g.beginPath(); g.moveTo(0, cizgiY); g.lineTo(w, cizgiY); g.stroke();
-    g.strokeStyle = "rgba(242,230,201,0.85)"; g.lineWidth = 0.9;
-    g.beginPath(); g.moveTo(0, cizgiY); g.lineTo(w, cizgiY); g.stroke();
+    // renk şeridi: her noktası baktığın yönün rengi; kenarında ince açık çizgi (kapkara yer karanlıkta kaybolmasın)
+    const gecis = g.createLinearGradient(0, 0, w, 0);
+    for (let k = 0; k <= 80; k++) {
+      const t = k / 80, r = renkAl(aci - GORUS / 2 + t * GORUS);
+      gecis.addColorStop(t, `rgb(${r[0] | 0},${r[1] | 0},${r[2] | 0})`);
+    }
+    g.fillStyle = "rgba(0,0,0,0.4)";
+    g.fillRect(0, bantUst - 1.5, w, bantAlt - bantUst + 3);
+    g.fillStyle = gecis;
+    g.fillRect(0, bantUst, w, bantAlt - bantUst);
+    g.strokeStyle = "rgba(242,230,201,0.7)"; g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(0, bantUst - 0.4); g.lineTo(w, bantUst - 0.4);
+    g.moveTo(0, bantAlt + 0.4); g.lineTo(w, bantAlt + 0.4);
+    g.stroke();
 
     const baslangic = Math.floor((aci - GORUS / 2) / 15) * 15;
     for (let a = baslangic; a <= aci + GORUS / 2 + 15; a += 15) {
       const x = orta + (a - aci) * pxDerece;
       const norm = ((a % 360) + 360) % 360;
-      const yon = YON_RENKLERI[norm];
-      if (yon) {
-        // ana yön: renkli küçük elmas + adı
-        g.fillStyle = yon.renk; g.strokeStyle = yon.kenar; g.lineWidth = 1.2;
-        g.beginPath();
-        g.moveTo(x, cizgiY - 6); g.lineTo(x + 4.2, cizgiY); g.lineTo(x, cizgiY + 6); g.lineTo(x - 4.2, cizgiY); g.closePath();
-        g.fill(); g.stroke();
-        g.font = "400 12px Georgia,'Times New Roman',serif";
+      const ana = YON_RENKLERI[norm], ara = ARA_YONLER[norm];
+      // şeridin altında küçük çentik (ana yönlerde biraz uzun)
+      const boy = ana ? 5 : ara ? 4 : 2.5;
+      g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, bantAlt + 1); g.lineTo(x, bantAlt + 1 + boy); g.stroke();
+      g.strokeStyle = "rgba(242,230,201,0.8)"; g.lineWidth = 0.9;
+      g.beginPath(); g.moveTo(x, bantAlt + 1); g.lineTo(x, bantAlt + 1 + boy); g.stroke();
+      // şeridin üstünde yön adı
+      if (ana || ara) {
+        g.font = ana ? "400 12px Georgia,'Times New Roman',serif" : "400 10px Georgia,'Times New Roman',serif";
         g.shadowColor = "rgba(0,0,0,0.95)"; g.shadowBlur = 3;
-        g.fillStyle = "#f2e6c9";
-        g.fillText(yon.ad, x, cizgiY - 13);
+        g.fillStyle = ana ? "#f2e6c9" : "rgba(242,230,201,0.82)";
+        g.fillText(ana ? ana.ad : ara, x, ana ? 8 : 9);
         g.shadowBlur = 0;
-      } else {
-        // ara çentikler: 45°'lerde biraz uzun, diğerlerinde kısa
-        const uzun = norm % 45 === 0;
-        g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(x, cizgiY); g.lineTo(x, cizgiY + (uzun ? 5 : 3)); g.stroke();
-        g.strokeStyle = "rgba(242,230,201,0.8)"; g.lineWidth = 0.9;
-        g.beginPath(); g.moveTo(x, cizgiY); g.lineTo(x, cizgiY + (uzun ? 5 : 3)); g.stroke();
       }
     }
 
     // kenarlarda yumuşakça sönme
     g.globalCompositeOperation = "destination-in";
     const sonum = g.createLinearGradient(0, 0, w, 0);
-    sonum.addColorStop(0, "rgba(0,0,0,0)"); sonum.addColorStop(0.22, "rgba(0,0,0,1)");
-    sonum.addColorStop(0.78, "rgba(0,0,0,1)"); sonum.addColorStop(1, "rgba(0,0,0,0)");
+    sonum.addColorStop(0, "rgba(0,0,0,0)"); sonum.addColorStop(0.2, "rgba(0,0,0,1)");
+    sonum.addColorStop(0.8, "rgba(0,0,0,1)"); sonum.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = sonum; g.fillRect(0, 0, w, h);
     g.globalCompositeOperation = "source-over";
 
-    // ortadaki küçük işaret (ince üçgen), maskeden sonra çizilir
+    // ortadaki küçük işaret (şeridin altında, ince üçgen), maskeden sonra çizilir
     g.fillStyle = "#f2e6c9"; g.strokeStyle = "rgba(0,0,0,0.7)"; g.lineWidth = 0.8;
-    g.beginPath(); g.moveTo(orta - 3.5, h - 1); g.lineTo(orta + 3.5, h - 1); g.lineTo(orta, h - 6); g.closePath();
+    g.beginPath(); g.moveTo(orta - 3.5, h - 0.5); g.lineTo(orta + 3.5, h - 0.5); g.lineTo(orta, h - 5.5); g.closePath();
     g.fill(); g.stroke();
     g.globalAlpha = 1;
   }

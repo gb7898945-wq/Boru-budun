@@ -51,7 +51,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - ✅ 1.5.3 Gömülü buluntular (`buluntu.js`): gerçek 3B, toprağa gömülü, kazdıkça ortaya çıkar (yazı yok); taş, kök, kireç yumrusu, kömür/kül, çömlek kırığı, kemik, hayvan iskeleti, nadir insan iskeleti; metal eşya yok
 - [ ] 1.6 Yerleşim düzeni (genişletilmiş)
   - ✅ 1.6.1 Adlı bölgeler (`bolgeler.js`): her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
-  - [ ] 1.6.2 Pusula (`pusula.js`) ← **sıradaki**: gece ve gündüz okunur, yönü akıcı gösterir; ince ve gerçekçiliği bozmayan çizgi. Yönler harfle değil Türk geleneğindeki renklerle: kuzey kara, güney kızıl, doğu gök, batı ak, merkez sarı
+  - [ ] 1.6.2 Pusula (`pusula.js`) ← **sıradaki**: gece ve gündüz okunur, yönü akıcı gösterir; ince ve gerçekçiliği bozmayan çizgi. Yönler harfle değil Türk geleneğindeki renklerle: kuzey kara, güney kızıl, doğu gök, batı ak, merkez sarı; ara yönler iki rengin karışımı ve iki adla (Kara Gök, Kızıl Gök, Kızıl Ak, Kara Ak); şerit baktığın yönün rengine yumuşakça geçer
   - [ ] 1.6.3 Mini harita: köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
   - [ ] 1.6.4 Yer işaretleri: uzaktan seçilen tek ağaç, büyük kaya, tepe gibi; kaybolmamak için
   - [ ] 1.6.5 Dünya planı (`yerler.js`): obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
@@ -82,7 +82,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 ### Yön ve renk kuralı (HER AŞAMA İÇİN GEÇERLİ)
 
-- Eski Türk dünya düzeninde yönler renkle anılır: **kuzey kara, güney kızıl (al), doğu gök (mavi/yeşil), batı ak, merkez sarı (altun)**. Yön gösteren her şey (pusula, mini harita, yer adları, ileride oba düzeni) bu renkleri kullanır; K/D/G/B harfleri kullanılmaz.
+- Eski Türk dünya düzeninde yönler renkle anılır: **kuzey kara, güney kızıl (al), doğu gök (mavi/yeşil), batı ak, merkez sarı (altun)**. Yön gösteren her şey (pusula, mini harita, yer adları, ileride oba düzeni) bu renkleri kullanır; K/D/G/B harfleri kullanılmaz. Ara yönler iki rengin adıyla söylenir: kuzeydoğu Kara Gök, güneydoğu Kızıl Gök, güneybatı Kızıl Ak, kuzeybatı Kara Ak.
 
 ## 4) Çalışma kuralları
 
@@ -104,7 +104,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `kazma.js` — toprak kazma + bölgeye göre katmanlı toprak; `kazildiginda(x, z)` kancasıyla `buluntu.js`'e bağlanır.
 - `buluntu.js` — gömülü buluntular (konumları dünya konumundan türetilir, her açılışta aynı).
 - `bolgeler.js` — adlı bölgeler (~300 m'lik Voronoi bölgeleri, Göktürk temalı adlar); girilen bölgenin adı ekranda kısa süre görünür. `bolgeBul(x, z)` dışa açık (pusula/mini harita için).
-- `pusula.js` — ekranın üst ortasında ince yatay pusula çizgisi; ana yönler renkli işaret ve adla (Kara/Gök/Kızıl/Ak), aralarda küçük çentikler; kuzey = -z, doğu = +x. `YON_RENKLERI` dışa açık.
+- `pusula.js` — ekranın üst ortasında ince yatay pusula çizgisi; renkten oluşan ince şerit (ana yönde saf renk, arada geçiş), ana yönler Kara/Gök/Kızıl/Ak, ara yönler Kara Gök/Kızıl Gök/Kızıl Ak/Kara Ak adıyla; kuzey = -z, doğu = +x. `YON_RENKLERI`, `ARA_YONLER`, `renkAl(derece)` dışa açık.
 - `harita.js` — arazi: prosedürel yükseklik (value noise) + prosedürel zemin dokusu. `yukseklik(x,z)` dışa açık — ileride nesne/karakterleri zemine oturtmak için başka dosyalardan çağrılacak.
 
 ## 6) Son durum (18.12.2026)
