@@ -7,22 +7,46 @@
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0a0a0a}
   canvas{display:block}
-  #yukleniyor{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  #yukleniyor{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:24px;box-sizing:border-box;text-align:center;
     color:#eee;font:16px system-ui,sans-serif;background:#111;z-index:10}
+  #yukleniyorNot{font-size:13px;opacity:.75;max-width:420px;line-height:1.5}
+  #yukleniyorHata{display:none;font-size:13px;color:#ffb4a8;max-width:420px;line-height:1.5;word-break:break-word;
+    background:#2a1512;border:1px solid #6b2a20;border-radius:8px;padding:10px 12px;text-align:left}
 </style>
 </head>
 <body>
-<div id="yukleniyor">Yükleniyor…</div>
-<div style="position:fixed;left:8px;bottom:8px;color:#fff;font:12px system-ui,sans-serif;opacity:.7;pointer-events:none;z-index:11">sürüm: yerler-1</div>
+<div id="yukleniyor">
+  <div id="yukleniyorYazi">Yükleniyor…</div>
+  <div id="yukleniyorNot"></div>
+  <div id="yukleniyorHata"></div>
+</div>
+<div style="position:fixed;left:8px;bottom:8px;color:#fff;font:12px system-ui,sans-serif;opacity:.7;pointer-events:none;z-index:11">sürüm: yerler-3</div>
 <!--
   Onbellek sorunu cozumu: her acilista dosyalara "?v=<zaman>" eklenir, boylece tarayici
   eski kopyayi kullanamaz. Yeni bir .js dosyasi eklenirse adini asagidaki "moduller" listesine yaz.
+  Yukleme sirasinda bir hata olursa (ag, CDN, kod hatasi) ekranda kirmizi kutuda gosterilir.
 -->
 <script>
+  // ---- Hata ve bekleme göstergesi ----
+  const hataKutusu = document.getElementById("yukleniyorHata");
+  const notKutusu = document.getElementById("yukleniyorNot");
+  function hataGoster(metin) {
+    const yukleniyor = document.getElementById("yukleniyor");
+    if (!yukleniyor) return; // oyun açıldıktan sonraki hatalar ekranı kapatmaz
+    document.getElementById("yukleniyorYazi").textContent = "Yüklenemedi";
+    notKutusu.textContent = "Sayfayı yenile. Sorun sürerse bu kutudaki yazıyı gönder:";
+    hataKutusu.style.display = "block";
+    hataKutusu.textContent = (hataKutusu.textContent ? hataKutusu.textContent + "\n" : "") + metin;
+  }
+  addEventListener("error", (o) => hataGoster((o.message || "Bilinmeyen hata") + (o.filename ? "\n" + o.filename.split("/").pop() + ":" + o.lineno : "")));
+  addEventListener("unhandledrejection", (o) => hataGoster("Söz hatası: " + (o.reason && (o.reason.message || o.reason))));
+  setTimeout(() => { if (document.getElementById("yukleniyor") && hataKutusu.style.display !== "block") notKutusu.textContent = "İlk açılış telefonda 30–60 saniye sürebilir, bekle…"; }, 8000);
+
   const surum = Date.now();
-  const moduller = ["harita", "kontrol", "cim", "bitki", "tas", "bocek", "kazma", "dunya", "gokyuzu", "dokuntu", "ayakizi", "ruzgar", "kalinti", "yuzey", "buluntu", "bolgeler", "pusula", "minharita", "yerler"];
-  const eslemeler = { three: "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  const moduller = ["harita", "patika", "yerler", "kontrol", "cim", "bitki", "tas", "bocek", "kazma", "dunya", "gokyuzu", "dokuntu", "ayakizi", "ruzgar", "kalinti", "yuzey", "buluntu", "bolgeler", "pusula", "minharita"];
+  const eslemeler = { three: "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
     "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js" };
   for (const ad of moduller) eslemeler["./" + ad + ".js"] = "./" + ad + ".js?v=" + surum;
 
@@ -34,6 +58,19 @@
   const anaKod = document.createElement("script");
   anaKod.type = "module";
   anaKod.src = "./ana.js?v=" + surum;
+  anaKod.onerror = async () => {
+    hataGoster("Bir dosya indirilemedi. Hangisi olduğu aranıyor…");
+    const dosyalar = ["ana", ...moduller].map((a) => "./" + a + ".js?t=" + surum);
+    const disaridan = [eslemeler.three, eslemeler["@dimforge/rapier3d-compat"]];
+    const eksik = [];
+    for (const adres of [...dosyalar, ...disaridan]) {
+      try {
+        const c = await fetch(adres, { cache: "no-store" });
+        if (!c.ok) eksik.push(adres.split("?")[0].split("/").slice(-1)[0] + " → HTTP " + c.status);
+      } catch (e) { eksik.push(adres.split("?")[0].split("/").slice(-1)[0] + " → ulaşılamadı"); }
+    }
+    hataKutusu.textContent = eksik.length ? "EKSİK/İNMEYEN DOSYA:\n" + eksik.join("\n") : "Tüm dosyalar iniyor; sorun dosya içeriğinde. Sayfayı yenile ve tekrar dene.";
+  };
   document.body.appendChild(anaKod);
 </script>
 </body>
