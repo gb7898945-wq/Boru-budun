@@ -6,6 +6,17 @@ const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve b
 const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
 const YARICAP = 0.7, VURUS = 0.15, EN_DERIN = 4.8;   // en derin 4.8 m (eskiden 1.2 m)
 
+// Kazma katmanlari (asama 1.5.2): derinlige gore gecis sinirlari (m).
+// 0 - HUMUS_SINIR: ust toprak (humus), HUMUS_SINIR - KIL_SINIR: kil, KIL_SINIR - EN_DERIN: tasli taban.
+const HUMUS_SINIR = 1.2, KIL_SINIR = 3.0;
+
+// Katmana gore kazi zorlugu: derinlik arttikca her vurusta eklenen derinlik azalir.
+function sertlikCarpani(derinlik) {
+  if (derinlik < HUMUS_SINIR) return 1;      // humus: normal hiz
+  if (derinlik < KIL_SINIR) return 0.55;     // kil: belirgin yavas
+  return 0.25;                               // tasli taban: cok yavas
+}
+
 const karma = (i, j) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
 
 // Toprak rengi tamamen kodla (golgelendirici) uretilir; resim/Canvas dokusu YOK.
@@ -28,19 +39,30 @@ float kGurultu(vec3 x) {
         mix(kHash(i + vec3(0.0, 1.0, 1.0)), kHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
     f.z);
 }
-// yer: dunya konumu, uzaklik: kameraya mesafe (uzakta ince detay silinir, titreme olmaz)
-vec3 kToprakRengi(vec3 yer, float uzaklik) {
+// yer: dunya konumu, uzaklik: kameraya mesafe, derinlik: kazilan derinlik (m) - katman rengini secer
+vec3 kToprakRengi(vec3 yer, float uzaklik, float derinlik) {
   float yakin = 1.0 - smoothstep(3.0, 10.0, uzaklik);
   float orta = 1.0 - smoothstep(12.0, 35.0, uzaklik);
   float buyuk = kGurultu(yer * 5.0);
   float kesekDeseni = kGurultu(yer * 14.0);
   float tane = kGurultu(yer * 48.0);
   float kesek = smoothstep(0.30, 0.72, buyuk * 0.6 + mix(0.5, kesekDeseni, orta) * 0.4);
-  vec3 koyu = pow(vec3(0.29, 0.20, 0.12), vec3(2.2));
-  vec3 acik = pow(vec3(0.49, 0.36, 0.24), vec3(2.2));
+
+  // Uc kazi katmani: humus (koyu/organik) -> kil (turuncumsu) -> tasli taban (gri)
+  vec3 koyu1 = pow(vec3(0.29, 0.20, 0.12), vec3(2.2)); vec3 acik1 = pow(vec3(0.49, 0.36, 0.24), vec3(2.2));
+  vec3 koyu2 = pow(vec3(0.45, 0.30, 0.15), vec3(2.2)); vec3 acik2 = pow(vec3(0.68, 0.50, 0.28), vec3(2.2));
+  vec3 koyu3 = pow(vec3(0.26, 0.25, 0.24), vec3(2.2)); vec3 acik3 = pow(vec3(0.47, 0.45, 0.42), vec3(2.2));
+
+  float k1 = smoothstep(0.95, 1.45, derinlik);
+  float k2 = smoothstep(2.70, 3.30, derinlik);
+  vec3 koyu = mix(mix(koyu1, koyu2, k1), koyu3, k2);
+  vec3 acik = mix(mix(acik1, acik2, k1), acik3, k2);
+
   vec3 renk = mix(koyu, acik, kesek);
   renk *= 0.80 + 0.40 * mix(0.5, tane, yakin);
   renk *= 0.75 + 0.25 * mix(0.5, kesekDeseni, orta);
+  // Tasli tabanda ufak parlak cakil pariltilari
+  renk += vec3(pow(tane, 10.0)) * k2 * 0.12;
   return renk;
 }
 `;
@@ -62,11 +84,11 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
         "#include <color_fragment>\n" +
         "if (vDerin > 0.0) {\n" +
         "  float oran = clamp(vDerin / 0.05 * (0.6 + 0.8 * kGurultu(vYer * 40.0)), 0.0, 1.0);\n" +
-        "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition)) * (1.0 - 0.5 * min(1.0, vDerin / 2.5));\n" +
+        "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition), vDerin) * (1.0 - 0.5 * min(1.0, vDerin / 2.5));\n" +
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-5";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-6";
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
@@ -139,7 +161,9 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {} })
       for (let i = bas(x); i <= son(x); i++) {
         const uzaklik = Math.hypot(-BOY / 2 + i * ADIM - x, -BOY / 2 + j * ADIM - z) / YARICAP;
         if (uzaklik >= 1) continue;
-        derinlikler.set(j * 4000 + i, Math.min(EN_DERIN, oku(i, j) + VURUS * (1 - uzaklik * uzaklik)));
+        const mevcut = oku(i, j);
+        const artis = VURUS * sertlikCarpani(mevcut) * (1 - uzaklik * uzaklik);
+        derinlikler.set(j * 4000 + i, Math.min(EN_DERIN, mevcut + artis));
         // Normal komsu koseden hesaplandigi icin komsu kareler de yenilenir.
         for (const di of [-1, 1]) for (const dj of [-1, 1]) {
           degisen.add(Math.floor((j + dj) / INCE) * BOLME + Math.floor((i + di) / INCE));
