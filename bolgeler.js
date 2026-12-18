@@ -5,6 +5,7 @@
 // Oyuncu yeni bir bölgeye girince adı ekranda kısa süre görünür (üst orta, kendiliğinden kaybolur).
 //
 // Dışa açık (sonraki alt başlıklar için): bolgeBul(x, z) -> { ad, merkezX, merkezZ, anahtar }
+//                                         bolgeHucreleri(x0, z0, x1, z1) -> merkez noktası bu dikdörtgenin içinde olan bölgeler (mini harita adları için)
 //
 // Kullanım (ana.js içinde):
 //   const bolgeler = bolgelerOlustur();
@@ -71,6 +72,19 @@ export function bolgeBul(x, z) {
     if (d < enUzak) { enUzak = d; en = h; }
   }
   return en;
+}
+
+// Dikdörtgen içinde merkez noktası bulunan bölgeler (mini haritada ad yazmak için).
+// Merkez noktası hücrenin içinde kaldığı için yalnızca dikdörtgenin hücreleri taranır.
+export function bolgeHucreleri(x0, z0, x1, z1) {
+  const liste = [];
+  const i0 = Math.floor(x0 / HUCRE), i1 = Math.floor(x1 / HUCRE);
+  const j0 = Math.floor(z0 / HUCRE), j1 = Math.floor(z1 / HUCRE);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const h = hucreAl(i, j);
+    if (h.merkezX >= x0 && h.merkezX <= x1 && h.merkezZ >= z0 && h.merkezZ <= z1) liste.push(h);
+  }
+  return liste;
 }
 
 function mesafe(h, x, z) { return Math.hypot(h.merkezX - x, h.merkezZ - z); }

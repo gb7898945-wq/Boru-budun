@@ -20,6 +20,7 @@ import { ruzgarOlustur } from "./ruzgar.js";
 import { kalintiOlustur } from "./kalinti.js";
 import { bolgelerOlustur } from "./bolgeler.js";
 import { pusulaOlustur } from "./pusula.js";
+import { miniHaritaOlustur } from "./minharita.js";
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -128,6 +129,7 @@ sahne.add(ruzgar.mesh);
 const yuzey = yuzeyOlustur();
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur();
+const miniHarita = miniHaritaOlustur();
 const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity, hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
 document.getElementById("yukleniyor").remove();
@@ -156,6 +158,7 @@ function dongu() {
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
   bolgeler.guncelle(kamera.position, gecen);
   pusula.guncelle(kamera, gecen);
+  miniHarita.guncelle(kamera, gecen);
   ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu());
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();

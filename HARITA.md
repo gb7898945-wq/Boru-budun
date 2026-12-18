@@ -51,8 +51,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
   - ✅ 1.5.3 Gömülü buluntular (`buluntu.js`): gerçek 3B, toprağa gömülü, kazdıkça ortaya çıkar (yazı yok); taş, kök, kireç yumrusu, kömür/kül, çömlek kırığı, kemik, hayvan iskeleti, nadir insan iskeleti; metal eşya yok
 - [ ] 1.6 Yerleşim düzeni (genişletilmiş)
   - ✅ 1.6.1 Adlı bölgeler (`bolgeler.js`): her bölgeye Göktürk temalı ad; girince adı ekranda kısa süre görünür
-  - [ ] 1.6.2 Pusula (`pusula.js`) ← **sıradaki**: gece ve gündüz okunur, yönü akıcı gösterir; ince ve gerçekçiliği bozmayan çizgi. Yönler harfle değil Türk geleneğindeki renklerle: kuzey kara, güney kızıl, doğu gök, batı ak, merkez sarı; ara yönler iki rengin karışımı ve iki adla (Kara Gök, Kızıl Gök, Kızıl Ak, Kara Ak); şerit baktığın yönün rengine yumuşakça geçer
-  - [ ] 1.6.3 Mini harita: köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
+  - ✅ 1.6.2 Pusula (`pusula.js`): gece ve gündüz okunur, yönü akıcı gösterir; ince ve gerçekçiliği bozmayan çizgi. Yönler harfle değil Türk geleneğindeki renklerle: kuzey kara, güney kızıl, doğu gök, batı ak, merkez sarı; ara yönler iki rengin karışımı ve iki adla (Kara Gök, Kızıl Gök, Kızıl Ak, Kara Ak); şerit baktığın yönün rengine yumuşakça geçer
+  - [ ] 1.6.3 Mini harita (`minharita.js`) ← **sıradaki, yazıldı, telefonda denenip onay bekliyor**: köşede küçük harita, dokununca tam ekran; oyuncunun yeri ve bölgeler
   - [ ] 1.6.4 Yer işaretleri: uzaktan seçilen tek ağaç, büyük kaya, tepe gibi; kaybolmamak için
   - [ ] 1.6.5 Dünya planı (`yerler.js`): obanın, otlakların, su yerlerinin ve yolların nerede olacağını tek dosyada belirleyen görünmez plan; sonraki aşamalar buradan okur
   - [ ] 1.6.6 Patika ağı planı: mevcut patikaları plana bağlamak (oba, su, otlak, uzak yerler)
@@ -110,7 +110,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 ## 6) Son durum (18.12.2026)
 
 - Aşama 1 devam ediyor. İlk taslak: 300×300 birimlik dalgalı bozkır zemini, prosedürel ot/toprak dokusu, güneş + dolgu ışığı, gölgeler.
-- 1.1–1.5 onaylandı (hava durumu yapılmadı). 1.5 tamamlandı: 1.5.1, 1.5.2 ve 1.5.3 onaylandı (ses geçici, dosyalar sonra). 1.6.1 (adlı bölgeler) onaylandı; 1.6.2 (pusula) yazıldı, telefonda denenip onay bekliyor.
+- 1.1–1.5 onaylandı (hava durumu yapılmadı). 1.5 tamamlandı: 1.5.1, 1.5.2 ve 1.5.3 onaylandı (ses geçici, dosyalar sonra). 1.6.1 (adlı bölgeler) onaylandı; 1.6.2 (pusula) onaylandı; 1.6.3 (mini harita) yazıldı, telefonda denenip onay bekliyor.
 - Aşama 1 genişletildi: 1.6 dokuz alt başlığa ayrıldı (1.6.1–1.6.9), 1.8 hava durumu, 1.9 gece ve ışık, 1.10 zemin dolgusu eklendi; yurt, ağıl, kurgan gibi yapılar Aşama 3'e taşındı.
 
 ## 7) GitHub
