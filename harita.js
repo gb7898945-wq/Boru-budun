@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { yolAgirligi as planYolAgirligi, yolDaireleri as planYolDaireleri } from "./patika.js";
 import { yasamAgirligi, yasamDaireleri } from "./yasam.js";
-import { tesviyeYukseklik, tesviyeAgirligi, tesviyeDaireleri } from "./tesviye.js";
+import { tesviyeYukseklik, tesviyeAgirligi, tesviyeAltToprak, tesviyeDaireleri } from "./tesviye.js";
 
 function tohumluRastgele(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -74,6 +74,7 @@ const RENK_CIPLAK = renkOlustur(124, 94, 64);
 const RENK_CAKIL = renkOlustur(136, 130, 120);
 const RENK_CIGNENMIS = renkOlustur(112, 92, 62); // oba çevresinde ezilmiş, sertleşmiş, tezekli toprak (1.6.7)
 const RENK_TESVIYE = renkOlustur(126, 100, 70);  // yapı altında düzlenmiş, çimi kaldırılmış, sıkışmış çıplak toprak (1.6.8)
+const RENK_ALT_TOPRAK = renkOlustur(176, 146, 104); // yapı tabanının kazı duvarında açığa çıkan açık alt toprak (1.6.8)
 // Zemin dokusu nötr (ortalama ~0.69 doğrusal parlaklık) olduğu için köşe rengi bununla bölünür.
 const DOKU_DUZELTME = 1 / 0.69;
 
@@ -140,7 +141,8 @@ export function bolgeRengi(x, z, hedef) {
   const degisim = 0.88 + 0.24 * katmanliGurultu(x * 0.05 + 5.5, z * 0.05 - 8.2, 2);
   hedef.lerp(RENK_CIGNENMIS, 0.8 * yasamAgirligi(x, z));
   hedef.lerp(RENK_YOL, 0.92 * yolAgirligi(x, z));
-  hedef.lerp(RENK_TESVIYE, 0.9 * tesviyeAgirligi(x, z));
+  hedef.lerp(RENK_TESVIYE, 0.8 * tesviyeAgirligi(x, z));
+  hedef.lerp(RENK_ALT_TOPRAK, 0.7 * tesviyeAltToprak(x, z));
   return hedef.multiplyScalar(degisim * DOKU_DUZELTME);
 }
 

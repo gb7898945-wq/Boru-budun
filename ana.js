@@ -23,6 +23,7 @@ import { bolgelerOlustur } from "./bolgeler.js";
 import { pusulaOlustur } from "./pusula.js";
 import { miniHaritaOlustur } from "./minharita.js";
 import { tesviyeDenemesiKur, tesviyeKabaDaireleri, tesviyeYakinDaireleri } from "./tesviye.js";
+import { tesviyeDokusuOlustur } from "./tesviyedoku.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -108,6 +109,8 @@ sahne.add(yasamIzi.mesh);
 const tas = tasOlustur();
 sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
+const tesviyeDokusu = tesviyeDokusuOlustur(); // yapı zeminlerinin ince ayrıntısı (tas.araziyeBagla'dan sonra)
+tesviyeDokusu.baglan(arazi);
 cim.engelAyarla([...tas.daireler, ...kalinti.daireler]);
 
 const bitki = bitkiOlustur({ tasDaireleri: [...tas.daireler, ...tesviyeKabaDaireleri()] });
@@ -161,6 +164,7 @@ function dongu() {
   bitki.engelle(kamera.position, oncekiKonum);
   if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]);
   bitki.guncelle(kamera.position);
+  tesviyeDokusu.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
   dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70)));
