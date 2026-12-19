@@ -43,7 +43,7 @@ function katmanliGurultu(x, y, katmanSayisi = 4) {
 function dogalYukseklik(x, z) {
   const genis = katmanliGurultu(x * 0.012, z * 0.012, 4);
   const ince = katmanliGurultu(x * 0.08, z * 0.08, 2);
-  const obaUzagi = duzgun(15, 60, Math.hypot(x, z));
+  const obaUzagi = duzgun(15, 60, Math.sqrt(x * x + z * z)); // fps-3: hypot yerine sqrt
   const engebe = duzgun(0.4, 0.65, katmanliGurultu(x * 0.006 + 12.3, z * 0.006 - 4.7, 2)) * obaUzagi;
   const yol = anaYolAgirligi(x, z);
   const tumsek = duzgun(0.62, 0.85, degerGurultusu(x * 0.11 - 19.4, z * 0.11 + 27.8));
@@ -90,7 +90,7 @@ const kivrim2 = (z) => 18 * (Math.sin(z * 0.017 + 2) - Math.sin(2)) + 5 * Math.s
 // Eğriye yaklaşık dik uzaklık.
 function egriUzakligi(kivrim, t, deger) {
   const egim = (kivrim(t + 0.5) - kivrim(t - 0.5));
-  return Math.abs(deger - kivrim(t)) / Math.hypot(1, egim);
+  return Math.abs(deger - kivrim(t)) / Math.sqrt(1 + egim * egim); // fps-3: hypot yerine sqrt (aynı sonuç, daha hızlı)
 }
 
 // İki eski ana yolun ağırlığı: kendi içinde tamamlanmış, yerler.js'e muhtaç değil.
@@ -127,7 +127,7 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
   const toprakGurultu = katmanliGurultu(x * 0.020 - 53.1, z * 0.020 + 9.4, 3);
   const cakilGurultu = katmanliGurultu(x * 0.022 + 71.3, z * 0.022 + 43.9, 3);
   // Oba çevresi (başlangıç noktası) çayır kalır.
-  const obaYakini = 1 - duzgun(18, 45, Math.hypot(x, z));
+  const obaYakini = 1 - duzgun(18, 45, Math.sqrt(x * x + z * z)); // fps-3: hypot yerine sqrt
   hedef.kuru = duzgun(0.44, 0.57, 1 - kurakGurultu) * (1 - 0.85 * obaYakini);
   hedef.ciplak = duzgun(0.55, 0.67, toprakGurultu) * (1 - 0.9 * obaYakini);
   hedef.cakil = duzgun(0.56, 0.68, cakilGurultu) * (1 - 0.9 * obaYakini);
@@ -151,7 +151,8 @@ export function suCukurlugu(x, z, hedef) {
   const halka = (yukseklik(x + R, z) + yukseklik(x - R, z) + yukseklik(x, z + R) + yukseklik(x, z - R) +
     yukseklik(x + D, z + D) + yukseklik(x + D, z - D) + yukseklik(x - D, z + D) + yukseklik(x - D, z - D)) / 8;
   hedef.cukur = halka - h0;
-  hedef.egim = Math.hypot(yukseklik(x + 1, z) - yukseklik(x - 1, z), yukseklik(x, z + 1) - yukseklik(x, z - 1)) / 2;
+  const egimX = yukseklik(x + 1, z) - yukseklik(x - 1, z), egimZ = yukseklik(x, z + 1) - yukseklik(x, z - 1);
+  hedef.egim = Math.sqrt(egimX * egimX + egimZ * egimZ) / 2; // fps-3: hypot yerine sqrt
   return hedef;
 }
 

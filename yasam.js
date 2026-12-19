@@ -57,7 +57,8 @@ function degerGurultusu(x, y, tuz) {
 
 // (x,z) noktasının çiğnenmişlik derecesi: oba ortasında yoğun, dışa doğru seyrelir; lekeli (düzensiz) dağılır.
 export function yasamAgirligi(x, z) {
-  const d = Math.hypot(x - OBA.x, z - OBA.z);
+  const ddx = x - OBA.x, ddz = z - OBA.z;
+  const d = Math.sqrt(ddx * ddx + ddz * ddz); // fps-3: hypot yerine sqrt (köşe başına çağrılır)
   if (d >= CEKIRDEK_DIS) return 0;
   const cekirdek = 1 - duzgun(CEKIRDEK_IC, CEKIRDEK_DIS, d);
   const leke = 0.5 * degerGurultusu(x * 0.11 + 3.1, z * 0.11 - 7.7, 21) + 0.5 * degerGurultusu(x * 0.31 - 1.7, z * 0.31 + 5.3, 22);

@@ -10,7 +10,12 @@ const PARCA = 150;          // parca kenari (m)
 const BOLME = 80;           // 150 / 80 = 1.875 m, merkez araziyle ayni
 const MERKEZ_BOYU = 300;    // harita.js arazisinin boyu
 
-function parcaOlustur(sutun, satir, malzeme) {
+// fps-3: yeni parça tek karede kurulunca (~6500 köşe x ~18 yükseklik hesabı) 150-180 ms'lik takılma oluyordu.
+// Parça artık kareler boyunca bütçeyle kurulur (köşe hesabı aynı, yalnız zamana yayılır); bitince sahneye eklenir.
+// Parça menzil kenarında (sis sonu) belirdiği için birkaç kare gecikme görüntüyü değiştirmez.
+const KARE_BUTCESI_MS = 3;
+
+function parcaIsiOlustur(sutun, satir, malzeme) {
   const merkezX = -MERKEZ_BOYU / 2 + (sutun + 0.5) * PARCA;
   const merkezZ = -MERKEZ_BOYU / 2 + (satir + 0.5) * PARCA;
   const geometri = new THREE.PlaneGeometry(PARCA, PARCA, BOLME, BOLME);
@@ -29,33 +34,58 @@ function parcaOlustur(sutun, satir, malzeme) {
   const egim = new THREE.Vector3();
   const adim = PARCA / BOLME;
 
-  for (let i = 0; i < konum.count; i++) {
-    const x = konum.getX(i), z = konum.getZ(i);
-    konum.setY(i, yukseklik(x, z));
-    // Normal komsu yuksekliklerden: parca kenarinda isik cizgisi olusmaz.
-    egim.set(
-      yukseklik(x - adim, z) - yukseklik(x + adim, z),
-      2 * adim,
-      yukseklik(x, z - adim) - yukseklik(x, z + adim)
-    ).normalize();
-    normal.setXYZ(i, egim.x, egim.y, egim.z);
-    uv.setXY(i, x / MERKEZ_BOYU + 0.5, 0.5 - z / MERKEZ_BOYU);
-    bolgeRengi(x, z, renk, camurSonuc);
-    renk.toArray(renkler, i * 3);
-    camurlar[i] = camurSonuc.yatkinlik;
-    suCukurlugu(x, z, birikSonuc);
-    birikler[i * 2] = birikSonuc.cukur;
-    birikler[i * 2 + 1] = birikSonuc.egim;
-  }
-  geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
-  geometri.setAttribute("camur", new THREE.BufferAttribute(camurlar, 1));
-  geometri.setAttribute("birik", new THREE.BufferAttribute(birikler, 2));
-  geometri.computeBoundingSphere();
+  const toplam = konum.count;
+  let sira = 0;
 
-  const ag = new THREE.Mesh(geometri, malzeme);
-  ag.receiveShadow = true;
-  ag.userData.tip = "arazi";
-  return ag;
+  return {
+    sutun, satir,
+    // butceMs kadar çalışır; parça bittiyse true döner (Infinity: kesintisiz, tek seferde)
+    ilerle(butceMs) {
+      const bas = butceMs === Infinity ? 0 : performance.now();
+      while (sira < toplam) {
+        const i = sira;
+        const x = konum.getX(i), z = konum.getZ(i);
+        konum.setY(i, yukseklik(x, z));
+        // Normal komsu yuksekliklerden: parca kenarinda isik cizgisi olusmaz.
+        egim.set(
+          yukseklik(x - adim, z) - yukseklik(x + adim, z),
+          2 * adim,
+          yukseklik(x, z - adim) - yukseklik(x, z + adim)
+        ).normalize();
+        normal.setXYZ(i, egim.x, egim.y, egim.z);
+        uv.setXY(i, x / MERKEZ_BOYU + 0.5, 0.5 - z / MERKEZ_BOYU);
+        bolgeRengi(x, z, renk, camurSonuc);
+        renk.toArray(renkler, i * 3);
+        camurlar[i] = camurSonuc.yatkinlik;
+        suCukurlugu(x, z, birikSonuc);
+        birikler[i * 2] = birikSonuc.cukur;
+        birikler[i * 2 + 1] = birikSonuc.egim;
+        sira++;
+        if (butceMs !== Infinity && (sira & 3) === 0 && performance.now() - bas > butceMs) return false;
+      }
+      return true;
+    },
+    // ilerle() true döndükten sonra çağrılır: bitmiş ağı verir
+    sonuc() {
+      geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
+      geometri.setAttribute("camur", new THREE.BufferAttribute(camurlar, 1));
+      geometri.setAttribute("birik", new THREE.BufferAttribute(birikler, 2));
+      geometri.computeBoundingSphere();
+
+      const ag = new THREE.Mesh(geometri, malzeme);
+      ag.receiveShadow = true;
+      ag.userData.tip = "arazi";
+      return ag;
+    },
+    iptal() { geometri.dispose(); },
+  };
+}
+
+// Eski, tek seferlik kurulum (açılışta tüm parçalar hemen gerekir).
+function parcaOlustur(sutun, satir, malzeme) {
+  const is = parcaIsiOlustur(sutun, satir, malzeme);
+  is.ilerle(Infinity);
+  return is.sonuc();
 }
 
 export function dunyaOlustur({ arazi, menzil = 300 }) {
@@ -66,6 +96,7 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
   camurBagla(malzeme);
   birikintiBagla(malzeme);   // camurBagla'dan SONRA
   const parcalar = new Map();   // "sutun,satir" -> ag
+  const isler = new Map();      // "sutun,satir" -> kurulmakta olan parça işi (fps-3); her karede yalnız ilki ilerler
 
   // Parcanin en yakin noktasinin oyuncuya uzakligi.
   function uzaklik(sutun, satir, konum) {
@@ -86,22 +117,44 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
         parcalar.delete(anahtar);
       }
     }
+    // Kurulmakta olan parça menzilden çıktıysa iptal
+    for (const [anahtar, is] of isler) {
+      if (uzaklik(is.sutun, is.satir, konum) > menzil + PARCA / 2) { is.iptal(); isler.delete(anahtar); }
+    }
     const ortaSutun = Math.floor((konum.x + MERKEZ_BOYU / 2) / PARCA);
     const ortaSatir = Math.floor((konum.z + MERKEZ_BOYU / 2) / PARCA);
     const cap = Math.ceil(menzil / PARCA);
     const eksikler = [];
     for (let satir = ortaSatir - cap; satir <= ortaSatir + cap; satir++) {
       for (let sutun = ortaSutun - cap; sutun <= ortaSutun + cap; sutun++) {
-        if (merkezMi(sutun, satir) || parcalar.has(sutun + "," + satir)) continue;
+        if (merkezMi(sutun, satir) || parcalar.has(sutun + "," + satir) || isler.has(sutun + "," + satir)) continue;
         const mesafe = uzaklik(sutun, satir, konum);
         if (mesafe <= menzil) eksikler.push({ sutun, satir, mesafe });
       }
     }
     eksikler.sort((a, b) => a.mesafe - b.mesafe);
-    for (const { sutun, satir } of eksikler.slice(0, enCok)) {
-      const ag = parcaOlustur(sutun, satir, malzeme);
-      parcalar.set(sutun + "," + satir, ag);
-      grup.add(ag);
+    if (enCok === Infinity) {
+      // Açılış: hepsi hemen gerekir
+      for (const { sutun, satir } of eksikler) {
+        const ag = parcaOlustur(sutun, satir, malzeme);
+        parcalar.set(sutun + "," + satir, ag);
+        grup.add(ag);
+      }
+      return;
+    }
+    // Oyun sırasında: en yakın eksik parça bütçeyle kurulur (kare başına en çok KARE_BUTCESI_MS)
+    if (isler.size === 0 && eksikler.length > 0) {
+      const { sutun, satir } = eksikler[0];
+      isler.set(sutun + "," + satir, parcaIsiOlustur(sutun, satir, malzeme));
+    }
+    for (const [anahtar, is] of isler) {
+      if (is.ilerle(KARE_BUTCESI_MS)) {
+        const ag = is.sonuc();
+        parcalar.set(anahtar, ag);
+        grup.add(ag);
+        isler.delete(anahtar);
+      }
+      break; // her karede yalnız ilk iş
     }
   }
 

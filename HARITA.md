@@ -314,6 +314,16 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### fps-3 — 19.12.2026: yürürken JS sıçramaları (`dunya.js`, `cim.js`, `harita.js`, `yasam.js`; `index.html` yalnız sürüm etiketi)
+
+- **Telefon ölçümü (fps-2 göstergesi):** FPS 20, kare 50,8 ms, en kötü kare 162 ms (JS 150,7, çizim 4,5), takılma 47; ortalama JS 7,2 ms. Yani iki ayrı sorun: (1) JS'te arada 150 ms'lik sıçramalar (asıl "takılma"), (2) sürekli ~50 ms kare = ekran kartı yükü (AO ve Işıma açıkken).
+- **Kök neden (headless Chromium + CPU profili ile yeniden üretildi, yürürken 166-185 ms sıçrama):** (1) `dunya.js` yeni arazi parçası (~6500 köşe, köşe başına ~18 `yukseklik` çağrısı) TEK karede kuruluyordu. (2) `cim.js` `engelDoldur` (çim penceresi her kaydığında) piksel başına `Math.hypot` çağırıyordu (yüz binlerce çağrı; hypot V8'de yavaştır).
+- **Yapılan:** (1) `dunya.js`: parça artık kareler boyunca bütçeyle kurulur (`KARE_BUTCESI_MS` = 3 ms/kare, en yakın eksik parça, her karede tek iş; menzilden çıkan iş iptal edilir, geometri atılır); açılışta (`enCok = Infinity`) eskisi gibi hepsi hemen kurulur. Köşe hesabı aynı, yalnız zamana yayıldı; parça sis menzili kenarında (300 m) belirdiği için görüntü değişmez. (2) `cim.js` `engelDoldur`, `harita.js` (`egriUzakligi`, `dogalYukseklik`, `bolgeAgirliklari`, `suCukurlugu`), `yasam.js` (`yasamAgirligi`): `Math.hypot` yerine `Math.sqrt(x*x+z*z)` (aynı sonuç, çok daha hızlı; köşe/piksel başına çağrılan yerler).
+- **Ölçüm (aynı yürüyüş senaryosu, yazılım çizici, JS süresi):** en kötü kare 185 -> 66 ms; 60 ms'yi aşan kare 8 -> 1; toplam JS ~1696 -> ~1064 ms. Konsol hatası yok. Ekran kartı süresi bu ortamda anlamsız (yazılım çizici).
+- **Kalan (bilinçli bırakıldı):** `tas.js` fizik adımı (`step`, `oturtmayiIsle`) ve `dokuntu.js` hücre kurulumu yürürken küçük payla görünüyor; çim penceresi kayınca `yukseklikDoldur` (56x56 `yukseklik`) hâlâ tek karede. Telefonda gösterge hâlâ "en kötü" yüksek JS gösterirse sıradaki iş bunlardır.
+- **Ekran kartı yükü:** Sürekli ~50 ms kare JS'ten değil ekran kartından; denemek için sol üstte "AO" ve "Işıma" düğmelerini kapat (ya da `?ao=kapali&bloom=kapali`) ve FPS'in ne kadar yükseldiğine bak. Dokunmatikte AO varsayılan KAPALIDIR; açıksa FPS'i düşürür.
+- **Sınanacaklar (telefon):** yürürken/koşarken göstergedeki "en kötü" JS değeri düştü mü (öncesi 150 ms); uzak arazide parça belirmesinde göz çarpan bir "pop-in" var mı (sis ucunda olmalı); çimde pencere kayarken takılma azaldı mı; AO/Işıma kapalıyken FPS.
+
 ### fps-2 — 19.12.2026: FPS ve takılma göstergesi (`fps.js` YENİ; `ana.js`, `index.html` küçük bağlantılar)
 
 - **Neden:** Tur 1'den sonra kullanıcı telefonda hâlâ takılma bildirdi ve ölçüm için gösterge istedi. Telefon FPS'i bu ortamda ölçülemediği için asıl takılma nedeni göstergeyle bulunacak.

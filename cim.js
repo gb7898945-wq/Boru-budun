@@ -234,9 +234,13 @@ export function cimOlustur({
       const erim = yaricap + pay;
       const yerelX = x - pencereBasi.x, yerelZ = z - pencereBasi.y;
       if (yerelX + erim < 0 || yerelZ + erim < 0 || yerelX - erim > PENCERE || yerelZ - erim > PENCERE) continue;
+      // fps-3: Math.hypot yavaş (piksel başına yüz binlerce çağrı); sqrt(x*x+z*z) ile aynı sonuç
+      const iBas = sira(yerelX - erim), iSon = sira(yerelX + erim);
       for (let j = sira(yerelZ - erim); j <= sira(yerelZ + erim); j++) {
-        for (let i = sira(yerelX - erim); i <= sira(yerelX + erim); i++) {
-          const uzaklik = Math.hypot((i + 0.5) * piksel - yerelX, (j + 0.5) * piksel - yerelZ) - yaricap;
+        const dz = (j + 0.5) * piksel - yerelZ, dz2 = dz * dz;
+        for (let i = iBas; i <= iSon; i++) {
+          const dx = (i + 0.5) * piksel - yerelX;
+          const uzaklik = Math.sqrt(dx * dx + dz2) - yaricap;
           const deger = Math.round(255 * Math.max(0, Math.min(1, 0.5 - uzaklik / (2 * pay))));
           const sirasi = j * engelBoyutu + i;
           if (deger > engelVeri[sirasi]) engelVeri[sirasi] = deger;
