@@ -1,8 +1,9 @@
 // yasamizi.js — YAŞAM İZLERİ: KÜL VE TEZEK YIĞINLARI (aşama 1.6.7)
 // Yerleşimi yasam.js belirler; kül kul.js'te, tezek tezek.js'te, ortak parçalar (zemin, rüzgâr, toz, fizik) yasamortak.js'te.
 // Bu dosya üçünü birleştirir ve oyuncunun hızını hesaplar.
+// Yağmur (1.8.3.3b.4): islak (ıslaklık 0-1) ve yagmur (yağmur şiddeti 0-1) işlevleri kül ve tezeğe iletilir; verilmezse yağmur etkisi yok.
 // Kullanım (ana.js):
-//   const yasamIzi = yasamIziOlustur();            sahne.add(yasamIzi.mesh);
+//   const yasamIzi = yasamIziOlustur({ islak: islak.seviye, yagmur: hava.yagmur });            sahne.add(yasamIzi.mesh);
 //   her karede: yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu());
 //   dokuntu.guncelle(..., yasamIzi.yakin(kamera.position, 70)) ile döküntüler yığınların üstüne binmez.
 
@@ -12,7 +13,7 @@ import { tozBulutuOlustur } from "./yasamortak.js";
 import { kulSistemiOlustur } from "./kul.js";
 import { tezekSistemiOlustur } from "./tezek.js";
 
-export function yasamIziOlustur() {
+export function yasamIziOlustur({ islak = () => 0, yagmur = () => 0 } = {}) {
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   const grup = new THREE.Group();
   grup.userData.tip = "yasamizi";
@@ -21,8 +22,8 @@ export function yasamIziOlustur() {
   const daireler = [...yerler.kul, ...yerler.tezek].map((y) => ({ x: y.x, z: y.z, yaricap: y.daireYaricapi }));
 
   const bulut = tozBulutuOlustur(dokunmatik ? 130 : 240);
-  const kul = kulSistemiOlustur({ yerler: yerler.kul, bulut, dokunmatik });
-  const tezek = tezekSistemiOlustur({ yerler: yerler.tezek, bulut, dokunmatik });
+  const kul = kulSistemiOlustur({ yerler: yerler.kul, bulut, dokunmatik, islak, yagmur });
+  const tezek = tezekSistemiOlustur({ yerler: yerler.tezek, bulut, dokunmatik, islak, yagmur });
   grup.add(kul.mesh, tezek.mesh, bulut.mesh);
 
   // Oyuncunun yatay hızı kameranın konum farkından bulunur (kontrol.js'e dokunmadan).

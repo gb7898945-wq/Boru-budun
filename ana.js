@@ -117,7 +117,7 @@ sahne.add(cim.mesh);
 const kalinti = kalintiOlustur();
 sahne.add(kalinti.mesh);
 
-const yasamIzi = yasamIziOlustur();
+const yasamIzi = yasamIziOlustur({ islak: islak.seviye, yagmur: hava.yagmur }); // ıslak kül/tezek: yapışır, savrulmaz, yağmurda çöker (1.8.3.3b.4)
 sahne.add(yasamIzi.mesh);
 
 const tas = tasOlustur();
