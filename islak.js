@@ -7,6 +7,8 @@
 // Malzemelere ortak bir değişken göndermenin yolu olmadığı için ıslaklık `fog.far` içine paketlenir (gokyuzu.js güneşin z'sini yazar, ana.js
 // her karede `sahne.fog.far = islakKodla(gunesZ, seviye)` ile üzerine yazar): far = güneş z + 4 x kademe (kademe 0-31). sis.js'teki shader
 // güneş z'sini buradan çözer. `fog.far`'ı doğrudan okuyan/yazan başka kod yazılmamalıdır. Sis kapalı (fog = false) bir malzeme ıslanmaz.
+// Yerel ıslaklık (1.8.3.3b.3): bir malzeme `defines.ISLAK_YEREL` tanımlar ve shader'ında `float islakYerel` (0-1) yazarsa, o piksel için
+// ıslaklık bu sayıyla çarpılır (kazılmış toprakta derin katman kuru kalır). `islakYerel`, alphamap_fragment'tan ÖNCE tanımlanmış olmalıdır.
 // Sınama: adrese ?islak=0 ... 1 eklenirse ıslaklık o değerde sabit kalır (A/B karşılaştırma: ?islak=0 ile ?islak=1).
 // Dikkat: shader içine ASCII dışı karakter (Türkçe harf) yazılmaz, yorumlar bile ASCII olmalıdır.
 // Kullanım: islakKur() (ilk çizimden ÖNCE); const islak = islakOlustur({ hava, isikGucu });
@@ -24,6 +26,11 @@ export const ISLAK_AYAR = {
   puruzCarpani: 0.55, // ıslak pürüzlülük = pürüzlülük x bu
   enAzPuruz: 0.2,
 };
+
+// Islanma cephesi (1.8.3.3b.3): yağmur toprağa derinlemesine işlemez; ıslaklık arttıkça cephe derinleşir (kazma.js okur).
+// Cephenin üstü ıslak, altı kuru; geçiş yumuşak. Derinlik (m) = taban + kalinlik x ıslaklık.
+export const ISLAK_CEPHE = { taban: 0.1, kalinlik: 0.45, onYumusak: 0.12, arkaYumusak: 0.25, gurultu: 0.18 };
+export const islakCepheDerinligi = (seviye) => ISLAK_CEPHE.taban + ISLAK_CEPHE.kalinlik * seviye;
 
 export const ISLAK_KADEME = 31; // ıslaklığın paketlendiği kademe sayısı (fog.far içinde)
 // ana.js her karede: sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye())
@@ -46,6 +53,9 @@ export function islakKur() {
 #ifdef USE_FOG
 	// Islak gorunum (islak.js): renk koyulur ve doygunlasir
 	float islakDeger = ${islakDeger};
+	#ifdef ISLAK_YEREL
+	islakDeger *= islakYerel;
+	#endif
 	if (islakDeger > 0.001) {
 		vec3 islakRenk = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel)})) * ${f(a.carpan)};
 		diffuseColor.rgb = mix(diffuseColor.rgb, islakRenk, islakDeger * ${f(a.koyulasma)});
@@ -55,7 +65,11 @@ export function islakKur() {
   parca.roughnessmap_fragment += /* glsl */ `
 #ifdef USE_FOG
 	// Islak yuzey daha puruzsuz (islak.js)
-	roughnessFactor = mix(roughnessFactor, max(${f(a.enAzPuruz)}, roughnessFactor * ${f(a.puruzCarpani)}), ${islakDeger});
+	float islakPuruz = ${islakDeger};
+	#ifdef ISLAK_YEREL
+	islakPuruz *= islakYerel;
+	#endif
+	roughnessFactor = mix(roughnessFactor, max(${f(a.enAzPuruz)}, roughnessFactor * ${f(a.puruzCarpani)}), islakPuruz);
 #endif
 `;
 }

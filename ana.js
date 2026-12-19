@@ -138,7 +138,7 @@ const bocek = bocekOlustur({ cicekler: bitki.mesh.children.slice(1) });
 sahne.add(bocek.mesh);
 
 const kazma = kazmaOlustur({
-  arazi, kamera, yukseklik,
+  arazi, kamera, yukseklik, islak: islak.seviye, // ıslak toprakta ıslanma cephesi ve kazı zorluğu (1.8.3.3b.3)
   degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaret.daireler]),
   kazildiginda: (x, z) => buluntu.kazildi(x, z),
 });

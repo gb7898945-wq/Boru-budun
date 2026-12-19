@@ -1,6 +1,7 @@
 // kazma.js - toprak kazma. Yalnizca kazilan arazi karesi ince izgarayla degistirilir.
 import * as THREE from "three";
 import { bolgeRengi, bolgeAgirliklari } from "./harita.js";
+import { ISLAK_CEPHE, islakCepheDerinligi } from "./islak.js";
 
 const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
 const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
@@ -41,8 +42,9 @@ function profil(i, j) {
 }
 
 // Katmana gore kazi zorlugu: derinlik arttikca her vurusta eklenen derinlik azalir.
-function sertlikCarpani(derinlik, p) {
-  if (derinlik < p[1]) return 1;      // humus ve los: normal hiz
+// (1.8.3.3b.3) Islanma cephesinin ustundeki toprak agirlasir ve kurege yapisir: tam islakken vurus basina %20 daha az (cephe altinda degisim yok).
+function sertlikCarpani(derinlik, p, nem = 0) {
+  if (derinlik < p[1]) return derinlik < islakCepheDerinligi(nem) ? 1 - 0.2 * nem : 1;   // humus ve los: normal hiz (islak yuzeyde biraz yavas)
   if (derinlik < p[3]) return 0.55;   // kil ve ayrismis taban: belirgin yavas
   return 0.25;                        // tas: cok yavas
 }
@@ -118,13 +120,16 @@ vec3 kToprakRengi(vec3 yer, float uzaklik, float derinlik, vec4 sinir, float kir
 }
 `;
 
-export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, kazildiginda = () => {} }) {
+// islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
+export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, kazildiginda = () => {}, islak = () => 0 }) {
   const derinlikler = new Map();   // ince kose -> kazilan derinlik (m)
   const kareler = new Map();       // arazi karesi -> ince ag
   const daireler = [];             // cim maskesi icin
   const grup = new THREE.Group();
   const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, vertexColors: true, roughness: 0.95 });
   // Kazilan yerde cim zemin dokusu yerine kodla uretilen toprak gosterilir.
+  // (1.8.3.3b.3) Islak gorunumu (islak.js) kazilmis toprakta derinlige gore kisitlamak icin: ISLAK_YEREL tanimlanir, shader `islakYerel` yazar.
+  malzeme.defines.ISLAK_YEREL = 1;
   malzeme.onBeforeCompile = (golgeleyici) => {
     // aDerin: kazilan derinlik (m). Ucgen icinde dogrusal degistigi icin dik duvarda da
     // toprak orani her pikselde dogru hesaplanir (cim dokusu duvara uzamaz).
@@ -133,13 +138,19 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
     golgeleyici.fragmentShader = "varying float vDerin; varying vec3 vYer; varying vec4 vSinir; varying float vKirmizi;\n" + TOPRAK_GOLGELENDIRICI +
       golgeleyici.fragmentShader.replace("#include <color_fragment>",
         "#include <color_fragment>\n" +
+        "float islakYerel = 1.0;\n" +
         "if (vDerin > 0.0) {\n" +
+        "  #ifdef USE_FOG\n" +
+        "  float nemK = floor((fogFar + 1.0) * 0.25) / 31.0;\n" +
+        "  float onDerin = " + ISLAK_CEPHE.taban.toFixed(3) + " + " + ISLAK_CEPHE.kalinlik.toFixed(3) + " * nemK;\n" +
+        "  islakYerel = 1.0 - smoothstep(onDerin - " + ISLAK_CEPHE.onYumusak.toFixed(3) + ", onDerin + " + ISLAK_CEPHE.arkaYumusak.toFixed(3) + ", vDerin + (kGurultu(vYer * 7.0) - 0.5) * " + ISLAK_CEPHE.gurultu.toFixed(3) + ");\n" +
+        "  #endif\n" +
         "  float oran = clamp(vDerin / 0.05 * (0.6 + 0.8 * kGurultu(vYer * 40.0)), 0.0, 1.0);\n" +
         "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition), vDerin, vSinir, vKirmizi) * (1.0 - 0.25 * min(1.0, vDerin / 4.0));\n" +
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-8";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-9";
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
@@ -211,6 +222,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
   function kaz(x, z) {
     if (Math.hypot(x, z) > 140) return;
     const degisen = new Set();
+    const nem = islak();
     const bas = (deger) => Math.ceil((deger - YARICAP + BOY / 2) / ADIM);
     const son = (deger) => Math.floor((deger + YARICAP + BOY / 2) / ADIM);
     for (let j = bas(z); j <= son(z); j++) {
@@ -218,7 +230,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         const uzaklik = Math.hypot(-BOY / 2 + i * ADIM - x, -BOY / 2 + j * ADIM - z) / YARICAP;
         if (uzaklik >= 1) continue;
         const mevcut = oku(i, j);
-        const artis = VURUS * sertlikCarpani(mevcut, profil(i, j)) * (1 - uzaklik * uzaklik);
+        const artis = VURUS * sertlikCarpani(mevcut, profil(i, j), nem) * (1 - uzaklik * uzaklik);
         derinlikler.set(j * 4000 + i, Math.min(EN_DERIN, mevcut + artis));
         // Normal komsu koseden hesaplandigi icin komsu kareler de yenilenir.
         for (const di of [-1, 1]) for (const dj of [-1, 1]) {
