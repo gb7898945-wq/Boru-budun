@@ -280,6 +280,7 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `yuzey.js` ek: (1.8.4.3) `yuzeyOlustur({ islak, kar })`: karda yürüme yavaşlar (`KAR_HIZ`), `tur()` "kar" döner. `ayakizi.js` ek: `ayakIziOlustur({ islak, kar, isik })` karda iz (`KAR_IZ`).
 - `kar.js` — (1.8.4.1) kar yağışı: `karOlustur({ olusturucu, kamera, hava, sisRengi, isikGucu })`; `hava.kar()` şiddetini okur; her karede `kar.guncelle(kamera.position, saniye, gecen)` (gokyuzu.guncelle'den sonra).
 - `karortusu.js` — (1.8.4.2a, kar-3: sağlam karma, tane lekeleri; kar-6: kazılmış yerde genel kar bastırılır, çukur duvarında `kazma.js` kar katmanı + kazıdan sonra yağan yeni kar) kar örtüsü: `karKur()` (islakKur'dan sonra) standart malzeme shader parçalarını yamalar; `karOrtusuOlustur({ hava, isikGucu })`; her karede `karOrtusu.guncelle(gecen)` ve `sahne.fog.far = islakKodla(z, islak.seviye(), karOrtusu.seviye())`. Karla kaplanmaması gereken standart malzeme `defines.KAR_YOK = 1` tanımlar.
+- `fps.js` — (fps-2) FPS ve takılma göstergesi: `fpsOlustur()` -> `{ kareBasla(), mantikBitti(), kareBitti(), acikMi() }`; alt ortada yazı (FPS, kare ms, en kötü kare ve JS/çizim ayrımı, takılma sayısı); P tuşu, `?fps=kapali`.
 - `bloom.js` — (1.7.5) ışıma: `bloomOlustur({ olusturucu })` -> `{ ciz(), acikMi(), ayarla(bool) }` (`ciz` ana çizimden ve `ao.ciz()`'den SONRA her karede çağrılır; ekran görüntüsünü kopyalar, parlak yerlerden bulanık ışıma çıkarıp ekrana ekler); sol üstte "Işıma" düğmesi / B tuşu; `BLOOM_AYAR`
 - `ao.js` — (1.7.4) ortam gölgesi: `aoOlustur({ olusturucu, sahne, kamera, arazi, gizle })` -> `{ ciz(), acikMi(), ayarla(bool) }` (`ciz` ana çizimden SONRA her karede çağrılır; derinlik geçişi + kapalılık + yumuşatma + çarpma bindirme), `AO_AYAR`. Sol üstte "AO" düğmesi, O tuşu, `?ao=ac|kapali`. Shader içine ASCII dışı karakter yazılmaz, yorumlar bile ASCII olmalıdır.
 - `renk.js` — (1.7.3) renk ve ton: `renkKur()` (three.js `tonemapping_fragment` ve `tonemapping_pars_fragment` shader parçalarına renk düzeltme ekler; ilk çizimden önce), `renkOlustur({ olusturucu, gunesYonu, isikGucu })` -> `{ guncelle(gecen) }` (gün saatine göre `toneMappingExposure`, vinyet ve film tanesi katmanları; `ana.js` döngüsünde `gokyuzu.guncelle`'den SONRA çağrılır), `RENK_AYAR`, `RENK_ACIK` (`?renk=kapali` ile kapanır). Shader içine ASCII dışı karakter yazılmaz.
@@ -312,6 +313,15 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 ## 6b) FPS güçlendirme kaydı
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
+
+### fps-2 — 19.12.2026: FPS ve takılma göstergesi (`fps.js` YENİ; `ana.js`, `index.html` küçük bağlantılar)
+
+- **Neden:** Tur 1'den sonra kullanıcı telefonda hâlâ takılma bildirdi ve ölçüm için gösterge istedi. Telefon FPS'i bu ortamda ölçülemediği için asıl takılma nedeni göstergeyle bulunacak.
+- **Ne gösterir (alt ortada, dokunmayı engellemez):** `FPS`, ortalama `kare` ms; son 5 sn'nin `en kötü` karesi (ms) ve o karedeki `JS` / `çizim` süresi; 50 ms'yi aşan kare sayısı (`takılma`); anlık `JS` ve `çizim` ms. FPS 30'un altında kırmızımsı, 50'nin altında sarı.
+- **Nasıl okunur:** Kare süresi uzun ama JS ve çizim küçükse yük ekran kartında ya da tarayıcıdadır (çöp toplama, ekran kartı bekleme, AO/bloom/gölgelendirici); JS büyükse oyun mantığındadır (hangi güncelleme olduğu bir sonraki adımda daraltılır); çizim büyükse çizim komutları ya da gölgelendirici derlemesindedir. Takılma yalnız yeni bölgeye girince/yeni hücre yüklenince oluyorsa dünya/döküntü/bitki yüklemesidir.
+- **Açma/kapama:** Varsayılan AÇIK. Masaüstünde P tuşu; adrese `?fps=kapali` eklenirse hiç kurulmaz. Sürüm etiketi `kar-6 / fps-2` (yüklemeyi doğrulamak için).
+- **Teknik:** `fps.js` `fpsOlustur()` -> `{ kareBasla(), mantikBitti(), kareBitti(), acikMi() }`; `ana.js` döngüsünde `kareBasla` en başta, `mantikBitti` render'dan hemen önce, `kareBitti` en sonda. Halka tampon (ayırma yok), yazı 0,5 sn'de bir yenilenir. `index.html` `moduller` listesine `fps` eklendi.
+- **Sınanacaklar (telefon):** Gösterge görünüyor mu ve okunur mu; takılırken "en kötü" ve "takılma" artıyor mu, o anda JS mi çizim mi büyük; durağan dururken ve yürürken FPS; yağmur/kar/AO/ışıma açıkken ve `?ao=kapali`, `?bloom=kapali` ile FPS farkı.
 
 ### Tur 1 — 19.12.2026 (fps-1), kod incelemesi (telefon FPS'i ölçülemedi)
 

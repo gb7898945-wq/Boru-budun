@@ -38,6 +38,7 @@ import { islakKur, islakOlustur, islakKodla } from "./islak.js";
 import { karKur, karOrtusuOlustur } from "./karortusu.js";
 import { camurBagla } from "./camur.js";
 import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
+import { fpsOlustur } from "./fps.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -205,9 +206,11 @@ addEventListener("resize", () => {
 
 const saat = new THREE.Clock();
 const oncekiKonum = new THREE.Vector3();
+const fps = fpsOlustur(); // FPS ve takılma göstergesi (fps-2): alt orta; P tuşu açar/kapatır, ?fps=kapali kurmaz
 
 function dongu() {
   requestAnimationFrame(dongu);
+  fps.kareBasla();
   const gecen = saat.getDelta();
   oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen);
@@ -238,8 +241,10 @@ function dongu() {
   kar.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
   renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
+  fps.mantikBitti(); // oyun mantığı bitti, çizim komutları başlıyor
   olusturucu.render(sahne, kamera);
   ao.ciz(); // ana çizimden SONRA: derinlikten ortam gölgesi hesaplanıp ekrana çarpılır
   bloom.ciz(); // en son: ekran görüntüsündeki parlak yerlerden ışıma çıkarılıp ekrana eklenir
+  fps.kareBitti();
 }
 dongu();
