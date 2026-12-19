@@ -60,8 +60,12 @@ export function islakKur() {
 	if (islakDeger > 0.001) {
 		#ifdef ISLAK_YEREL
 		// Kazilmis toprak (yagmur-9): cok koyu humus ustelle siyaha cokuyordu; koyulasma orani alttan sinirlanir.
+		// yagmur-11: sinir yalniz KAZILMIS piksellerde (islakKazilmis 1); kazma karesinin kazilmamis kismi (islakKazilmis 0) cevre arazisiyle
+		// AYNI formulu kullanir, yoksa kare cevreden acik/kuru kaliyordu.
 		vec3 islakOran = clamp(pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel - 1)})) * ${f(a.carpan)}, vec3(${f(a.kazilmisEnAzOran)}), vec3(1.0));
-		vec3 islakRenk = diffuseColor.rgb * islakOran;
+		vec3 islakRenkKazi = diffuseColor.rgb * islakOran;
+		vec3 islakRenkDogal = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel)})) * ${f(a.carpan)};
+		vec3 islakRenk = mix(islakRenkDogal, islakRenkKazi, islakKazilmis);
 		#else
 		vec3 islakRenk = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel)})) * ${f(a.carpan)};
 		#endif

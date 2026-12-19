@@ -127,7 +127,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
   const kareler = new Map();       // arazi karesi -> ince ag
   const daireler = [];             // cim maskesi icin
   const grup = new THREE.Group();
-  const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, vertexColors: true, roughness: 0.95 });
+  const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, vertexColors: true, roughness: 0.95, metalness: 0.02 });   // metalness arazi ile ayni (yagmur-11)
   // Kazilan yerde cim zemin dokusu yerine kodla uretilen toprak gosterilir.
   // (1.8.3.3b.3) Islak gorunumu (islak.js) kazilmis toprakta derinlige gore kisitlamak icin: ISLAK_YEREL tanimlanir, shader `islakYerel` yazar.
   malzeme.defines.ISLAK_YEREL = 1;
@@ -140,6 +140,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
       golgeleyici.fragmentShader.replace("#include <color_fragment>",
         "#include <color_fragment>\n" +
         "float islakYerel = 1.0;\n" +
+        "float islakKazilmis = clamp(vDerin / 0.05, 0.0, 1.0);\n" +   // yagmur-11: 0 = kazilmamis kisim (cevre arazisiyle ayni islak formul), 1 = kazilmis toprak (islak.js alttan sinirli formul)
         "if (vDerin > 0.0) {\n" +
         "  #ifdef USE_FOG\n" +
         "  float nemK = floor((fogFar + 1.0) * 0.25) / 31.0;\n" +
@@ -151,7 +152,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-10";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-11";
   camurBagla(malzeme);   // onBeforeCompile ve onbellek anahtari yazildiktan SONRA (onlari zincirler); kazma karesine `camur` kose niteligi kareKur'da yazilir
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
