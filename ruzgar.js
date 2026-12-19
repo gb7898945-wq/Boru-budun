@@ -125,6 +125,7 @@ export function ruzgarOlustur() {
   // ---------- YAPRAKLAR ----------
   const yaprakSayisi = dokunmatik ? 22 : 38;
   const yaprakMalzeme = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  yaprakMalzeme.defines.KAR_YOK = 1; // karla kaplanmaz (karortusu.js)
   yaprakMalzeme.onBeforeCompile = (g) => {
     g.fragmentShader = g.fragmentShader.replace("#include <normal_fragment_begin>",
       "#include <normal_fragment_begin>\nnormal = normalize(vNormal);"); // arka yüz karanlık kalmasın

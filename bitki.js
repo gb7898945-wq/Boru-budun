@@ -260,6 +260,7 @@ export function bitkiOlustur({ haritaBoyutu = 300, tasDaireleri = [] } = {}) {
   const yariAlan = haritaBoyutu / 2 - 8;
   const yari = haritaBoyutu / 2;
   const malzeme = new THREE.MeshStandardMaterial({ map: dokuUret(rastgele), alphaTest: 0.45, vertexColors: true, roughness: 0.9 });
+  malzeme.defines.KAR_YOK = 1; // yaprak kartlari karla kaplanmaz (karortusu.js)
   const grup = new THREE.Group();
 
   // Cizim menzilleri (m): calilar uzaktan da secildigi icin daha genis.

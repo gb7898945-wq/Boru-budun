@@ -144,7 +144,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         "float islakKazilmis = clamp(vDerin / 0.05, 0.0, 1.0);\n" +   // yagmur-11: 0 = kazilmamis kisim (cevre arazisiyle ayni islak formul), 1 = kazilmis toprak (islak.js alttan sinirli formul)
         "if (vDerin > 0.0) {\n" +
         "  #ifdef USE_FOG\n" +
-        "  float nemK = floor((fogFar + 1.0) * 0.25) / 31.0;\n" +
+        "  float nemK = mod(floor((fogFar + 1.0) * 0.25), 32.0) / 31.0;\n" +
         "  float onDerin = " + ISLAK_CEPHE.taban.toFixed(3) + " + " + ISLAK_CEPHE.kalinlik.toFixed(3) + " * nemK;\n" +
         "  islakYerel = 1.0 - smoothstep(onDerin - " + ISLAK_CEPHE.onYumusak.toFixed(3) + ", onDerin + " + ISLAK_CEPHE.arkaYumusak.toFixed(3) + ", vDerin + (kGurultu(vYer * 7.0) - 0.5) * " + ISLAK_CEPHE.gurultu.toFixed(3) + ");\n" +
         "  #endif\n" +

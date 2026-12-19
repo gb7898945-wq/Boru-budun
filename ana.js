@@ -35,6 +35,7 @@ import { yagmurOlustur } from "./yagmur.js";
 import { karOlustur } from "./kar.js";
 import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
+import { karKur, karOrtusuOlustur } from "./karortusu.js";
 import { camurBagla } from "./camur.js";
 import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
 
@@ -47,6 +48,7 @@ sisKur();
 golgeKur(); // gölge solması (1.7.2); ilk çizimden önce
 renkKur(); // renk düzeltme (1.7.3); ilk çizimden önce
 islakKur(); // ıslak görünüm (1.8.3.3): standart malzeme shader parçalarını yamalar; ilk çizimden önce
+karKur(); // kar örtüsü görünümü (1.8.4.2): islakKur'dan SONRA (onun boyadığı rengin üstüne biner); ilk çizimden önce
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -101,6 +103,8 @@ sahne.add(gokyuzu.mesh);
 
 // Islaklık (1.8.3.3): yağmurda artar, dinince yavaşça kurur; görünümü shader'lar `fog.far` üzerinden okur (islak.js).
 const islak = islakOlustur({ hava, isikGucu: gokyuzu.isikGucu });
+// Kar örtüsü (1.8.4.2): kar yağarken zemin yavaşça beyazlar, dinince çok yavaş erir; görünümü shader'lar `fog.far` üzerinden okur (karortusu.js).
+const karOrtusu = karOrtusuOlustur({ hava, isikGucu: gokyuzu.isikGucu });
 // Su birikintileri (1.8.3.5): uzun yağmurda alçak düz yerlerde dolar, dinince güneşle çekilir (birikinti.js).
 const birikinti = birikintiOlustur({ hava, islak, isikGucu: gokyuzu.isikGucu });
 
@@ -226,8 +230,9 @@ function dongu() {
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
   islak.guncelle(gecen);
+  karOrtusu.guncelle(gecen);
   birikinti.guncelle(gecen);
-  sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
+  sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
   yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   sicrama.guncelle(kamera.position, saat.elapsedTime, gecen); // yagmur.guncelle'den sonra: renk yenilenmiş olmalı
   kar.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı

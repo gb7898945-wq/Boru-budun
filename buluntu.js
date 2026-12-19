@@ -108,11 +108,13 @@ function malzemeAl(ad) {
       map: dokuAl(ad), roughness: ad === "komur" ? 0.6 : 0.92,
       side: ad === "comlek" ? THREE.DoubleSide : THREE.FrontSide,
     });
+    malzemeler[ad].defines.KAR_YOK = 1; // kazilinca cikan buluntu karla kaplanmaz (karortusu.js)
   }
   return malzemeler[ad];
 }
 // Göz çukuru gibi koyu yerler için
 const KOYU = new THREE.MeshStandardMaterial({ color: 0x17110c, roughness: 1 });
+KOYU.defines.KAR_YOK = 1;
 
 function golgele(kap) {
   kap.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });

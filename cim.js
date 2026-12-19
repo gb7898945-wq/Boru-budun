@@ -268,6 +268,7 @@ export function cimOlustur({
     side: THREE.DoubleSide,
   });
 
+  malzeme.defines.KAR_YOK = 1; // ot karla kaplanmaz; kara gomulmesi 1.8.4.2b'de (karortusu.js)
   malzeme.onBeforeCompile = (golgelendirici) => {
     Object.assign(golgelendirici.uniforms, uniformlar);
 

@@ -152,6 +152,7 @@ export function bocekOlustur({ haritaBoyutu = 300, cicekler = [] } = {}) {
     for (let i = 0; i < renkBasina; i++) faz.setX(i, rasgele(0, Math.PI * 2));
     geometri.setAttribute("faz", faz);
     const malzeme = new THREE.MeshStandardMaterial({ map: harita, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+    malzeme.defines.KAR_YOK = 1; // karla kaplanmaz (karortusu.js)
     cirpmaYamasi(malzeme, zamanDegeri);
     const mesh = ornekMesh(geometri, malzeme, renkBasina);
     mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
@@ -174,7 +175,7 @@ export function bocekOlustur({ haritaBoyutu = 300, cicekler = [] } = {}) {
   });
   const cekirgeler = Array.from({ length: dokunmatik ? 12 : 25 }, () => ({ konum: null }));
   const cekirgeMesh = ornekMesh(cekirgeGeometrisi(),
-    new THREE.MeshStandardMaterial({ map: cekirgeDokusu, roughness: 0.75 }), cekirgeler.length);
+    (() => { const m = new THREE.MeshStandardMaterial({ map: cekirgeDokusu, roughness: 0.75 }); m.defines.KAR_YOK = 1; return m; })(), cekirgeler.length);
   grup.add(cekirgeMesh);
 
   let oncekiZaman = 0;

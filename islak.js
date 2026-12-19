@@ -34,9 +34,12 @@ export const ISLAK_CEPHE = { taban: 0.1, kalinlik: 0.45, onYumusak: 0.12, arkaYu
 export const islakCepheDerinligi = (seviye) => ISLAK_CEPHE.taban + ISLAK_CEPHE.kalinlik * seviye;
 
 export const ISLAK_KADEME = 31; // ıslaklığın paketlendiği kademe sayısı (fog.far içinde)
-// ana.js her karede: sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye())
-export function islakKodla(gunesZ, seviye) {
-  return gunesZ + 4 * Math.round(Math.min(1, Math.max(0, seviye)) * ISLAK_KADEME);
+export const ISLAK_KADEME_SAYISI = ISLAK_KADEME; // karortusu.js için ad
+export const KAR_KADEME = 127; // kar örtüsünün paketlendiği kademe sayısı (1.8.4.2): toplam kademe = ıslaklık (0-31) + 32 x kar (0-127)
+// ana.js her karede: sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye())
+export function islakKodla(gunesZ, seviye, kar = 0) {
+  const sinir = (v) => Math.min(1, Math.max(0, v));
+  return gunesZ + 4 * (Math.round(sinir(seviye) * ISLAK_KADEME) + (ISLAK_KADEME + 1) * Math.round(sinir(kar) * KAR_KADEME));
 }
 
 const f = (sayi) => sayi.toFixed(5);
@@ -49,7 +52,7 @@ export function islakKur() {
     console.warn("islak.js: three.js shader parcalari beklenen bicimde degil, islak gorunum eklenmedi.");
     return;
   }
-  const islakDeger = `floor((fogFar + 1.0) * 0.25) / ${f(ISLAK_KADEME)}`;
+  const islakDeger = `mod(floor((fogFar + 1.0) * 0.25), ${f(ISLAK_KADEME + 1)}) / ${f(ISLAK_KADEME)}`;   // kar kademesi (1.8.4.2) ustte paketli: yalniz alt 32 kademe islaklik
   parca.alphamap_fragment += /* glsl */ `
 #ifdef USE_FOG
 	// Islak gorunum (islak.js): renk koyulur ve doygunlasir
