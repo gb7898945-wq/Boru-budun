@@ -34,6 +34,7 @@ import { havaOlustur } from "./hava.js";
 import { yagmurOlustur } from "./yagmur.js";
 import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
+import { camurBagla } from "./camur.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -125,6 +126,7 @@ sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
 const tesviyeDokusu = tesviyeDokusuOlustur(); // yapı zeminlerinin ince ayrıntısı (tas.araziyeBagla'dan sonra)
 tesviyeDokusu.baglan(arazi);
+camurBagla(arazi.material); // ıslak killi zeminde çamur (1.8.3.4): tas.araziyeBagla ve tesviyeDokusu.baglan'dan SONRA (onların kodunu zincirler); uzak parçalar için dunya.js kendi malzemesine bağlar
 
 // İşaret koyma (1.6.9): kazık / taş yığını; çim, bitki ve döküntü bu işaretlerin altından kalkar.
 const isaret = isaretOlustur({ degisince: () => cim.engelAyarla([...tas.daireler, ...kalinti.daireler, ...isaret.daireler]) });

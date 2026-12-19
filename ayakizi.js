@@ -3,12 +3,15 @@
 // Dış resim yok: iz şekli köşe rengi/saydamlığıyla koddan üretilir.
 // (1.8.3.3b.2) Islak zeminde iz daha belirgin ve daha kalıcıdır: ıslaklık (islak.js, 0-1) izin doğduğu anda okunur; çimde bile iz kalır
 // (güç +0,22), iz biraz daha geniş (çamur yayılır, en çok +%15) ve iki kat uzun yaşar. Kuru zemindeki davranış aynen korunur.
+// (1.8.3.4) Çamurda (camur.js) iz daha güçlü (+0,45), %12 daha geniş ve 1,2 kat daha uzun yaşar. Çamurdan çıkınca ayakkabıya yapışan çamur
+// (`camurBulasma`, her adımda %70'i kalır) çimde ve kuru zeminde bile birkaç adım aynı izi bırakır, her adımda soluklaşır.
 // Kullanım: const izler = ayakIziOlustur({ islak: islak.seviye }); sahne.add(izler.mesh);
 //           her karede: izler.guncelle(kamera.position, saniye);
 
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
 import { tesviyeAgirligi } from "./tesviye.js";
+import { camurSeviyesi } from "./camur.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const KAPASITE = 140;      // aynı anda en çok iz
@@ -16,6 +19,7 @@ const OMUR = 50;           // saniye: iz bu sürede tamamen silinir
 const ADIM = 0.8;          // iki iz arası yürüme mesafesi (m)
 const YAN = 0.13;          // sağ-sol ayak ayrımı (m)
 const ISLAK_IZ = { guc: 0.22, genislik: 0.15, omur: 1.0 }; // tam ıslakken: ek güç, ek genişlik oranı, ek ömür oranı (ömür x2)
+const CAMUR_IZ = { guc: 0.45, genislik: 0.12, omur: 0.2, azalma: 0.7 }; // tam çamurda ek güç/genişlik/ömür; ayakkabıdaki çamur her adımda bu kadar kalır
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
 // Tek ayak: ön taban + topuk. İleri yön +X. Saydamlık merkezde yüksek, kenarda sıfır.
@@ -82,6 +86,7 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
 
   const kayitlar = []; // { matris, dogum, guc }
   let sayac = 0, sagAyak = false, katedilen = 0, sonX = null, sonZ = null;
+  let camurBulasma = 0; // ayakkabıya yapışmış çamur (0-1)
   const bolge = {};
   const egim = new THREE.Quaternion(), don = new THREE.Quaternion();
   const m = new THREE.Matrix4(), konum = new THREE.Vector3(), olcek = new THREE.Vector3(1, 1, 1);
@@ -91,7 +96,13 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
     // Yer sertliği: çıplak toprak ve patikada belirgin, çimde belli belirsiz, çakılda silik.
     bolgeAgirliklari(x, z, bolge);
     const nem = islak();
-    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + ISLAK_IZ.guc * nem);
+    // Çamur: basılan yerdeki çamur oranı; çamurdan çıkınca ayakkabıdaki çamur her adımda azalır ve izi sürer
+    const camur = camurSeviyesi(x, z, nem);
+    if (camur > 0.25) camurBulasma = Math.max(camurBulasma, Math.min(1, 0.5 + 0.5 * camur));
+    else camurBulasma *= CAMUR_IZ.azalma;
+    if (camurBulasma < 0.04) camurBulasma = 0;
+    const camurEtki = Math.max(camur, camurBulasma);
+    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + ISLAK_IZ.guc * nem + CAMUR_IZ.guc * camurEtki);
     if (guc < 0.15) return;
     const yan = sagAyak ? 1 : -1;
     sagAyak = !sagAyak;
@@ -102,8 +113,8 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
     // Ayak boyu biraz değişir; sağ ayak hafif dışa bakar.
     const boy = 0.95 + Math.random() * 0.15;
     konum.set(px, y, pz);
-    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy * (1 + 0.05 * nem), 1, boy * (1 + ISLAK_IZ.genislik * nem)));
-    const kayit = { matris, dogum: simdi, guc, omur: OMUR * (1 + ISLAK_IZ.omur * nem) };
+    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy * (1 + 0.05 * nem), 1, boy * (1 + ISLAK_IZ.genislik * nem + CAMUR_IZ.genislik * camurEtki)));
+    const kayit = { matris, dogum: simdi, guc, omur: OMUR * (1 + ISLAK_IZ.omur * nem) * (1 + CAMUR_IZ.omur * camurEtki) };
     if (kayitlar.length < KAPASITE) kayitlar.push(kayit); else kayitlar[sayac % KAPASITE] = kayit;
     sayac++;
   }

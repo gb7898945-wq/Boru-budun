@@ -134,15 +134,25 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
   return hedef;
 }
 
+// Çamura yatkınlık (0-1; 1.8.3.4): yağmurdan bağımsız, zeminin ne kadar killi/çiğnenmiş olduğu. Çıplak toprak, patika, oba çevresinin çiğnenmiş
+// yeri ve yapı tabanı çamurlaşır; kuru bozkır az, çayır hiç; çakıl su süzdüğü için çok az. Girdiler bölge/yol/yaşam/tesviye ağırlıklarıdır.
+export function camurYatkinligi(bolge, yol, yasam, tesviye) {
+  const y = 0.95 * bolge.ciplak + 0.25 * bolge.kuru + 0.9 * yol + 0.6 * yasam + 0.9 * tesviye;
+  return Math.min(1, y) * (1 - 0.7 * bolge.cakil);
+}
+
 // (x,z) için köşe/zemin rengi (doğrusal renk uzayı, doku düzeltmesi dahil). hedef: THREE.Color
-export function bolgeRengi(x, z, hedef) {
+// camurHedef (isteğe bağlı, { yatkinlik }): aynı ağırlıklardan çamura yatkınlık da yazılır (arazi ve uzak parçalar köşe niteliği olarak kullanır).
+export function bolgeRengi(x, z, hedef, camurHedef) {
   const a = bolgeAgirliklari(x, z, bolgeGecici);
+  const yasam = yasamAgirligi(x, z), yol = yolAgirligi(x, z), tesviye = tesviyeAgirligi(x, z);
   hedef.copy(RENK_CAYIR).lerp(RENK_KURU, a.kuru).lerp(RENK_CIPLAK, a.ciplak).lerp(RENK_CAKIL, a.cakil);
   const degisim = 0.88 + 0.24 * katmanliGurultu(x * 0.05 + 5.5, z * 0.05 - 8.2, 2);
-  hedef.lerp(RENK_CIGNENMIS, 0.8 * yasamAgirligi(x, z));
-  hedef.lerp(RENK_YOL, 0.92 * yolAgirligi(x, z));
-  hedef.lerp(RENK_TESVIYE, 0.8 * tesviyeAgirligi(x, z));
+  hedef.lerp(RENK_CIGNENMIS, 0.8 * yasam);
+  hedef.lerp(RENK_YOL, 0.92 * yol);
+  hedef.lerp(RENK_TESVIYE, 0.8 * tesviye);
   hedef.lerp(RENK_ALT_TOPRAK, 0.7 * tesviyeAltToprak(x, z));
+  if (camurHedef) camurHedef.yatkinlik = camurYatkinligi(a, yol, yasam, tesviye);
   return hedef.multiplyScalar(degisim * DOKU_DUZELTME);
 }
 
@@ -207,14 +217,18 @@ export function araziOlustur({ genislik = 300, derinlik = 300, segment = 160 } =
 
   // Bölge renkleri köşe rengi olarak yazılır (çayır / kuru bozkır / çıplak toprak / çakıl).
   const renkler = new Float32Array(pozisyon.count * 3);
+  const camurlar = new Float32Array(pozisyon.count); // çamura yatkınlık (1.8.3.4; camur.js okur)
   const gecici = new THREE.Color();
+  const camurSonuc = { yatkinlik: 0 };
   for (let i = 0; i < pozisyon.count; i++) {
-    bolgeRengi(pozisyon.getX(i), pozisyon.getZ(i), gecici);
+    bolgeRengi(pozisyon.getX(i), pozisyon.getZ(i), gecici, camurSonuc);
     renkler[i * 3] = gecici.r;
     renkler[i * 3 + 1] = gecici.g;
     renkler[i * 3 + 2] = gecici.b;
+    camurlar[i] = camurSonuc.yatkinlik;
   }
   geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
+  geometri.setAttribute("camur", new THREE.BufferAttribute(camurlar, 1));
 
   const malzeme = new THREE.MeshStandardMaterial({
     map: araziDokusuUret(),

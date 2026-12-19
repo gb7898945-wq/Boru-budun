@@ -3,6 +3,7 @@
 // merkez araziyle ayni oldugu icin ek yerinde yarik ya da kayma olmaz.
 import * as THREE from "three";
 import { yukseklik, bolgeRengi } from "./harita.js";
+import { camurBagla } from "./camur.js"; // 1.8.3.4: ıslak killi zeminde çamur (köşe niteliği `camur` + ekran kartı kodu)
 
 const PARCA = 150;          // parca kenari (m)
 const BOLME = 80;           // 150 / 80 = 1.875 m, merkez araziyle ayni
@@ -19,6 +20,8 @@ function parcaOlustur(sutun, satir, malzeme) {
   const normal = geometri.attributes.normal;
   const uv = geometri.attributes.uv;
   const renkler = new Float32Array(konum.count * 3);
+  const camurlar = new Float32Array(konum.count);
+  const camurSonuc = { yatkinlik: 0 };
   const renk = new THREE.Color();
   const egim = new THREE.Vector3();
   const adim = PARCA / BOLME;
@@ -34,10 +37,12 @@ function parcaOlustur(sutun, satir, malzeme) {
     ).normalize();
     normal.setXYZ(i, egim.x, egim.y, egim.z);
     uv.setXY(i, x / MERKEZ_BOYU + 0.5, 0.5 - z / MERKEZ_BOYU);
-    bolgeRengi(x, z, renk);
+    bolgeRengi(x, z, renk, camurSonuc);
     renk.toArray(renkler, i * 3);
+    camurlar[i] = camurSonuc.yatkinlik;
   }
   geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
+  geometri.setAttribute("camur", new THREE.BufferAttribute(camurlar, 1));
   geometri.computeBoundingSphere();
 
   const ag = new THREE.Mesh(geometri, malzeme);
@@ -51,6 +56,7 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
   const malzeme = new THREE.MeshStandardMaterial({
     map: arazi.material.map, vertexColors: true, roughness: 0.95, metalness: 0.02,
   });
+  camurBagla(malzeme);
   const parcalar = new Map();   // "sutun,satir" -> ag
 
   // Parcanin en yakin noktasinin oyuncuya uzakligi.

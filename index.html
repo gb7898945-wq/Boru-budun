@@ -21,7 +21,7 @@
   <div id="yukleniyorNot"></div>
   <div id="yukleniyorHata"></div>
 </div>
-<div style="position:fixed;left:8px;bottom:8px;color:#fff;font:12px system-ui,sans-serif;opacity:.7;pointer-events:none;z-index:11">sürüm: yagmur-6</div>
+<div style="position:fixed;left:8px;bottom:8px;color:#fff;font:12px system-ui,sans-serif;opacity:.7;pointer-events:none;z-index:11">sürüm: yagmur-8</div>
 <!--
   Onbellek sorunu cozumu: her acilista dosyalara "?v=<zaman>" eklenir, boylece tarayici
   eski kopyayi kullanamaz. Yeni bir .js dosyasi eklenirse adini asagidaki "moduller" listesine yaz.
@@ -44,7 +44,7 @@
   setTimeout(() => { if (document.getElementById("yukleniyor") && hataKutusu.style.display !== "block") notKutusu.textContent = "İlk açılış telefonda 30–60 saniye sürebilir, bekle…"; }, 8000);
 
   const surum = Date.now();
-  const moduller = ["harita", "tesviye", "tesviyedoku", "isaret", "patika", "yerler", "yasam", "yasamortak", "kul", "tezek", "yasamizi", "kontrol", "cim", "bitki", "tas", "bocek", "kazma", "dunya", "gokyuzu", "sis", "golge", "renk", "ao", "bloom", "hava", "yagmur", "sicrama", "islak", "dokuntu", "ayakizi", "ruzgar", "kalinti", "yuzey", "buluntu", "bolgeler", "pusula", "minharita"];
+  const moduller = ["harita", "tesviye", "tesviyedoku", "isaret", "patika", "yerler", "yasam", "yasamortak", "kul", "tezek", "yasamizi", "kontrol", "cim", "bitki", "tas", "bocek", "kazma", "dunya", "gokyuzu", "sis", "golge", "renk", "ao", "bloom", "hava", "yagmur", "sicrama", "islak", "camur", "dokuntu", "ayakizi", "ruzgar", "kalinti", "yuzey", "buluntu", "bolgeler", "pusula", "minharita"];
   const eslemeler = { three: "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
     "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js" };

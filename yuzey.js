@@ -4,18 +4,22 @@
 // Ses dosyası yok: her yüzeyin adım sesi, gürültüden kodla üretilir.
 // (1.8.3.3b.1) Islak zeminde yürüme yavaşlar: ıslaklık (islak.js, 0-1) arttıkça hız çarpanı ISLAK_HIZ'a doğru iner; en çok killi/çıplak toprak
 // ve patika yavaşlar (çamurlaşır), çakıl en az. Ses bu turda değişmedi (sesler sonra dosyayla değişecek).
+// (1.8.3.4) Çamurda (camur.js: ıslak + killi/çiğnenmiş zemin) ek yavaşlama: çamur oranı x CAMUR_HIZ (en çok %15), yukarıdakinin üstüne biner.
 //
 // Kullanım (ana.js içinde):
 //   const yuzey = yuzeyOlustur({ islak: islak.seviye });
 //   kontrolOlustur(kamera, alan, yukseklik, { hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
-import { bolgeAgirliklari, yolAgirligi } from "./harita.js";
+import { bolgeAgirliklari, yolAgirligi, camurYatkinligi } from "./harita.js";
 import { tesviyeAgirligi } from "./tesviye.js";
+import { yasamAgirligi } from "./yasam.js";
+import { camurOrani, CAMUR_AYAR } from "./camur.js";
 
 // Hız çarpanları (1 = normal). Rahatça ayarlanabilir.
 const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, yol: 1.1 };
 // Tam ıslakken bu yüzeyin hız çarpanının ne ile çarpılacağı (1 = değişmez). Rahatça ayarlanabilir.
 const ISLAK_HIZ = { cayir: 0.94, kuru: 0.93, ciplak: 0.8, cakil: 0.97, yol: 0.82 };
+const CAMUR_HIZ = 0.15; // tam çamurda hızın ek olarak ne kadar düşeceği (oran)
 
 const rnd = () => Math.random() * 2 - 1;
 
@@ -72,7 +76,8 @@ export function yuzeyOlustur({ islak = () => 0 } = {}) {
   // Yumuşak geçişli hız çarpanı (zemin rengi karışımıyla aynı sırada karışır).
   function hizCarpani(x, z) {
     const a = bolgeAgirliklari(x, z, gecici);
-    const yol = Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z));
+    const yolHam = yolAgirligi(x, z), tesviye = tesviyeAgirligi(x, z);
+    const yol = Math.max(yolHam, tesviye);
     // Kuru hız ve tam ıslak çarpan aynı ağırlıklarla karışır; ıslaklık ikisi arasında yumuşakça geçer
     const karisim = (t) => {
       let c = t.cayir;
@@ -84,7 +89,11 @@ export function yuzeyOlustur({ islak = () => 0 } = {}) {
     };
     const kuru = karisim(HIZ);
     const nem = islak();
-    return nem > 0.001 ? kuru * (1 + (karisim(ISLAK_HIZ) - 1) * nem) : kuru;
+    if (nem <= 0.001) return kuru;
+    const hiz = kuru * (1 + (karisim(ISLAK_HIZ) - 1) * nem);
+    if (nem <= CAMUR_AYAR.islakBasi) return hiz;
+    // Çamur (1.8.3.4): ıslak + killi/çiğnenmiş zeminde ek yavaşlama
+    return hiz * (1 - CAMUR_HIZ * camurOrani(camurYatkinligi(a, yolHam, yasamAgirligi(x, z), tesviye), nem));
   }
 
   function sesleriHazirla(ad) {
