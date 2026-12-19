@@ -1,5 +1,6 @@
 // karortusu.js — KAR ÖRTÜSÜ (aşama 1.8.4.2a: zemin, taş, döküntü ve diğer standart malzemeler; ot 1.8.4.2b'de)
 // kar-3: (1) yatay çizgi/şerit sorunu giderildi (sağlam karma + dönük katmanlar); (2) başlangıç yuvarlak tane lekeleri; (3) çukurlar (alçak yer ve kazılmış çukur) önce ve daha çok dolar; kazılmış çukur artık karsız değil.
+// kar-6 (1.8.4.4): kazilan yerde (ISLAK_YEREL tanimli malzeme = kazma.js) genel kar yamasi bastirilir (vDerin); yerine cukur duvarinda kazma.js'in kar katmani (kazmaKarK) ve cukur tabaninda kazidan SONRA yagan yeni kar (vKarSev) gelir. Eski "cukur kendiliginden kar ile dolar" (karKazi) kaldirildi.
 // Tek bir sayı vardır: kar örtüsü seviyesi (0 yok, 1 tam kapalı). Kar yağarken yavaşça artar (sağanakta 180 sn'de boştan doluya),
 // yağış dinince çok yavaş erir (900 sn; güneşte ~2 kat hızlı, gecede ~2 kat yavaş; yağmur altında 3 kat hızlı).
 // Görünüm: islak.js ile aynı kalıp. Sahnedeki TÜM standart malzemelerin (arazi, taş, döküntü, kül/tezek, kalıntı, işaret...) shader parçaları
@@ -108,6 +109,10 @@ ${kosul}
 	// Kar ortusu (karortusu.js, kar-3): fogFar icinden cozulen seviye, yuzeyin yukari bakisi, cukurluk ve dunya konumuyla boyar
 	float karToplam = floor((fogFar + 1.0) * 0.25);
 	float karSeviye = floor(karToplam / ${f(ISLAK_KADEME_SAYISI + 1)}) / ${f(KAR_KADEME)};
+	float karKazmaMaske = 0.0;
+	#ifdef ISLAK_YEREL
+	karKazmaMaske = clamp(vDerin / 0.05, 0.0, 1.0);
+	#endif
 	float karKatsayi = 0.0;
 	if (karSeviye > 0.002) {
 		#ifdef FLAT_SHADED
@@ -129,24 +134,32 @@ ${kosul}
 		float karTutma = smoothstep(0.35, 0.85, karYuz);
 		// Cukurluk: alcak yerde (vBirik.x, harita.js) ve kazilmis cukurda (vDerin) kar once ve daha cok birikir; tepecikte az.
 		float karCukur = 0.0;
-		float karKazi = 0.0;
 		#ifdef KAR_BIRIK
 		karCukur = clamp(vBirik.x / 0.45, -0.6, 1.0);
 		#endif
-		#ifdef ISLAK_YEREL
-		karKazi = clamp(vDerin / 0.3, 0.0, 1.0);
-		karCukur = max(karCukur, karKazi);
-		#endif
-		float karDerin = karSeviye * 1.3 - (1.0 - karTutma) * 0.75 + (karGur - 0.5) * 0.55 + karCukur * 0.16 + karKazi * 0.26;
+		float karDerin = karSeviye * 1.3 - (1.0 - karTutma) * 0.75 + (karGur - 0.5) * 0.55 + karCukur * 0.16;
 		float karYama = smoothstep(0.13, 0.21, karDerin);
 		// Baslangic: yagan tanelerin yuvarlak kucuk lekeleri (7 cm ve 18 cm), seviye ve cukurlukla artar; uzakta ortalama kapsama
 		float karYog = clamp((karSeviye * 2.6 + max(karCukur, 0.0) * 0.12) * (0.35 + 0.65 * karTutma), 0.0, 1.0);
 		float karLeke = max(karTane(karD1 * karKonum.xz * 14.0, karYog), 0.8 * karTane(karD3 * karKonum.xz * 5.5 + 7.0, karYog));
 		karLeke = mix(karYog * 0.30, karLeke, karIncelik);
-		karKatsayi = max(karYama, karLeke) * smoothstep(0.1, 0.4, karYuz);
+		karKatsayi = max(karYama, karLeke) * smoothstep(0.1, 0.4, karYuz) * (1.0 - karKazmaMaske);
+		#ifdef ISLAK_YEREL
+		// kar-6: kazilmis cukurun tabanina, kazidan sonra yagan yeni kar (kalinlik m); yalniz yukari bakan yuzeyde
+		float karYeniM = ${f(KAR_ORTU_AYAR.kalinlik)} * clamp((karSeviye - vKarSev) * 1.6, 0.0, 1.0);
+		karKatsayi = max(karKatsayi, smoothstep(0.003, 0.03, karYeniM) * karTutma * karKazmaMaske);
+		#endif
 		vec3 karRenk = vec3(0.72, 0.76, 0.82) * (0.93 + 0.07 * karGurultu(karD2 * karKonum.xz * 14.0 + 1.7));
 		diffuseColor.rgb = mix(diffuseColor.rgb, karRenk, karKatsayi);
 	}
+	#ifdef ISLAK_YEREL
+	// kar-6 (1.8.4.4): cukur duvarindaki kar katmani (kazma.js kazmaKarK, kalinlik kazi aninda kaydedilir); seviye 0 olsa da kalir
+	{
+		float karKazmaK = kazmaKarK * karKazmaMaske;
+		diffuseColor.rgb = mix(diffuseColor.rgb, kazmaKarRenk, karKazmaK);
+		karKatsayi = max(karKatsayi, karKazmaK);
+	}
+	#endif
 #endif
 `;
 
