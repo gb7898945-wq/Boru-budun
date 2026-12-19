@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { yolAgirligi as planYolAgirligi, yolDaireleri as planYolDaireleri } from "./patika.js";
+import { yasamAgirligi, yasamDaireleri } from "./yasam.js";
 
 function tohumluRastgele(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -64,6 +65,7 @@ const RENK_CAYIR = renkOlustur(84, 100, 44);
 const RENK_KURU = renkOlustur(150, 134, 80);
 const RENK_CIPLAK = renkOlustur(124, 94, 64);
 const RENK_CAKIL = renkOlustur(136, 130, 120);
+const RENK_CIGNENMIS = renkOlustur(112, 92, 62); // oba çevresinde ezilmiş, sertleşmiş, tezekli toprak (1.6.7)
 // Zemin dokusu nötr (ortalama ~0.69 doğrusal parlaklık) olduğu için köşe rengi bununla bölünür.
 const DOKU_DUZELTME = 1 / 0.69;
 
@@ -98,14 +100,15 @@ export function yolAgirligi(x, z) {
   return Math.max(anaYolAgirligi(x, z), planYolAgirligi(x, z));
 }
 
-// Verilen kare pencereden geçen yol boyunca daireler (çimi yoldan uzak tutmak için): ana yollar + patika ağı.
+// Verilen kare pencereden geçen yol boyunca daireler (çimi yoldan uzak tutmak için): ana yollar + patika ağı
+// + oba çevresindeki çiğnenmiş çimsiz yamalar ve kül/tezek yığınlarının altı (yasam.js, 1.6.7).
 export function yolDaireleri(x0, z0, boy) {
   const daireler = [];
   for (let t = 0; t <= boy; t += 0.6) {
     daireler.push({ x: x0 + t, z: kivrim1(x0 + t), yaricap: 1.3 });
     daireler.push({ x: kivrim2(z0 + t), z: z0 + t, yaricap: 1.3 });
   }
-  return [...daireler, ...planYolDaireleri(x0, z0, boy)];
+  return [...daireler, ...planYolDaireleri(x0, z0, boy), ...yasamDaireleri(x0, z0, boy)];
 }
 
 // (x,z) için kuru bozkır / çıplak toprak / çakıl ağırlıkları (0-1). Kalan yer çayırdır.
@@ -126,6 +129,7 @@ export function bolgeRengi(x, z, hedef) {
   const a = bolgeAgirliklari(x, z, bolgeGecici);
   hedef.copy(RENK_CAYIR).lerp(RENK_KURU, a.kuru).lerp(RENK_CIPLAK, a.ciplak).lerp(RENK_CAKIL, a.cakil);
   const degisim = 0.88 + 0.24 * katmanliGurultu(x * 0.05 + 5.5, z * 0.05 - 8.2, 2);
+  hedef.lerp(RENK_CIGNENMIS, 0.8 * yasamAgirligi(x, z));
   hedef.lerp(RENK_YOL, 0.92 * yolAgirligi(x, z));
   return hedef.multiplyScalar(degisim * DOKU_DUZELTME);
 }

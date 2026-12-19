@@ -18,6 +18,7 @@ import { ayakIziOlustur } from "./ayakizi.js";
 import { yuzeyOlustur } from "./yuzey.js";
 import { ruzgarOlustur } from "./ruzgar.js";
 import { kalintiOlustur } from "./kalinti.js";
+import { yasamIziOlustur } from "./yasamizi.js";
 import { bolgelerOlustur } from "./bolgeler.js";
 import { pusulaOlustur } from "./pusula.js";
 import { miniHaritaOlustur } from "./minharita.js";
@@ -96,6 +97,9 @@ sahne.add(cim.mesh);
 const kalinti = kalintiOlustur();
 sahne.add(kalinti.mesh);
 
+const yasamIzi = yasamIziOlustur();
+sahne.add(yasamIzi.mesh);
+
 const tas = tasOlustur();
 sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
@@ -154,7 +158,7 @@ function dongu() {
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70)));
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70)));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
   bolgeler.guncelle(kamera.position, gecen);
   pusula.guncelle(kamera, gecen);
