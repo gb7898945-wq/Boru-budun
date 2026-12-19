@@ -153,7 +153,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-12";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-13";
   birikintiBagla(malzeme);   // zincirlenir (sirasi onemsiz); kazma karesine `birik` kose niteligi kareKur'da yazilir
   camurBagla(malzeme);   // onBeforeCompile ve onbellek anahtari yazildiktan SONRA (onlari zincirler); kazma karesine `camur` kose niteligi kareKur'da yazilir
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
@@ -209,7 +209,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         bolgeRengi(x, z, renk, camurSonuc);   // kazilmamis kisim cevresiyle ayni bolge rengi ve camur yatkinligi
         camurlar.push(camurSonuc.yatkinlik * (1 - Math.min(1, oku(i, j) / 0.05)));   // kazilmis toprakta camur yok (cukur kendi toprak kuralini izler)
         renkler.push(renk.r, renk.g, renk.b);
-        // su birikintisi (1.8.3.5): kaba arazinin `birik` niteligi ayni ucgen kuraliyla ince koseye tasinir; kazilmis toprakta su birikmez
+        // su birikintisi (1.8.3.5): kaba arazinin `birik` niteligi ayni ucgen kuraliyla ince koseye tasinir; kazilmis cukurun suyu birikinti.js'te vDerin'den hesaplanir (yagmur-13)
         const kazilmamis = 1 - Math.min(1, oku(i, j) / 0.05);
         birikler.push(ara(birikKaba, 0, ix, iz, u, v, 2) * kazilmamis, ara(birikKaba, 1, ix, iz, u, v, 2));
         if (s < INCE && t < INCE) {

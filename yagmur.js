@@ -49,6 +49,12 @@ void main() {
   vec3 p = aBaz * uKutu;
   p.y -= uDusme * hizK;
   p.xz += uSurukle;
+  // Her damla kutunun tepesinden yeniden basladiginda YENI bir yatay konum secer (ayni dikey cizgide tekrar tekrar dusmez).
+  // Tur sayisi, asagidaki mod() sarmasinin ayni sinirindan sayilir: konum degisimi kutunun gorunmeyen (solmus) ucunda olur.
+  float tur = floor((p.y - uKamera.y) / uKutu.y);
+  vec2 turTohum = vec2(tur + aRast.x * 53.0, aBaz.x * 127.1 + aBaz.z * 311.7);
+  vec2 turRast = fract(sin(vec2(dot(turTohum, vec2(12.9898, 78.233)), dot(turTohum, vec2(39.3460, 11.135)))) * 43758.5453);
+  p.xz += turRast * uKutu.xz;
   // Kutu dunyada sabit ve kendini tekrar eder; kameranin cevresinde ortalanir
   vec3 gor = mod(p - uKamera, uKutu) - 0.5 * uKutu;
   float yatay = length(gor.xz) / (0.5 * uKutu.x);
@@ -98,8 +104,15 @@ export function yagmurOlustur({ olusturucu, kamera, hava, sisRengi, isikGucu }) 
   geometri.setIndex([0, 1, 2, 2, 1, 3]);
   const baz = new Float32Array(sayi * 3);
   const rast = new Float32Array(sayi * 2);
+  // mulberry32: ardışık üç sayı artık düzlem/çizgi kalıbı oluşturmaz (eski doğrusal üreteç damlaları sıralı gösteriyordu)
   let tohum = 20261219; // her açılışta aynı dağılım
-  const rastgele = () => { tohum = (tohum * 1664525 + 1013904223) >>> 0; return tohum / 4294967296; };
+  const rastgele = () => {
+    tohum = (tohum + 0x6d2b79f5) >>> 0;
+    let z = tohum;
+    z = Math.imul(z ^ (z >>> 15), z | 1);
+    z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  };
   for (let i = 0; i < sayi; i++) {
     baz[i * 3] = rastgele(); baz[i * 3 + 1] = rastgele(); baz[i * 3 + 2] = rastgele();
     rast[i * 2] = rastgele(); rast[i * 2 + 1] = rastgele();
@@ -150,8 +163,10 @@ export function yagmurOlustur({ olusturucu, kamera, hava, sisRengi, isikGucu }) 
     const hedef = a.ruzgarEn + (a.ruzgarEnCok - a.ruzgarEn) * hamle(konum.x, konum.z, t);
     ruzgarHizi += (hedef - ruzgarHizi) * Math.min(1, dt * 0.8);
     dusme += a.dusmeHizi * dt;
-    u.uSurukle.value.x += YON.x * ruzgarHizi * dt;
-    u.uSurukle.value.y += YON.y * ruzgarHizi * dt;
+    // Sürüklenme kutu boyuna sarılır (mod() zaten kutu boyunda tekrar ettiği için görüntü değişmez; sayı büyüyüp hassasiyet kaybetmez)
+    const kutu = a.kutuYatay;
+    u.uSurukle.value.x = (((u.uSurukle.value.x + YON.x * ruzgarHizi * dt) % kutu) + kutu) % kutu;
+    u.uSurukle.value.y = (((u.uSurukle.value.y + YON.y * ruzgarHizi * dt) % kutu) + kutu) % kutu;
     u.uRuzgar.value.set(YON.x * ruzgarHizi, YON.y * ruzgarHizi);
     u.uDusme.value = dusme;
     u.uKamera.value.copy(konum);

@@ -28,6 +28,7 @@ uniform float uZaman, uOmur, uPiksel, uAlfa;
 attribute float aParca;
 attribute vec4 aKonum;
 attribute vec2 aRast;
+attribute vec2 aEgim;
 varying vec2 vUV;
 varying float vAlfa;
 varying float vTur;
@@ -44,7 +45,9 @@ void main() {
     // Halka: yere yatik, hizla acilir sonra yavas
     float acilma = 1.0 - (1.0 - k) * (1.0 - k);
     float yaricap = (0.014 + 0.07 * acilma) * (0.8 + 0.5 * aRast.x) * (1.0 + 0.05 * uzak);
-    vec3 d = aKonum.xyz + vec3(position.x * yaricap, 0.012 + yaricap * 0.4, position.y * yaricap);
+    // Halka zeminin egimine yatirilir (aEgim: x ve z yonunde yukseklik degisimi): egimli yerde toprak icine gomulup kesilmez
+    float hx = position.x * yaricap, hz = position.y * yaricap;
+    vec3 d = aKonum.xyz + vec3(hx, 0.014 + yaricap * 0.3 + aEgim.x * hx + aEgim.y * hz, hz);
     gl_Position = projectionMatrix * viewMatrix * vec4(d, 1.0);
     float sonme = 1.0 - k;
     vAlfa = uAlfa * 0.55 * sonme * sonme * uzakSolma;
@@ -112,6 +115,7 @@ export function sicramaOlustur({ olusturucu, kamera, hava, zemin, renk, isikGucu
   geometri.setIndex(indis);
   const konumVeri = new Float32Array(havuz * 4);
   const rastVeri = new Float32Array(havuz * 2);
+  const egimVeri = new Float32Array(havuz * 2);
   for (let i = 0; i < havuz; i++) konumVeri[i * 4 + 3] = -100; // başlangıçta hepsi ölü
   const konumOzni = new THREE.InstancedBufferAttribute(konumVeri, 4);
   konumOzni.setUsage(THREE.DynamicDrawUsage);
@@ -119,6 +123,9 @@ export function sicramaOlustur({ olusturucu, kamera, hava, zemin, renk, isikGucu
   rastOzni.setUsage(THREE.DynamicDrawUsage);
   geometri.setAttribute("aKonum", konumOzni);
   geometri.setAttribute("aRast", rastOzni);
+  const egimOzni = new THREE.InstancedBufferAttribute(egimVeri, 2);
+  egimOzni.setUsage(THREE.DynamicDrawUsage);
+  geometri.setAttribute("aEgim", egimOzni);
   geometri.instanceCount = havuz;
 
   const u = {
@@ -144,7 +151,13 @@ export function sicramaOlustur({ olusturucu, kamera, hava, zemin, renk, isikGucu
   let sira = 0; // havuzda sıradaki yer (halka tampon)
   let birikim = 0; // kesirli çarpma birikimi
   let tohum = 7771219;
-  const rastgele = () => { tohum = (tohum * 1664525 + 1013904223) >>> 0; return tohum / 4294967296; };
+  const rastgele = () => {   // mulberry32
+    tohum = (tohum + 0x6d2b79f5) >>> 0;
+    let z = tohum;
+    z = Math.imul(z ^ (z >>> 15), z | 1);
+    z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  };
   const yon = new THREE.Vector3();
   const boyut = new THREE.Vector2();
 
@@ -156,6 +169,10 @@ export function sicramaOlustur({ olusturucu, kamera, hava, zemin, renk, isikGucu
     const i = sira; sira = (sira + 1) % havuz;
     konumVeri[i * 4] = x; konumVeri[i * 4 + 1] = zemin(x, z); konumVeri[i * 4 + 2] = z; konumVeri[i * 4 + 3] = t;
     rastVeri[i * 2] = rastgele(); rastVeri[i * 2 + 1] = rastgele();
+    // zemin egimi (halkayi yatirmak icin): 0,12 m'lik farklardan, en cok ~50 derece
+    const e = 0.12, sinir = (v) => Math.max(-1.2, Math.min(1.2, v));
+    egimVeri[i * 2] = sinir((zemin(x + e, z) - zemin(x - e, z)) / (2 * e));
+    egimVeri[i * 2 + 1] = sinir((zemin(x, z + e) - zemin(x, z - e)) / (2 * e));
   }
 
   function guncelle(oyuncu, t, gecen) {
@@ -172,7 +189,7 @@ export function sicramaOlustur({ olusturucu, kamera, hava, zemin, renk, isikGucu
       birikim += enCok * siddet * dt;
       let yeni = 0;
       while (birikim >= 1) { birikim -= 1; yeniCarpma(oyuncu.x, oyuncu.z, bakis, t); yeni++; }
-      if (yeni > 0) { sonCarpma = t; konumOzni.needsUpdate = true; rastOzni.needsUpdate = true; }
+      if (yeni > 0) { sonCarpma = t; konumOzni.needsUpdate = true; rastOzni.needsUpdate = true; egimOzni.needsUpdate = true; }
     }
 
     olusturucu.getDrawingBufferSize(boyut);
