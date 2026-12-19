@@ -32,6 +32,7 @@ import { aoOlustur } from "./ao.js";
 import { bloomOlustur } from "./bloom.js";
 import { havaOlustur } from "./hava.js";
 import { yagmurOlustur } from "./yagmur.js";
+import { karOlustur } from "./kar.js";
 import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
 import { camurBagla } from "./camur.js";
@@ -170,6 +171,10 @@ sahne.add(yagmur.mesh);
 const sicrama = sicramaOlustur({ olusturucu, kamera, hava, zemin: (x, z) => kazma.zemin(x, z), renk: yagmur.renk, isikGucu: gokyuzu.isikGucu });
 sahne.add(sicrama.mesh);
 
+// Kar yağışı (1.8.4.1): kameranın çevresinde yavaş, savrularak düşen taneler; şiddeti hava.js verir (kar.js).
+const kar = karOlustur({ olusturucu, kamera, hava, sisRengi: sahne.fog.color, isikGucu: gokyuzu.isikGucu });
+sahne.add(kar.mesh);
+
 const yuzey = yuzeyOlustur({ islak: islak.seviye }); // ıslak zeminde yürüme yavaşlar (1.8.3.3b.1)
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur({ isaretler: isaret.liste });
@@ -225,6 +230,7 @@ function dongu() {
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
   yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   sicrama.guncelle(kamera.position, saat.elapsedTime, gecen); // yagmur.guncelle'den sonra: renk yenilenmiş olmalı
+  kar.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
   renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   olusturucu.render(sahne, kamera);
