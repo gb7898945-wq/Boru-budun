@@ -1,0 +1,141 @@
+// birikinti.js — SU BİRİKİNTİLERİ (aşama 1.8.3.5)
+// Yağmur yeterince uzun sürüp toprak sırılsıklam olunca zeminin ALÇAK, DÜZ yerlerinde su birikir; yağmur dinince güneşle yavaşça çekilir.
+// Dört parça tek bir sayıdan beslenir: birikinti seviyesi (0 kuru, 1 en çok su).
+//   Nerede? Arazinin çukurluğundan (harita.js `suCukurlugu`: çevresindeki 3,5 m halkanın ortalama yüksekliği - noktanın yüksekliği)
+//     ve eğiminden; köşe niteliği `birik` (x = çukurluk m, y = eğim) olarak arazi, uzak parçalar ve kazma karelerine yazılır.
+//     Killi yerde (çıplak toprak, patika, çiğnenmiş yer; `camur` niteliği) kolay, çayırda yalnız derin çukurlarda birikir.
+//     Yapı tabanları (tesviye) düz olduğu için çukurluk sıfırdır: orada birikmez. Kazılmış toprakta birikmez.
+//   Ne kadar? Eşik = mix(0,17 m; 0,04 m; seviye); çukurluk (kil payıyla ağırlıklı, ince gürültüyle oynatılmış) eşiği aşan yer su olur.
+//     Seviye arttıkça birikintiler büyür, birleşir; azalınca küçülüp kaybolur. Kenarında ince, koyu ıslak halka kalır.
+//   Nasıl görünür? Ekran kartı kodu (`birikintiBagla`): su yüzeyi DÜZDÜR (normal yukarı), çok pürüzsüzdür (güneşin parıltısı),
+//     bakış alçaldıkça gökyüzünü (sis rengi) yansıtır (Fresnel), tabanı koyu/bulanık toprak rengindedir. Yağmur yağarken suda
+//     damla halkaları açılıp söner (hücre başına bir halka; yağmur şiddetiyle sıklaşır).
+//   Seviye nasıl değişir? Yağmur > `yagmurEsigi` ve ıslaklık > `islakEsigi` iken `dolmaSuresi` sn'de (sağanakta) dolar;
+//     yağmur dinince `cekilmeSuresi` sn'de boşalır (güneşte ~2 kat hızlı, gecede ~2 kat yavaş; bulutlu günde daha yavaş).
+// Ortak değişkenler gerçek uniform'dur (fog.near/far hilesi gerekmedi): `uBirikinti`, `uBirikZaman`, `uBirikYagmur`.
+// Sınama: adrese ?birikinti=0 ... 1 eklenirse seviye o değerde sabit kalır (A/B: aynı yerde ?birikinti=0 ve ?birikinti=1).
+// Dikkat: shader içine ASCII dışı karakter (Türkçe harf) yazılmaz, yorumlar bile ASCII olmalıdır.
+// Kullanım: birikintiBagla(malzeme) — camurBagla(malzeme)'den SONRA (onun `vCamur` değişkenini kullanır; öncekileri zincirler).
+//           const birikinti = birikintiOlustur({ hava, islak, isikGucu }); her karede islak.guncelle'den SONRA birikinti.guncelle(gecen).
+
+export const BIRIKINTI_AYAR = {
+  yagmurEsigi: 0.3,    // bu şiddetin altında yağmur birikinti doldurmaz
+  islakEsigi: 0.7,     // toprak bu ıslaklıktan sonra su tutmaya başlar (islak.js seviye)
+  dolmaSuresi: 150,    // sağanakta (yağmur 1) boştan doluya (sn)
+  cekilmeSuresi: 600,  // yağmur dinince doludan boşa (sn); güneşte ~2 kat hızlı, gecede ~2 kat yavaş
+  baslangic: 0.6,      // oyun yağmurda açılırsa başlangıç seviyesi
+  esikKuru: 0.17,      // seviye 0'da çukurluk eşiği (m): pratikte su yok
+  esikDolu: 0.04,      // seviye 1'de çukurluk eşiği (m)
+  halkaSayisi: 0.9,    // yağmur 1'de hücrelerin bu oranında halka açılır
+};
+
+// Tüm malzemeler aynı uniform nesnesini paylaşır.
+const uniformlar = {
+  uBirikinti: { value: 0 },
+  uBirikZaman: { value: 0 },
+  uBirikYagmur: { value: 0 },
+};
+
+const f = (sayi) => sayi.toFixed(5);
+
+// Malzemenin ekran kartı koduna su birikintisini ekler. Geometri `birik` (vec2) köşe niteliğini taşımalıdır.
+export function birikintiBagla(malzeme) {
+  const onceki = malzeme.onBeforeCompile;
+  const oncekiAnahtar = malzeme.customProgramCacheKey;
+  malzeme.onBeforeCompile = (golgelendirici, olusturucu) => {
+    if (onceki) onceki.call(malzeme, golgelendirici, olusturucu);
+    Object.assign(golgelendirici.uniforms, uniformlar);
+    golgelendirici.vertexShader = "attribute vec2 birik;\nvarying vec2 vBirik;\nvarying vec2 vBirikXZ;\n" +
+      golgelendirici.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvBirik = birik;\nvBirikXZ = position.xz;");
+    golgelendirici.fragmentShader = "varying vec2 vBirik;\nvarying vec2 vBirikXZ;\nuniform float uBirikinti;\nuniform float uBirikZaman;\nuniform float uBirikYagmur;\n" +
+      golgelendirici.fragmentShader
+        .replace("#include <common>", "#include <common>\n" + GLSL_YARDIMCI)
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + GLSL_SU);
+  };
+  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-birikinti";
+  malzeme.needsUpdate = true;
+}
+
+// ---- Ekran karti kodu ----
+const GLSL_YARDIMCI = /* glsl */ `
+float birHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float birGurultu(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(birHash(i), birHash(i + vec2(1.0, 0.0)), f.x),
+             mix(birHash(i + vec2(0.0, 1.0)), birHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+`;
+
+// emissivemap_fragment'tan SONRA: normal, diffuseColor, roughnessFactor ve totalEmissiveRadiance isik hesabindan (lights_physical_fragment) ONCE yazilir.
+const GLSL_SU = /* glsl */ `
+#ifdef USE_FOG
+if (uBirikinti > 0.003 && vBirik.x > 0.0) {
+  // Kil payi: camur yatkinligi (vCamur, camur.js) yuksek yerde kolay birikir, cayirda yalniz derin cukurda.
+  float birYat = 0.45 + 0.55 * vCamur;
+  float birDuz = 1.0 - smoothstep(0.05, 0.13, vBirik.y);
+  float birGur = 0.6 * birGurultu(vBirikXZ * 0.9) + 0.4 * birGurultu(vBirikXZ * 3.1 + 5.0);
+  float birEsik = mix(${f(BIRIKINTI_AYAR.esikKuru)}, ${f(BIRIKINTI_AYAR.esikDolu)}, uBirikinti);
+  float birD = vBirik.x * birYat + (birGur - 0.5) * 0.06;
+  float birSu = smoothstep(birEsik, birEsik + 0.018, birD) * birDuz;
+  float birKenar = smoothstep(birEsik - 0.035, birEsik, birD) * birDuz;
+  // Islak halka: suyun hemen disinda toprak daha koyu
+  diffuseColor.rgb *= 1.0 - 0.32 * birKenar * (1.0 - birSu);
+  if (birSu > 0.002) {
+    vec3 birYukari = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    // Yagmur halkalari: 0,45 m'lik hucrelerde, hucre basina bir halka, yaricap 0,28 hucreyi asmaz
+    vec2 birHp = vBirikXZ / 0.45;
+    vec2 birHi = floor(birHp);
+    vec2 birHf = fract(birHp) - 0.5;
+    float birRh = birHash(birHi + 1.7);
+    vec2 birMerkez = (vec2(birHash(birHi + 3.1), birHash(birHi + 7.7)) - 0.5) * 0.4;
+    float birAktif = step(birRh, uBirikYagmur * ${f(BIRIKINTI_AYAR.halkaSayisi)});
+    float birFaz = fract(uBirikZaman * (0.7 + 0.9 * birHash(birHi + 11.3)) + birRh * 13.0);
+    float birYar = birFaz * 0.28;
+    vec2 birFark = birHf - birMerkez;
+    float birUz = length(birFark);
+    float birP = (birUz - birYar) / 0.03;
+    float birEgim = -2.0 * birP * exp(-birP * birP) * (1.0 - birFaz) * birAktif * 0.5;
+    vec2 birYon = birFark / max(birUz, 0.001);
+    vec3 birDunya = normalize(vec3(-birYon.x * birEgim, 1.0, -birYon.y * birEgim));
+    vec3 birN = normalize((viewMatrix * vec4(birDunya, 0.0)).xyz);
+    normal = normalize(mix(normal, birN, birSu));
+    float birCos = clamp(dot(birN, normalize(vViewPosition)), 0.0, 1.0);
+    float birFres = 0.07 + 0.93 * pow(1.0 - birCos, 4.0);
+    // Taban: koyu, bulanik toprak; ustune gokyuzu yansimasi (sis rengi gokyuzu ufkunun ekranda gorunen rengidir)
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.50, 0.46), birSu * 0.9);
+    roughnessFactor = mix(roughnessFactor, 0.04, birSu);
+    totalEmissiveRadiance += fogColor * 0.45 * birFres * birSu;
+  }
+}
+#endif
+`;
+
+// hava: hava.js (yagmur() 0-1), islak: islak.js (seviye() 0-1), isikGucu: gokyuzu.isikGucu (gece 0, bulutlu günde düşük)
+export function birikintiOlustur({ hava, islak, isikGucu }) {
+  const a = BIRIKINTI_AYAR;
+  const adres = parseFloat(new URLSearchParams(location.search).get("birikinti"));
+  const sabit = Number.isFinite(adres) ? Math.min(1, Math.max(0, adres)) : null;
+  let seviye = sabit !== null ? sabit : hava.yagmur() > 0.5 ? a.baslangic : 0;
+  uniformlar.uBirikinti.value = seviye;
+
+  function guncelle(gecen) {
+    const dt = Math.min(gecen, 0.1);
+    uniformlar.uBirikZaman.value += dt;
+    uniformlar.uBirikYagmur.value = hava.yagmur();
+    if (sabit !== null) return;
+    const yagmur = hava.yagmur();
+    if (yagmur > a.yagmurEsigi) {
+      if (islak.seviye() > a.islakEsigi) seviye = Math.min(1, seviye + (yagmur / a.dolmaSuresi) * dt);
+    } else {
+      seviye = Math.max(0, seviye - (dt / a.cekilmeSuresi) * (0.5 + 1.5 * isikGucu()));
+    }
+    uniformlar.uBirikinti.value = seviye;
+  }
+
+  return { guncelle, seviye: () => seviye };
+}

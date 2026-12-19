@@ -143,6 +143,18 @@ export function camurYatkinligi(bolge, yol, yasam, tesviye) {
 
 // (x,z) için köşe/zemin rengi (doğrusal renk uzayı, doku düzeltmesi dahil). hedef: THREE.Color
 // camurHedef (isteğe bağlı, { yatkinlik }): aynı ağırlıklardan çamura yatkınlık da yazılır (arazi ve uzak parçalar köşe niteliği olarak kullanır).
+// (1.8.3.5) Su birikintisi yatkinligi: hedef.cukur = cevredeki 3,5 m halkanin ortalama yuksekligi - noktanin yuksekligi (m, pozitif = cukur),
+// hedef.egim = yerel egim (yukseklik farki / mesafe). birikinti.js'in `birik` kose niteligi bunlardan yazilir.
+export function suCukurlugu(x, z, hedef) {
+  const R = 3.5, D = R * 0.70710678;
+  const h0 = yukseklik(x, z);
+  const halka = (yukseklik(x + R, z) + yukseklik(x - R, z) + yukseklik(x, z + R) + yukseklik(x, z - R) +
+    yukseklik(x + D, z + D) + yukseklik(x + D, z - D) + yukseklik(x - D, z + D) + yukseklik(x - D, z - D)) / 8;
+  hedef.cukur = halka - h0;
+  hedef.egim = Math.hypot(yukseklik(x + 1, z) - yukseklik(x - 1, z), yukseklik(x, z + 1) - yukseklik(x, z - 1)) / 2;
+  return hedef;
+}
+
 export function bolgeRengi(x, z, hedef, camurHedef) {
   const a = bolgeAgirliklari(x, z, bolgeGecici);
   const yasam = yasamAgirligi(x, z), yol = yolAgirligi(x, z), tesviye = tesviyeAgirligi(x, z);
@@ -219,8 +231,13 @@ export function araziOlustur({ genislik = 300, derinlik = 300, segment = 160 } =
   const renkler = new Float32Array(pozisyon.count * 3);
   const camurlar = new Float32Array(pozisyon.count); // çamura yatkınlık (1.8.3.4; camur.js okur)
   const gecici = new THREE.Color();
+  const birikler = new Float32Array(pozisyon.count * 2); // su birikintisi: cukurluk, egim (1.8.3.5; birikinti.js okur)
+  const birikSonuc = { cukur: 0, egim: 0 };
   const camurSonuc = { yatkinlik: 0 };
   for (let i = 0; i < pozisyon.count; i++) {
+    suCukurlugu(pozisyon.getX(i), pozisyon.getZ(i), birikSonuc);
+    birikler[i * 2] = birikSonuc.cukur;
+    birikler[i * 2 + 1] = birikSonuc.egim;
     bolgeRengi(pozisyon.getX(i), pozisyon.getZ(i), gecici, camurSonuc);
     renkler[i * 3] = gecici.r;
     renkler[i * 3 + 1] = gecici.g;
@@ -229,6 +246,7 @@ export function araziOlustur({ genislik = 300, derinlik = 300, segment = 160 } =
   }
   geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
   geometri.setAttribute("camur", new THREE.BufferAttribute(camurlar, 1));
+  geometri.setAttribute("birik", new THREE.BufferAttribute(birikler, 2));
 
   const malzeme = new THREE.MeshStandardMaterial({
     map: araziDokusuUret(),

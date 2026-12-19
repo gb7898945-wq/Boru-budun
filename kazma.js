@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { bolgeRengi, bolgeAgirliklari } from "./harita.js";
 import { ISLAK_CEPHE, islakCepheDerinligi } from "./islak.js";
+import { birikintiBagla } from "./birikinti.js"; // yagmur-12 (1.8.3.5): kazma karesi de cevresiyle ayni birikinti kuralini gorsun
 import { camurBagla } from "./camur.js"; // yagmur-10: kazilan kare de cevresiyle ayni camuru gorsun
 
 const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
@@ -152,10 +153,12 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-11";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-12";
+  birikintiBagla(malzeme);   // zincirlenir (sirasi onemsiz); kazma karesine `birik` kose niteligi kareKur'da yazilir
   camurBagla(malzeme);   // onBeforeCompile ve onbellek anahtari yazildiktan SONRA (onlari zincirler); kazma karesine `camur` kose niteligi kareKur'da yazilir
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
+  const birikKaba = arazi.geometry.attributes.birik;   // harita.js: kaba kose basina (cukurluk, egim)
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
 
   // Kazilan derinlige keseklerin girinti cikintisini ekler (kazilmamis yerde sifir).
@@ -167,8 +170,8 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
   };
 
   // Kaba arazi ucgeninin uzerinde deger bulur (cizilen yuzeyle birebir ayni).
-  function ara(dizi, bilesen, ix, iz, u, v) {
-    const n = BOLME + 1, deger = (x, z) => dizi.array[(z * n + x) * 3 + bilesen];
+  function ara(dizi, bilesen, ix, iz, u, v, adim = 3) {
+    const n = BOLME + 1, deger = (x, z) => dizi.array[(z * n + x) * adim + bilesen];
     const a = deger(ix, iz), b = deger(ix, iz + 1), c = deger(ix + 1, iz + 1), d = deger(ix + 1, iz);
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
@@ -185,7 +188,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
       kareler.set(anahtar, ag);
       grup.add(ag);
     }
-    const konumlar = [], normaller = [], uvler = [], derinler = [], sinirlar = [], kirmizilar = [], renkler = [], camurlar = [], indisler = [];
+    const konumlar = [], normaller = [], uvler = [], derinler = [], sinirlar = [], kirmizilar = [], renkler = [], camurlar = [], birikler = [], indisler = [];
     const camurSonuc = { yatkinlik: 0 };
     const renk = new THREE.Color();
     for (let s = 0; s <= INCE; s++) {
@@ -206,6 +209,9 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         bolgeRengi(x, z, renk, camurSonuc);   // kazilmamis kisim cevresiyle ayni bolge rengi ve camur yatkinligi
         camurlar.push(camurSonuc.yatkinlik * (1 - Math.min(1, oku(i, j) / 0.05)));   // kazilmis toprakta camur yok (cukur kendi toprak kuralini izler)
         renkler.push(renk.r, renk.g, renk.b);
+        // su birikintisi (1.8.3.5): kaba arazinin `birik` niteligi ayni ucgen kuraliyla ince koseye tasinir; kazilmis toprakta su birikmez
+        const kazilmamis = 1 - Math.min(1, oku(i, j) / 0.05);
+        birikler.push(ara(birikKaba, 0, ix, iz, u, v, 2) * kazilmamis, ara(birikKaba, 1, ix, iz, u, v, 2));
         if (s < INCE && t < INCE) {
           const a = s * (INCE + 1) + t, b = a + INCE + 1;
           indisler.push(a, b, a + 1, b, b + 1, a + 1);
@@ -222,6 +228,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
     ag.geometry.setAttribute("aKirmizi", new THREE.Float32BufferAttribute(kirmizilar, 1));
     ag.geometry.setAttribute("color", new THREE.Float32BufferAttribute(renkler, 3));
     ag.geometry.setAttribute("camur", new THREE.Float32BufferAttribute(camurlar, 1));
+    ag.geometry.setAttribute("birik", new THREE.Float32BufferAttribute(birikler, 2));
     ag.geometry.setIndex(indisler);
   }
 

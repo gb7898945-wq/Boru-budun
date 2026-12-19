@@ -35,6 +35,7 @@ import { yagmurOlustur } from "./yagmur.js";
 import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
 import { camurBagla } from "./camur.js";
+import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -99,6 +100,8 @@ sahne.add(gokyuzu.mesh);
 
 // Islaklık (1.8.3.3): yağmurda artar, dinince yavaşça kurur; görünümü shader'lar `fog.far` üzerinden okur (islak.js).
 const islak = islakOlustur({ hava, isikGucu: gokyuzu.isikGucu });
+// Su birikintileri (1.8.3.5): uzun yağmurda alçak düz yerlerde dolar, dinince güneşle çekilir (birikinti.js).
+const birikinti = birikintiOlustur({ hava, islak, isikGucu: gokyuzu.isikGucu });
 
 // Renk ve ton (1.7.3): gün saatine göre pozlama, vinyet, ince film tanesi (renk.js).
 const renk = renkOlustur({ olusturucu, gunesYonu, isikGucu: gokyuzu.isikGucu });
@@ -126,6 +129,7 @@ sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
 const tesviyeDokusu = tesviyeDokusuOlustur(); // yapı zeminlerinin ince ayrıntısı (tas.araziyeBagla'dan sonra)
 tesviyeDokusu.baglan(arazi);
+birikintiBagla(arazi.material); // su birikintisi (1.8.3.5): camurBagla'dan sonra çağrılır (aynı malzemede `vCamur` kullanır, uzak parçalar için dunya.js, kazma kareleri için kazma.js kendi malzemesine bağlar)
 camurBagla(arazi.material); // ıslak killi zeminde çamur (1.8.3.4): tas.araziyeBagla ve tesviyeDokusu.baglan'dan SONRA (onların kodunu zincirler); uzak parçalar için dunya.js kendi malzemesine bağlar
 
 // İşaret koyma (1.6.9): kazık / taş yığını; çim, bitki ve döküntü bu işaretlerin altından kalkar.
@@ -217,6 +221,7 @@ function dongu() {
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
   islak.guncelle(gecen);
+  birikinti.guncelle(gecen);
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
   yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   sicrama.guncelle(kamera.position, saat.elapsedTime, gecen); // yagmur.guncelle'den sonra: renk yenilenmiş olmalı

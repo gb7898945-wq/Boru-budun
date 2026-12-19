@@ -2,8 +2,9 @@
 // Oyuncu yaklasinca parca olusur, uzaklasinca silinir. Kose araligi ve doku
 // merkez araziyle ayni oldugu icin ek yerinde yarik ya da kayma olmaz.
 import * as THREE from "three";
-import { yukseklik, bolgeRengi } from "./harita.js";
+import { yukseklik, bolgeRengi, suCukurlugu } from "./harita.js";
 import { camurBagla } from "./camur.js"; // 1.8.3.4: ıslak killi zeminde çamur (köşe niteliği `camur` + ekran kartı kodu)
+import { birikintiBagla } from "./birikinti.js"; // 1.8.3.5: alçak düz yerlerde su birikintisi (köşe niteliği `birik`)
 
 const PARCA = 150;          // parca kenari (m)
 const BOLME = 80;           // 150 / 80 = 1.875 m, merkez araziyle ayni
@@ -21,6 +22,8 @@ function parcaOlustur(sutun, satir, malzeme) {
   const uv = geometri.attributes.uv;
   const renkler = new Float32Array(konum.count * 3);
   const camurlar = new Float32Array(konum.count);
+  const birikler = new Float32Array(konum.count * 2);
+  const birikSonuc = { cukur: 0, egim: 0 };
   const camurSonuc = { yatkinlik: 0 };
   const renk = new THREE.Color();
   const egim = new THREE.Vector3();
@@ -40,9 +43,13 @@ function parcaOlustur(sutun, satir, malzeme) {
     bolgeRengi(x, z, renk, camurSonuc);
     renk.toArray(renkler, i * 3);
     camurlar[i] = camurSonuc.yatkinlik;
+    suCukurlugu(x, z, birikSonuc);
+    birikler[i * 2] = birikSonuc.cukur;
+    birikler[i * 2 + 1] = birikSonuc.egim;
   }
   geometri.setAttribute("color", new THREE.BufferAttribute(renkler, 3));
   geometri.setAttribute("camur", new THREE.BufferAttribute(camurlar, 1));
+  geometri.setAttribute("birik", new THREE.BufferAttribute(birikler, 2));
   geometri.computeBoundingSphere();
 
   const ag = new THREE.Mesh(geometri, malzeme);
@@ -57,6 +64,7 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
     map: arazi.material.map, vertexColors: true, roughness: 0.95, metalness: 0.02,
   });
   camurBagla(malzeme);
+  birikintiBagla(malzeme);   // camurBagla'dan SONRA
   const parcalar = new Map();   // "sutun,satir" -> ag
 
   // Parcanin en yakin noktasinin oyuncuya uzakligi.
