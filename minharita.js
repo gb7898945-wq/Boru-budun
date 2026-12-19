@@ -301,6 +301,13 @@ export function miniHaritaOlustur({ isaretler = () => [] } = {}) {
   });
   addEventListener("resize", () => { if (tam) { tamKur(); } });
 
+  // Son çizimlerin girdileri (fps-1): değişmeyen girdiyle tuval yeniden çizilmez.
+  const cizilen = {
+    dugmeDerece: NaN, dugmeAcik: null,
+    mini: { derece: NaN, x: NaN, z: NaN, katman: undefined, imza: NaN },
+    tam: { derece: NaN, x: NaN, z: NaN, katman: undefined, tuval: undefined, imza: NaN },
+  };
+
   return {
     get acik() { return acik; },
     guncelle(kamera, gecen) {
@@ -313,18 +320,40 @@ export function miniHaritaOlustur({ isaretler = () => [] } = {}) {
         miniIs = isOlustur(oyuncuX, oyuncuZ, MINI_CIZIM, MINI_PIKSEL, 0.3);
       }
       // Zaman payı: tam ekran açıkken önce o, değilse köşedeki
+      let tamIlerledi = false, miniIlerledi = false;
       if (acik && tamIs) {
         isIlerlet(tamIs, ZAMAN_PAYI);
+        tamIlerledi = true;
         tamKatman = tamIs;
         if (tamIs.bitti) tamIs = null;
       } else if (miniIs && miniAcik) {
         isIlerlet(miniIs, ZAMAN_PAYI);
+        miniIlerledi = true;
         if (miniIs.bitti) { miniKatman = miniIs; miniIs = null; }
         else if (!miniKatman) miniKatman = miniIs;   // ilk çizimde yarım kalan hali göster
       }
-      if (miniAcik) miniCiz();
-      if (!acik) dugmeCiz();
-      if (acik) tamCiz();
+
+      // FPS (fps-1): çizim girdileri aynıysa tuval yeniden çizilmez (görüntü birebir aynı kalır; tuval içeriği korunur).
+      let imza = 0;
+      for (const k of isaretler()) imza += k.x * 31.7 + k.z * 17.3 + (k.tur === "kazik" ? 1 : 2) + 1e6;
+      if (miniAcik) {
+        const s = cizilen.mini;
+        if (miniIlerledi || s.derece !== derece || s.x !== oyuncuX || s.z !== oyuncuZ || s.katman !== miniKatman || s.imza !== imza) {
+          s.derece = derece; s.x = oyuncuX; s.z = oyuncuZ; s.katman = miniKatman; s.imza = imza;
+          miniCiz();
+        }
+      }
+      if (!acik && (cizilen.dugmeDerece !== derece || cizilen.dugmeAcik !== miniAcik)) {
+        cizilen.dugmeDerece = derece; cizilen.dugmeAcik = miniAcik;
+        dugmeCiz();
+      }
+      if (acik) {
+        const s = cizilen.tam;
+        if (tamIlerledi || s.derece !== derece || s.x !== oyuncuX || s.z !== oyuncuZ || s.katman !== tamKatman || s.tuval !== tam || s.imza !== imza) {
+          s.derece = derece; s.x = oyuncuX; s.z = oyuncuZ; s.katman = tamKatman; s.tuval = tam; s.imza = imza;
+          tamCiz();
+        }
+      }
     },
   };
 }

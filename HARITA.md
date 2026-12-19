@@ -289,8 +289,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - `kazma.js` — toprak kazma + bölgeye göre katmanlı toprak (yagmur-10: çamur bağlı; kar-6: `kar` parametresi, çukur duvarında kar katmanı, karda 1,8 kat hızlı kazı); `kazildiginda(x, z)` kancasıyla `buluntu.js`'e bağlanır.
 - `buluntu.js` — gömülü buluntular (konumları dünya konumundan türetilir, her açılışta aynı).
 - `bolgeler.js` — adlı bölgeler (~300 m'lik Voronoi bölgeleri, Göktürk temalı adlar); girilen bölgenin adı ekranda kısa süre görünür. `bolgeBul(x, z)` dışa açık (pusula/mini harita için).
-- `pusula.js` — ekranın üst ortasında ince yatay pusula çizgisi; renkten oluşan ince şerit (ana yönde saf renk, arada geçiş), ana yönler Kara/Gök/Kızıl/Ak, ara yönler Kara Gök/Kızıl Gök/Kızıl Ak/Kara Ak adıyla; kuzey = -z, doğu = +x. `YON_RENKLERI`, `ARA_YONLER`, `renkAl(derece)` dışa açık.
-- `minharita.js` — sağ üstte düğme + küçük harita + tam ekran harita (M tuşu); yukarısı kuzey (kara), yön renkli halka, bölge adları, oyuncu oku.
+- `pusula.js` — ekranın üst ortasında ince yatay pusula çizgisi; renkten oluşan ince şerit (ana yönde saf renk, arada geçiş), ana yönler Kara/Gök/Kızıl/Ak, ara yönler Kara Gök/Kızıl Gök/Kızıl Ak/Kara Ak adıyla; kuzey = -z, doğu = +x. `YON_RENKLERI`, `ARA_YONLER`, `renkAl(derece)` dışa açık. (fps-1: yalnız girdi değişince yeniden çizer.)
+- `minharita.js` — sağ üstte düğme + küçük harita + tam ekran harita (M tuşu); yukarısı kuzey (kara), yön renkli halka, bölge adları, oyuncu oku. (fps-1: düğme, küçük ve tam ekran harita yalnız girdi değişince yeniden çizilir.)
 - `yerler.js` — görünmez dünya planı: oba (0,0), obanın suyu (200–450 m) ve iki otlağı, hücre başına (600 m) en alçak noktada pınar/göl ve düz yerde otlak. `OBA`, `yerleriBul`, `yerBul(x,z)`, `enYakinYer(tur,x,z)` dışa açık. Ekranda bir şey çizmez; `ana.js` henüz kullanmıyor, sonraki aşamalar okur.
 - `patika.js` — görünmez patika ağı: `yerler.js`'ten okuduğu gerçek yerlere (oba hariç, ~900 m içinde) obadan birer kıvrımlı patika çizer, uçlarda düz girer/çıkar. `yolAgirligi(x,z)`, `yolDaireleri(x0,z0,boy)` dışa açık; bunları `harita.js` kendi (eski, sabit) ana yollarıyla birleştirip aynı adla dışa aktarır, böylece başka hiçbir dosya değişmeden yeni ağı görür. Döngüsel yüklemeden kaçınmak için `harita.js`'teki `yukseklik()` zemin çökmesinde yalnız eski sabit yolları (`anaYolAgirligi`) kullanır, bu dosyaya başvurmaz.
 - `tesviye.js` — görünmez yapı zemini planı (1.6.8): `tesviyeEkle(tanim)`, `tesviyeler()`, `tesviyeYukseklik(x,z,dogal,ornekle)`, `tesviyeAgirligi(x,z)`, `tesviyeIcinde(x,z,pay)`, `tesviyeDaireleri(x0,z0,boy)` (çim için ince daireler), `tesviyeKabaDaireleri()` / `tesviyeYakinDaireleri(x,z,menzil)` (alan başına tek büyük daire: bitki ve döküntü için), `tesviyeDenemesiKur(yukseklikFn)`. THREE ve başka dosya içe aktarmaz (döngü yok). `harita.js` içinde `yukseklik()` artık doğal yüksekliği (`dogalYukseklik`, dışa açık değil) tesviyeden geçirir; alan yoksa değer birebir eskisiyle aynıdır. `bolgeRengi` taban rengini (`RENK_TESVIYE`) karıştırır, `yolDaireleri` çimsiz daireleri ekler.
@@ -311,7 +311,22 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 ## 6b) FPS güçlendirme kaydı
 
-> Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte). Henüz tur yapılmadı.
+> Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
+
+### Tur 1 — 19.12.2026 (fps-1), kod incelemesi (telefon FPS'i ölçülemedi)
+
+- **İncelenen:** `ana.js` döngüsü ve her karede çağrılan tüm `guncelle` işlevleri (kontrol, işaret, dünya, bitki, taş, tesviye dokusu, çim, böcek, döküntü, ayak izi, yaşam izi, bölgeler, pusula, mini harita, rüzgâr, hava, gökyüzü, ıslaklık, kar örtüsü, birikinti, yağmur, sıçrama, kar, gölge, renk, AO, bloom).
+- **Bulundu ve yapıldı (fps-1):**
+  1. `pusula.js`: şerit canvas'ı (80 duraklı gradyan, gölge bulanıklıklı metinler, çentikler) hiçbir şey değişmese bile HER karede baştan çiziliyordu. Artık yalnız girdi değişince çizilir: yön (eşik 0,001 derece ≈ şeritte 0,003 px), canlılık/saydamlık (eşik 1/256, 8 bit adımın altı), işaret listesi ve (işaret varsa) oyuncu konumu. Düz yürürken ve dururken çizim atlanır. Görüntü aynıdır.
+  2. `minharita.js`: köşedeki düğme, küçük harita ve tam ekran harita da HER karede çiziliyordu (tam ekranda bölge adları gölge bulanıklıklı metin). Artık yalnız şu girdilerden biri değişince çizilir: bakış yönü, oyuncu konumu, harita katmanı (arka plan işi ilerlediyse ya da yeni katman geldiyse), işaret listesi, tam ekran tuvali (yeniden kurulduysa). Durunca ve tam ekran açıkken kıpırdamayınca çizim yoktur. Yürürken konum her karede değiştiği için küçük harita yine her karede çizilir (eşik konmadı: ekranda fark edilebilir olurdu).
+- **Zaten iyi olduğu görülen:** `yagmur.js`, `kar.js`, `sicrama.js` şiddet 0'da erken çıkıyor ve `mesh.visible = false` yapıyor; `tezek.js` çökme görünümünü ~1 sn'de bir ve yalnız yakın yığınlarda yeniliyor; `tesviyedoku.js` alan yoksa/oyuncu pencerede kaldıysa erken çıkıyor; `isaret.js` yalnız ≤10 kayıt dolaşıyor; `bolgeler.js` kontrolü aralıklı yapıyor; `ao.js` ve `bloom.js` kapalıyken sıfır iş.
+- **Bilerek yapılmadı:**
+  - `ana.js` 222. satırdaki `dokuntu.guncelle(..., kazma.daireler.concat(kalinti.yakin(...), yasamIzi.yakin(...), ...))`: her karede ~5 küçük dizi ayırır, ama `dokuntu.js` içeriği yalnız hücre değişince okur (her karede yalnız uzunluğa bakar). Kazanç çöp toplayıcı için ihmal edilebilir, uzunluğu birebir korumak için bırakıldı.
+  - `dunya.js` `guncelle`: her karede ~25 hücre için metin anahtarı ve ~20 parçada `split/map` var; kazanç ihmal edilebilir, davranışı değiştirmemek için bırakıldı.
+  - `ayakizi.js`: ≤140 izin rengi her karede yazılıyor (solma sürekli değişir); seyrek güncelleme solmada kademe yaratırdı, bırakıldı.
+  - AO (ikinci derinlik çizimi + 3 geçiş), bloom (kopyalama + 8 geçiş), bulut/çim/kar/ıslak/çamur/birikinti ekran kartı kodu: bunlar görüntüyü doğrudan oluşturan işler, kalite düşürmeden hafifletilemez; ancak telefonda FPS sorunu bildirilirse ve onayınla ayrı iş olarak ele alınır (`?ao=kapali`, `?bloom=kapali`, `?karortusu=0`, `?birikinti=0` ile hangisinin yorduğu ölçülebilir).
+- **A/B anahtarı:** yok (çizim yalnız girdi değişince yenileniyor; çıktı aynı). Telefonda pusula/mini harita/tam ekran harita önceki gibi görünüyor ve akıcı kayıyor mu diye bakılmalı. Fark görülürse bu tur geri alınır.
+- **Sınanacaklar (telefon):** pusula dönerken ve dururken akıcı mı (sıçrama/titreme yok), işaret dikince simge ve "m" yazısı güncelleniyor mu, mini harita açıkken yürürken akıyor mu, tam ekran harita açılıp kapanıyor ve bölge adları duruyor mu, ekranı döndürünce (yeniden boyutlanma) tam ekran harita yeniden çiziliyor mu, düğmedeki ok dönüyor mu.
 
 ## 7) GitHub
 

@@ -70,6 +70,7 @@ export function pusulaOlustur({ isaretler = () => [] } = {}) {
   let sonHedef = 0;
   let canlilik = 0;         // 0: durgun, 1: dönüyor (saydamlığı belirler)
   let oyuncuX = 0, oyuncuZ = 0;
+  const cizildi = { ilk: true, aci: 0, canlilik: 0, imza: 0, x: 0, z: 0 }; // son çizimin girdileri (fps-1)
 
   function ciz() {
     const { w, h } = BOYUT, orta = w / 2, pxDerece = w / GORUS;
@@ -163,7 +164,24 @@ export function pusulaOlustur({ isaretler = () => [] } = {}) {
       // dönüyorsa belirginleş, durunca yavaşça sönükleş
       const hedefCanlilik = Math.abs(fark) > 0.8 ? 1 : 0;
       canlilik += (hedefCanlilik - canlilik) * (1 - Math.exp(-gecen * (hedefCanlilik ? 8 : 1.2)));
-      ciz();
+
+      // FPS (fps-1): çizim girdileri gözle ayırt edilir ölçüde değişmediyse tuval yeniden çizilmez.
+      // Eşikler ekranın altında: açı 0,001 derece (şeritte ~0,003 px), saydamlık 1/256 (8 bit adımın altı).
+      const liste = isaretler();
+      let imza = liste.length * 1e6;
+      for (const k of liste) imza += k.x * 31.7 + k.z * 17.3 + (k.tur === "kazik" ? 1 : 2);
+      const konumGerekli = liste.length > 0; // işaret uzaklığı yazısı oyuncu konumuna bağlı
+      if (
+        cizildi.ilk ||
+        Math.abs(aci - cizildi.aci) > 0.001 ||
+        Math.abs(canlilik - cizildi.canlilik) > 1 / 256 ||
+        imza !== cizildi.imza ||
+        (konumGerekli && (oyuncuX !== cizildi.x || oyuncuZ !== cizildi.z))
+      ) {
+        cizildi.ilk = false; cizildi.aci = aci; cizildi.canlilik = canlilik; cizildi.imza = imza;
+        cizildi.x = oyuncuX; cizildi.z = oyuncuZ;
+        ciz();
+      }
     },
   };
 }
