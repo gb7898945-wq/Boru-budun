@@ -31,6 +31,7 @@ import { renkKur, renkOlustur } from "./renk.js";
 import { aoOlustur } from "./ao.js";
 import { bloomOlustur } from "./bloom.js";
 import { havaOlustur } from "./hava.js";
+import { yagmurOlustur } from "./yagmur.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -87,7 +88,7 @@ sahne.add(gunes);
 const dolguIsik = new THREE.HemisphereLight(0x9fc6ff, 0x4a3b25, 0.6);
 sahne.add(dolguIsik);
 
-// Hava durumu (1.8): şimdilik bulutluluk; gökyüzü, ışık ve sis rengi okur (hava.js).
+// Hava durumu (1.8): bulutluluk, pus, yağmur şiddeti; gökyüzü, ışık, sis ve yağmur okur (hava.js).
 const hava = havaOlustur();
 const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava });
 sahne.add(gokyuzu.mesh);
@@ -149,6 +150,10 @@ sahne.add(ayakIzleri.mesh);
 const ruzgar = ruzgarOlustur();
 sahne.add(ruzgar.mesh);
 
+// Yağmur damlaları (1.8.3.1): kameranın çevresinde düşen şeritler; şiddeti hava.js verir (yagmur.js).
+const yagmur = yagmurOlustur({ olusturucu, kamera, hava, sisRengi: sahne.fog.color, isikGucu: gokyuzu.isikGucu });
+sahne.add(yagmur.mesh);
+
 const yuzey = yuzeyOlustur();
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur({ isaretler: isaret.liste });
@@ -199,6 +204,7 @@ function dongu() {
   hava.guncelle(gecen); // gokyuzu.guncelle'den ÖNCE: bulutluluk yenilenmiş olmalı
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
+  yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
   renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   olusturucu.render(sahne, kamera);

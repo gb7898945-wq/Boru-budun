@@ -17,8 +17,8 @@ const ANAHTARLAR = [
   [24,   0x050a18, 0x121c30, 0x9fb6e8, 0.35, 0.22],
 ];
 
-// hava: { bulut: () => 0-1, sis: () => 0-1 } (hava.js, 1.8.1-1.8.2); verilmezse hep açık hava.
-export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava = { bulut: () => 0, sis: () => 0 } }) {
+// hava: { bulut: () => 0-1, sis: () => 0-1, yagmur: () => 0-1 } (hava.js, 1.8.1-1.8.3); verilmezse hep açık hava.
+export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava = { bulut: () => 0, sis: () => 0, yagmur: () => 0 } }) {
   let saat = 10;
   const tepe = new THREE.Color(), ufuk = new THREE.Color(), gecici = new THREE.Color();
   const sisGoruntu = new THREE.Color(); // sis/ufuk rengi, ekranda görünen (sRGB) değerle; sis.js ile aynı hesap
@@ -132,21 +132,22 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     // Bu, sis rengi hesaplanmadan ÖNCE yapılır; uzak arazi de aynı gri ufuğa karışır.
     const bulutluluk = hava.bulut();
     const kapali = THREE.MathUtils.smoothstep(bulutluluk, 0.25, 1.0);
+    const yagmur = hava.yagmur(); // 1.8.3: yağmurda gök daha koyu ve gri, bulut tabanı karanlık, güneş biraz daha kısık
     const griye = (c, oran, parlaklik) => {
       const l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * parlaklik;
       c.r += (l - c.r) * oran; c.g += (l - c.g) * oran; c.b += (l - c.b) * oran;
     };
-    griye(tepe, 0.7 * bulutluluk, 0.85);
-    griye(ufuk, 0.5 * bulutluluk, 0.93);
+    griye(tepe, Math.min(1, 0.7 * bulutluluk + 0.2 * yagmur), 0.85 - 0.2 * yagmur);
+    griye(ufuk, Math.min(1, 0.5 * bulutluluk + 0.15 * yagmur), 0.93 - 0.12 * yagmur);
     // Bulut renkleri: aydınlık taraf güneş rengi x ışık gücü (gün batımında turuncu, gece çok sönük); gölge tarafı gökyüzüne yakın
     const aydinlik = 0.02 + 1.1 * THREE.MathUtils.smoothstep(gunes.intensity, 0.2, 1.5);
     bulutIsik.copy(gunes.color).multiplyScalar(aydinlik);
-    griye(bulutIsik, 0.45 * kapali, 0.95);
+    griye(bulutIsik, 0.45 * kapali, 0.95 - 0.3 * yagmur);
     bulutGolge.copy(bulutIsik).multiplyScalar(0.3).add(gecici.copy(tepe).multiplyScalar(0.5));
     bulutZamani += Math.min(gecen, 0.1);
     u.uBulut.value = bulutluluk; u.uZaman.value = bulutZamani;
     // Güneş ve gökyüzü ışığı (doğuş/batış kısması aşağıda ayrıca uygulanır)
-    gunes.intensity *= 1 - 0.78 * kapali;
+    gunes.intensity *= (1 - 0.78 * kapali) * (1 - 0.2 * yagmur);
     dolguIsik.intensity *= 1 + 0.22 * kapali;
     dolguIsik.color.copy(tepe).lerp(gecici.setHex(0xffffff), 0.45);
     // Sis rengi = gökyüzü ufkunun ekranda görünen rengi (ton eşlemeden sonra uygulandığı için bu hesap gerekli).
