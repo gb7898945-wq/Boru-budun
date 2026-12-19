@@ -150,7 +150,7 @@ sahne.add(buluntu.mesh);
 const dokuntu = dokuntuOlustur();
 sahne.add(dokuntu.mesh);
 
-const ayakIzleri = ayakIziOlustur();
+const ayakIzleri = ayakIziOlustur({ islak: islak.seviye }); // ıslak zeminde iz belirgin ve kalıcı (1.8.3.3b.2)
 sahne.add(ayakIzleri.mesh);
 
 const ruzgar = ruzgarOlustur();

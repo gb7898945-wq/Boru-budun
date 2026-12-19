@@ -1,7 +1,9 @@
 // ayakizi.js — AYAK İZLERİ (aşama 1.4)
 // Oyuncu yürürken çıplak toprakta, kuru bozkırda ve patikada sağ-sol ayak izi kalır; zamanla silinir.
 // Dış resim yok: iz şekli köşe rengi/saydamlığıyla koddan üretilir.
-// Kullanım: const izler = ayakIziOlustur(); sahne.add(izler.mesh);
+// (1.8.3.3b.2) Islak zeminde iz daha belirgin ve daha kalıcıdır: ıslaklık (islak.js, 0-1) izin doğduğu anda okunur; çimde bile iz kalır
+// (güç +0,22), iz biraz daha geniş (çamur yayılır, en çok +%15) ve iki kat uzun yaşar. Kuru zemindeki davranış aynen korunur.
+// Kullanım: const izler = ayakIziOlustur({ islak: islak.seviye }); sahne.add(izler.mesh);
 //           her karede: izler.guncelle(kamera.position, saniye);
 
 import * as THREE from "three";
@@ -13,6 +15,7 @@ const KAPASITE = 140;      // aynı anda en çok iz
 const OMUR = 50;           // saniye: iz bu sürede tamamen silinir
 const ADIM = 0.8;          // iki iz arası yürüme mesafesi (m)
 const YAN = 0.13;          // sağ-sol ayak ayrımı (m)
+const ISLAK_IZ = { guc: 0.22, genislik: 0.15, omur: 1.0 }; // tam ıslakken: ek güç, ek genişlik oranı, ek ömür oranı (ömür x2)
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
 // Tek ayak: ön taban + topuk. İleri yön +X. Saydamlık merkezde yüksek, kenarda sıfır.
@@ -41,7 +44,8 @@ export function izGeometrisi() {
   return g;
 }
 
-export function ayakIziOlustur() {
+// islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
+export function ayakIziOlustur({ islak = () => 0 } = {}) {
   const malzeme = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
@@ -86,7 +90,8 @@ export function ayakIziOlustur() {
   function izBirak(x, z, yonX, yonZ, simdi) {
     // Yer sertliği: çıplak toprak ve patikada belirgin, çimde belli belirsiz, çakılda silik.
     bolgeAgirliklari(x, z, bolge);
-    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil);
+    const nem = islak();
+    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + ISLAK_IZ.guc * nem);
     if (guc < 0.15) return;
     const yan = sagAyak ? 1 : -1;
     sagAyak = !sagAyak;
@@ -97,8 +102,8 @@ export function ayakIziOlustur() {
     // Ayak boyu biraz değişir; sağ ayak hafif dışa bakar.
     const boy = 0.95 + Math.random() * 0.15;
     konum.set(px, y, pz);
-    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy, 1, boy));
-    const kayit = { matris, dogum: simdi, guc };
+    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy * (1 + 0.05 * nem), 1, boy * (1 + ISLAK_IZ.genislik * nem)));
+    const kayit = { matris, dogum: simdi, guc, omur: OMUR * (1 + ISLAK_IZ.omur * nem) };
     if (kayitlar.length < KAPASITE) kayitlar.push(kayit); else kayitlar[sayac % KAPASITE] = kayit;
     sayac++;
   }
@@ -120,7 +125,7 @@ export function ayakIziOlustur() {
       // Silinme: her karede örnek renklerini güncelle (en çok 140 iz).
       let n = 0;
       for (const k of kayitlar) {
-        const yas = (simdi - k.dogum) / OMUR;
+        const yas = (simdi - k.dogum) / k.omur;
         if (yas >= 1) continue;
         const solma = k.guc * (1 - yas) * (1 - yas);
         mesh.setMatrixAt(n, k.matris);
