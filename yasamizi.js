@@ -49,7 +49,7 @@ export function yasamIziOlustur() {
       oyuncu.hiz = Math.hypot(oyuncu.vx, oyuncu.vz);
       oyuncu.x = konum.x; oyuncu.z = konum.z;
 
-      kul.guncelle(oyuncu, gecen, simdi);
+      kul.guncelle(oyuncu, gecen, simdi, isik);
       tezek.guncelle(oyuncu, gecen, simdi);
       bulut.guncelle(gecen, simdi, isik);
     },

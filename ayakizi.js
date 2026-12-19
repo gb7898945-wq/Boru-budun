@@ -15,7 +15,7 @@ const YAN = 0.13;          // sağ-sol ayak ayrımı (m)
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
 // Tek ayak: ön taban + topuk. İleri yön +X. Saydamlık merkezde yüksek, kenarda sıfır.
-function izGeometrisi() {
+export function izGeometrisi() {
   const konum = [], boya = [];
   const halka = (cx, rx, rz, merkezA) => {
     const dilim = 12;

@@ -3,19 +3,28 @@
 //   - Yığın gövdesi dokulu bir tümsektir (ince kül tanesi dokusu + tümsek haritası); aşındıkça (morph) yassılır.
 //   - Üstünde ve çevresinde tek tek kül kırıntıları (yassı, düzensiz parçalar) ve kömür parçaları durur.
 // DAVRANIŞ:
-//   - Ayakla geçerken kırıntılar fırlar, ayağın etrafında kül bulutu kalkar; yığın yavaş yavaş yassılır ve etrafa yayılır.
+//   - Her ADIMDA (0,8 m) basılan ayağın altından kül bulutu kalkar; ayağın dibindeki kırıntılar kısa sıçrayıp düşer
+//     (uçup gitmez, kül kırıntısı hafif ama uçan kuş tüyü değil). Yığın adım adım yassılır ve etrafa yayılır.
+//   - BULAŞMA: külün içine basan ayakkabıya kül yapışır; yığından çıktıktan sonra birkaç adım daha her adımda
+//     ince toz kalkar ve yere silik, açık gri kül izi çıkar; her adımda azalır, ~5 adımda biter.
 //   - Güçlü rüzgâr hamlesinde kırıntılar kalkar, rüzgâr yönünde savrulur, uzağa düşenler toprağa karışıp kaybolur;
 //     hamle sırasında yığından ince kül dumanı tüter. Yığın zamanla biraz erir.
-// Kullanım (yasamizi.js): const kul = kulSistemiOlustur({ yerler, bulut, dokunmatik }); kul.guncelle(oyuncu, gecen, simdi)
+// Kullanım (yasamizi.js): const kul = kulSistemiOlustur({ yerler, bulut, dokunmatik }); kul.guncelle(oyuncu, gecen, simdi, isik)
 
 import * as THREE from "three";
 import { zemin, duzgun, ruzgarDurumu, parcaHavuzu, kesekGeometrisi, tilGurultu } from "./yasamortak.js";
 import { gurultu, renk, tohumluUretec, cubuk, orgu, v3 } from "./dokuntu.js";
+import { izGeometrisi } from "./ayakizi.js";
 
 const HALKA = 7, DILIM = 28;
 const MAKS_EROZYON = 0.88;      // yığın en çok bu kadar yassılır
 const UCUS_MENZIL = 9;          // yığından bu kadar uzağa düşen kırıntı toprağa karışıp kaybolur (m)
 const KUL_BULUT_RENGI = renk(0xaaa69c);
+const ADIM_BOYU = 0.8;          // iki adım arası (m); ayakizi.js ile aynı
+const KOSU_ADIM_BOYU = 1.2;     // koşarken adım daha uzun
+const YAN = 0.13;               // sağ-sol ayak ayrımı (m)
+const BULASMA_AZALMA = 0.58;    // her adımda ayakkabıdaki kül bu kadar kalır
+const IZ_KAPASITE = 48, IZ_OMRU = 35; // kül izi sayısı ve silinme süresi (sn)
 
 // ---------------------------------------------------------------- DOKU
 function kulDokusu() {
@@ -247,6 +256,59 @@ export function kulSistemiOlustur({ yerler, bulut, dokunmatik }) {
     grup.add(dallar);
   }
 
+  // ---- kül ayak izleri (yığından çıkınca birkaç adım) ----
+  const izMalzeme = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const izIsik = { value: 1 };
+  izMalzeme.onBeforeCompile = (g) => {
+    g.uniforms.uIsik = izIsik;
+    g.fragmentShader = g.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uIsik;")
+      .replace("#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.rgb = vec3(0.36, 0.35, 0.32) * (0.25 + 0.75 * uIsik);\ndiffuseColor.a = vColor.a * vColor.r * 0.8;");
+  };
+  izMalzeme.customProgramCacheKey = () => "kulizi";
+  const izMesh = new THREE.InstancedMesh(izGeometrisi(), izMalzeme, IZ_KAPASITE);
+  izMesh.setColorAt(0, new THREE.Color(0, 0, 0));
+  izMesh.frustumCulled = false;
+  izMesh.count = 0;
+  izMesh.renderOrder = 3; // ayakizi.js'in koyu izinin üstünde
+  grup.add(izMesh);
+  const izlar = []; // { matris, dogum, guc }
+  let izSayaci = 0;
+  const izMatris = new THREE.Matrix4(), izKonum = new THREE.Vector3(), izOlcek = new THREE.Vector3(), izNormal = new THREE.Vector3();
+  const izEgim = new THREE.Quaternion(), izDon = new THREE.Quaternion(), izRenk = new THREE.Color();
+  const YUKARI = new THREE.Vector3(0, 1, 0);
+
+  function izBirak(x, z, yonX, yonZ, guc, simdi) {
+    const e = 0.2;
+    izNormal.set(zemin(x - e, z) - zemin(x + e, z), 2 * e, zemin(x, z - e) - zemin(x, z + e)).normalize();
+    izEgim.setFromUnitVectors(YUKARI, izNormal);
+    izDon.setFromAxisAngle(YUKARI, Math.atan2(-yonZ, yonX)).premultiply(izEgim);
+    const boy = 0.95 + Math.random() * 0.15;
+    izKonum.set(x, yuzeyYuksekligi(x, z) + 0.016, z);
+    const kayit = { matris: new THREE.Matrix4().compose(izKonum, izDon, izOlcek.set(boy, 1, boy)), dogum: simdi, guc };
+    if (izlar.length < IZ_KAPASITE) izlar.push(kayit); else izlar[izSayaci % IZ_KAPASITE] = kayit;
+    izSayaci++;
+  }
+
+  function izleriGuncelle(simdi) {
+    let n = 0;
+    for (const k of izlar) {
+      const yas = (simdi - k.dogum) / IZ_OMRU;
+      if (yas >= 1) continue;
+      const solma = k.guc * (1 - yas) * (1 - yas);
+      izMesh.setMatrixAt(n, k.matris);
+      izMesh.setColorAt(n, izRenk.setRGB(solma, solma, solma));
+      n++;
+    }
+    izMesh.count = n;
+    izMesh.instanceMatrix.needsUpdate = true;
+    if (izMesh.instanceColor) izMesh.instanceColor.needsUpdate = true;
+  }
+
   // ---- fizik ortamı ----
   let simdiT = 0;
   const ruz = { guc: 0, hiz: 0, vx: 0, vz: 0 };
@@ -269,11 +331,12 @@ export function kulSistemiOlustur({ yerler, bulut, dokunmatik }) {
     hiz(i, dt, V) {
       const ix = i * 3;
       ruzgarDurumu(kirinti.P[ix], kirinti.P[ix + 2], simdiT, ruz);
-      const k = Math.min(1, 1.6 * dt);
-      V[ix] += (ruz.vx * 0.9 - V[ix]) * k;
-      V[ix + 2] += (ruz.vz * 0.9 - V[ix + 2]) * k;
-      const kaldir = ruz.guc > 0.65 ? (ruz.guc - 0.65) * 2.4 * (0.5 + 0.5 * Math.sin(simdiT * 3.1 + i)) : 0;
-      V[ix + 1] += ((-0.55 + kaldir) - V[ix + 1]) * Math.min(1, 2.8 * dt);
+      // Kırıntı hafif ama uçan tüy değil: rüzgâra zayıf uyar, hızla düşer.
+      const k = Math.min(1, 0.9 * dt);
+      V[ix] += (ruz.vx * 0.6 - V[ix]) * k;
+      V[ix + 2] += (ruz.vz * 0.6 - V[ix + 2]) * k;
+      const kaldir = ruz.guc > 0.8 ? (ruz.guc - 0.8) * 3.0 * (0.5 + 0.5 * Math.sin(simdiT * 3.1 + i)) : 0;
+      V[ix + 1] += ((-1.6 + kaldir) - V[ix + 1]) * Math.min(1, 4 * dt);
     },
     yuzey: yuzeyYuksekligi,
     yerlesti(i) {
@@ -282,7 +345,8 @@ export function kulSistemiOlustur({ yerler, bulut, dokunmatik }) {
     },
   };
   const komurOrtami = {
-    hiz(i, dt, V) { V[i * 3 + 1] -= 9.8 * dt; },
+    sekmeEsigi: 0.7, surtunme: 14, sekme: 0.15, yatayKorunum: 0.4, duruHizi: 0.2,
+    hiz(i, dt, V) { const s = Math.max(0, 1 - 0.8 * dt); V[i * 3 + 1] -= 9.8 * dt; V[i * 3] *= s; V[i * 3 + 2] *= s; },
     yuzey: yuzeyYuksekligi,
   };
 
@@ -315,11 +379,93 @@ export function kulSistemiOlustur({ yerler, bulut, dokunmatik }) {
   const kulBulutu = (x, y, z, vx, vy, vz, boyut, alfa, omur) =>
     bulut.yay(x, y, z, vx, vy, vz, boyut, 0.5, alfa, omur, KUL_BULUT_RENGI, 0.25, 0.85);
 
+  // (x,z) noktasında ayağın kül içinde olma derecesi 0-1 ve hangi yığın (yığının içi 0.4-1, çevresindeki ince tabaka en çok 0.4).
+  const temasSonucu = { t: 0, h: null };
+  function kulTemasi(x, z) {
+    let en = 0, hh = null;
+    for (const h of yiginlar) {
+      const dx = x - h.x, dz = z - h.z;
+      if (dx * dx + dz * dz > h.r2 * 1.4) continue;
+      const d = Math.sqrt(dx * dx + dz * dz), R = h.yaricap;
+      let t = 0;
+      if (d < R) { const f = d / R; t = 0.4 + 0.6 * Math.pow(1 - f * f, 1.2); }
+      else if (d < R * 1.6) t = 0.4 * (1 - (d - R) / (0.6 * R));
+      t *= 1 - 0.5 * h.erozyon;
+      if (t > en) { en = t; hh = h; }
+    }
+    temasSonucu.t = en; temasSonucu.h = hh;
+    return temasSonucu;
+  }
+
+  // Basılan ayağın dibindeki kırıntılar ve kömürler kısa sıçrayıp düşer.
+  function ayakDibiniTepele(h, fx, fz, yx, yz, guc) {
+    const kare = 0.34 * 0.34;
+    for (let k = 0; k < h.n; k++) {
+      const i = h.ilk + k, d = kirinti.durum[i];
+      if (d !== 1 && d !== 3) continue;
+      const dx = kirinti.P[i * 3] - fx, dz = kirinti.P[i * 3 + 2] - fz, uz2 = dx * dx + dz * dz;
+      if (uz2 > kare || rastgele() > 0.85) continue;
+      const uz = Math.sqrt(uz2) || 1, hiz = (0.5 + 0.6 * rastgele()) * (0.7 + 0.3 * guc);
+      ucur(kirinti, h, i, (dx / uz * 0.7 + yx * 0.5) * hiz, 0.6 + rastgele() * 0.7, (dz / uz * 0.7 + yz * 0.5) * hiz, 8);
+    }
+    for (let k = 0; k < h.komurN; k++) {
+      const i = h.komurIlk + k, d = komur.durum[i];
+      if (d !== 1 && d !== 3) continue;
+      const dx = komur.P[i * 3] - fx, dz = komur.P[i * 3 + 2] - fz, uz2 = dx * dx + dz * dz;
+      if (uz2 > 0.09) continue;
+      const uz = Math.sqrt(uz2) || 1, hiz = 0.4 + 0.25 * guc;
+      ucur(komur, h, i, (dx / uz * 0.7 + yx * 0.5) * hiz, 0.5 + rastgele() * 0.5, (dz / uz * 0.7 + yz * 0.5) * hiz, 6);
+    }
+  }
+
+  // Ayağın altından kalkan kül bulutu. guc 0-1: bulutun yoğunluğu.
+  function adimTozu(fx, fz, yx, yz, guc, adet, hizOlcek) {
+    for (let k = 0; k < adet; k++) {
+      const a = rastgele() * Math.PI * 2, yayilma = 0.3 + rastgele() * 0.6;
+      const x = fx + (rastgele() - 0.5) * 0.16, z = fz + (rastgele() - 0.5) * 0.16;
+      kulBulutu(x, yuzeyYuksekligi(x, z) + 0.04, z,
+        Math.cos(a) * yayilma + yx * 0.4 * hizOlcek, 0.6 + rastgele() * 0.7, Math.sin(a) * yayilma + yz * 0.4 * hizOlcek,
+        0.2 + 0.2 * rastgele() * (0.6 + 0.4 * guc), 0.28 + 0.3 * guc * (0.7 + 0.3 * rastgele()), 1.3 + 1.2 * rastgele());
+    }
+  }
+
+  // Oyuncu için bir adım: kül içine bastıysa toz kalkar, kırıntı sıçrar, ayakkabıya kül bulaşır;
+  // bulaşıkken kül dışında da birkaç adım toz kalkar ve açık gri iz çıkar.
+  let adimYolu = 0, sagAyak = false, bulasma = 0;
+  function adimAt(oyuncu, simdi) {
+    const yx = oyuncu.vx / oyuncu.hiz, yz = oyuncu.vz / oyuncu.hiz;
+    const yan = sagAyak ? 1 : -1;
+    sagAyak = !sagAyak;
+    const fx = oyuncu.x - yz * YAN * yan, fz = oyuncu.z + yx * YAN * yan;
+    const hizOlcek = Math.min(1.6, oyuncu.hiz / 5);
+    const { t, h } = kulTemasi(fx, fz);
+    if (t > 0.04 && h) {
+      adimTozu(fx, fz, yx, yz, t, 3 + Math.round(6 * t * hizOlcek), hizOlcek);
+      if (t > 0.3) ayakDibiniTepele(h, fx, fz, yx, yz, hizOlcek);
+      h.tozKaybi += t * 0.006;
+      erozyonGuncelle(h);
+      bulasma = Math.max(bulasma, Math.min(1, 0.4 + 0.6 * t));
+      if (t < 0.55) izBirak(fx, fz, yx, yz, bulasma * 0.8, simdi);
+    } else if (bulasma > 0.06) {
+      adimTozu(fx, fz, yx, yz, bulasma * 0.7, 1 + Math.round(2 * bulasma * hizOlcek), hizOlcek);
+      izBirak(fx, fz, yx, yz, bulasma, simdi);
+      bulasma *= BULASMA_AZALMA;
+    } else bulasma = 0;
+  }
+
   // ---- her kare ----
   return {
     mesh: grup,
-    guncelle(oyuncu, gecen, simdi) {
+    guncelle(oyuncu, gecen, simdi, isik = 1) {
       simdiT = simdi;
+      izIsik.value = Math.max(0.2, isik);
+
+      // Adım sayacı: her adımda (yürüyüşte 0,8 m, koşuda 1,2 m) ayağın altına bakılır.
+      if (oyuncu.hiz > 0.6) {
+        adimYolu += oyuncu.hiz * gecen;
+        const boy = oyuncu.hiz > 8 ? KOSU_ADIM_BOYU : ADIM_BOYU;
+        while (adimYolu >= boy) { adimYolu -= boy; adimAt(oyuncu, simdi); }
+      }
       for (const h of yiginlar) {
         const dx = oyuncu.x - h.x, dz = oyuncu.z - h.z, d2 = dx * dx + dz * dz;
         if (d2 > 90 * 90) continue; // uzaktaki yığınlar donuk kalır
@@ -348,41 +494,9 @@ export function kulSistemiOlustur({ yerler, bulut, dokunmatik }) {
           h.tozKaybi += adet * 0.0006; degisti = degisti || adet > 0;
         }
 
-        // Oyuncu: yığının içinden yürürse kırıntılar fırlar, ayak çevresinde kül kalkar.
-        const mesafe = Math.sqrt(d2), erisim = h.yaricap + 0.65;
-        if (oyuncu.hiz > 0.6 && mesafe < erisim) {
-          const temas = Math.max(0, 1 - mesafe / erisim) * (1 - 0.75 * h.erozyon);
-          const yx = oyuncu.hiz > 0 ? oyuncu.vx / oyuncu.hiz : 0, yz = oyuncu.hiz > 0 ? oyuncu.vz / oyuncu.hiz : 0;
-          const bulutSayisi = Math.floor(oyuncu.hiz * gecen * 6 * temas + rastgele());
-          for (let k = 0; k < bulutSayisi; k++) {
-            const x = oyuncu.x + (rastgele() - 0.5) * 0.4, z = oyuncu.z + (rastgele() - 0.5) * 0.4;
-            kulBulutu(x, yuzeyYuksekligi(x, z) + 0.05, z, oyuncu.vx * 0.25 + (rastgele() - 0.5) * 0.6, 0.5 + rastgele() * 0.9, oyuncu.vz * 0.25 + (rastgele() - 0.5) * 0.6, 0.3 + 0.3 * rastgele(), 0.2 + 0.16 * rastgele(), 1.4 + 1.4 * rastgele());
-          }
-          if (bulutSayisi > 0) { h.tozKaybi += bulutSayisi * 0.0012; degisti = true; }
-
-          const menzil = 0.5, erisimKare = menzil * menzil;
-          for (let k = 0; k < h.n; k++) {
-            const i = h.ilk + k, d = kirinti.durum[i];
-            if (d !== 1 && d !== 3) continue;
-            const fx = kirinti.P[i * 3] - oyuncu.x, fz = kirinti.P[i * 3 + 2] - oyuncu.z, uz2 = fx * fx + fz * fz;
-            if (uz2 > erisimKare || rastgele() > Math.min(1, oyuncu.hiz * gecen * 7)) continue;
-            const uz = Math.sqrt(uz2) || 1;
-            const hiz = Math.min(4.5, 0.5 + 0.4 * oyuncu.hiz);
-            ucur(kirinti, h, i, (fx / uz * 0.6 + yx * 0.6) * hiz, 0.7 + rastgele() * 0.8 + 0.2 * oyuncu.hiz, (fz / uz * 0.6 + yz * 0.6) * hiz, 14);
-            degisti = true;
-          }
-          // Kömür parçaları ağır: ayakla tekmelenir ama savrulmaz.
-          for (let k = 0; k < h.komurN; k++) {
-            const i = h.komurIlk + k, d = komur.durum[i];
-            if (d !== 1 && d !== 3) continue;
-            const fx = komur.P[i * 3] - oyuncu.x, fz = komur.P[i * 3 + 2] - oyuncu.z, uz2 = fx * fx + fz * fz;
-            if (uz2 > 0.16) continue;
-            const uz = Math.sqrt(uz2) || 1, hiz = Math.min(5, 0.7 + 0.45 * oyuncu.hiz);
-            ucur(komur, h, i, (fx / uz * 0.6 + yx * 0.6) * hiz, 0.9 + rastgele() * 0.8, (fz / uz * 0.6 + yz * 0.6) * hiz, 10);
-          }
-        }
         if (degisti) erozyonGuncelle(h);
       }
+      izleriGuncelle(simdi);
       kirinti.guncelle(gecen, kirintiOrtami);
       komur.guncelle(gecen, komurOrtami);
     },

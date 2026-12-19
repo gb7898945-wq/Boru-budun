@@ -7,11 +7,13 @@
 //   - Düşen kek hızlı çarparsa kırılır: parçalara ve ufak kırıntılara ayrılır, kahverengi toz kalkar.
 //   - Yerdeki kekler ve parçalar kuru ve gevrek: koşarken üstüne basılırsa kırılır/ezilir.
 //   - Yerde kalan parçalar kalır (en eski parçalar havuz dolunca silinir).
+//   - Kekler ağırdır: tekme hafif iter, kısa sıçratır, keki hemen durdurur (sürtünme yüksek, sekme sönük, dönüş yavaş).
+//   - Yığının içindeki çekirdek koni, kekler gittikçe alçalıp küçülür ve kekler bitince tamamen kaybolur (çıplak tepecik kalmaz).
 // Kullanım (yasamizi.js): const tezek = tezekSistemiOlustur({ yerler, bulut, dokunmatik }); tezek.guncelle(oyuncu, gecen, simdi)
 
 import * as THREE from "three";
-import { zemin, parcaHavuzu, kesekGeometrisi, tilGurultu } from "./yasamortak.js";
-import { renk, tohumluUretec, orgu, v3 } from "./dokuntu.js";
+import { zemin, duzgun, parcaHavuzu, kesekGeometrisi, tilGurultu } from "./yasamortak.js";
+import { renk, tohumluUretec } from "./dokuntu.js";
 
 const KATMAN_YUKSEKLIGI = 0.055;
 const TOZ_RENGI = renk(0x6f5b3c);
@@ -88,28 +90,48 @@ function kekGeometrisi() {
 }
 
 // Yığının içini dolduran koni çekirdek (kekler bunun yamacına yaslanır).
-function cekirdekEkle(o, y) {
-  const SEVIYE = 4, DILIM = 8;
-  const halkalar = [];
-  for (let i = 0; i <= SEVIYE; i++) {
-    const t = i / SEVIYE, yaricap = y.yaricap * 0.9 * (1 - 0.82 * t), halka = [];
-    for (let k = 0; k < DILIM; k++) {
-      const a = (k / DILIM) * Math.PI * 2 + y.yaw;
-      const px = y.x + Math.cos(a) * yaricap, pz = y.z + Math.sin(a) * yaricap;
-      halka.push(v3(px, zemin(px, pz) + y.govdeH * t - (i === 0 ? 0.03 : 0), pz));
-    }
-    halkalar.push(halka);
-  }
-  const c = renk(0x4d3f2a);
-  for (let i = 0; i < SEVIYE; i++) {
-    for (let k = 0; k < DILIM; k++) {
-      const s = (k + 1) % DILIM;
-      o.ucgen([halkalar[i][k], halkalar[i + 1][k], halkalar[i][s]], [c, c, c]);
-      o.ucgen([halkalar[i][s], halkalar[i + 1][k], halkalar[i + 1][s]], [c, c, c]);
+// Çekirdek yığının kalan keklerine göre alçalır ve daralır: olcek 1 tam yığın, 0 hiç (gizli).
+const CEKIRDEK_SEVIYE = 4, CEKIRDEK_DILIM = 8;
+function cekirdekKur(y, malzeme, golge) {
+  const S = CEKIRDEK_SEVIYE, D = CEKIRDEK_DILIM, tepeSira = (S + 1) * D;
+  const konum = new Float32Array((tepeSira + 1) * 3);
+  const indeks = [];
+  for (let i = 0; i < S; i++) {
+    for (let k = 0; k < D; k++) {
+      const s = (k + 1) % D, a = i * D + k, b = (i + 1) * D + k, c = i * D + s, d = (i + 1) * D + s;
+      indeks.push(a, b, c, c, b, d);
     }
   }
-  const ustMerkez = v3(y.x, zemin(y.x, y.z) + y.govdeH * 1.02, y.z);
-  for (let k = 0; k < DILIM; k++) o.ucgen([ustMerkez, halkalar[SEVIYE][(k + 1) % DILIM], halkalar[SEVIYE][k]], [c, c, c]);
+  for (let k = 0; k < D; k++) indeks.push(tepeSira, S * D + ((k + 1) % D), S * D + k);
+  const geo = new THREE.BufferGeometry();
+  const konumN = new THREE.BufferAttribute(konum, 3);
+  konumN.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute("position", konumN);
+  geo.setIndex(indeks);
+  const mesh = new THREE.Mesh(geo, malzeme);
+  mesh.receiveShadow = true;
+  mesh.castShadow = golge;
+  mesh.frustumCulled = false;
+
+  function kur(olcek) {
+    const xz = 0.5 + 0.5 * olcek;
+    for (let i = 0; i <= S; i++) {
+      const t = i / S, yaricap = y.yaricap * 0.9 * (1 - 0.82 * t) * xz;
+      for (let k = 0; k < D; k++) {
+        const a = (k / D) * Math.PI * 2 + y.yaw;
+        const px = y.x + Math.cos(a) * yaricap, pz = y.z + Math.sin(a) * yaricap;
+        const v = (i * D + k) * 3;
+        konum[v] = px; konum[v + 1] = zemin(px, pz) + y.govdeH * t * olcek - (i === 0 ? 0.03 : 0); konum[v + 2] = pz;
+      }
+    }
+    const v = tepeSira * 3;
+    konum[v] = y.x; konum[v + 1] = zemin(y.x, y.z) + y.govdeH * 1.02 * olcek; konum[v + 2] = y.z;
+    konumN.needsUpdate = true;
+    geo.computeVertexNormals();
+    mesh.visible = olcek > 0.04;
+  }
+  kur(1);
+  return { mesh, kur };
 }
 
 // ---------------------------------------------------------------- SİSTEM
@@ -121,7 +143,7 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
   const malzeme = new THREE.MeshStandardMaterial({ map: doku, bumpMap: doku, bumpScale: 1.6, vertexColors: true, roughness: 1, metalness: 0 });
 
   // ---- yığın yerleşimi (kekler hesaplanır) ----
-  const yiginlar = yerler.map((y, idx) => ({ ...y, idx, kekler: [], katman: 0, govdeH: 0 }));
+  const yiginlar = yerler.map((y, idx) => ({ ...y, idx, kekler: [], katman: 0, govdeH: 0, ilkKalan: 0, kalan: 0, kirli: false, cekOlcek: 1, cekHedef: 1, cekirdek: null }));
   const liste = [];
   for (const y of yiginlar) {
     const r = tohumluUretec(y.tohum);
@@ -151,13 +173,12 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
     }
   }
 
-  // ---- çekirdek (sabit tek mesh) ----
-  const cekirdekOrgusu = orgu();
-  for (const y of yiginlar) cekirdekEkle(cekirdekOrgusu, y);
-  const cekirdek = new THREE.Mesh(cekirdekOrgusu.bitir(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
-  cekirdek.receiveShadow = true;
-  cekirdek.castShadow = !dokunmatik;
-  grup.add(cekirdek);
+  // ---- çekirdek (her yığına bir koni; kekler gidince alçalır) ----
+  const cekirdekMalzeme = new THREE.MeshStandardMaterial({ color: renk(0x4d3f2a), roughness: 1, metalness: 0 });
+  for (const y of yiginlar) {
+    y.cekirdek = cekirdekKur(y, cekirdekMalzeme, !dokunmatik);
+    grup.add(y.cekirdek.mesh);
+  }
 
   // ---- havuzlar ----
   const kek = parcaHavuzu({ geometri: kekGeometrisi(), malzeme, kapasite: Math.max(1, liste.length), golge: !dokunmatik });
@@ -173,7 +194,9 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
     kek.koy(i, c.x, c.y, c.z, q, c.rad, c.kal, c.rad, renkGecici.setRGB(c.ton, c.ton * 0.96, c.ton * 0.9), c.d);
     kek.etiket[i] = c.yigin;
     yiginlar[c.yigin].kekler.push(i);
+    if (c.katman >= 0) yiginlar[c.yigin].ilkKalan++;
   });
+  for (const y of yiginlar) y.kalan = y.ilkKalan;
 
   // ---- destek ilişkisi: bir kek giderse üstündekiler desteksiz kalır ----
   const destek = liste.map(() => []);
@@ -195,11 +218,12 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
   function yuzeyYuksekligi(x, z) {
     let yuz = zemin(x, z);
     for (const y of yiginlar) {
-      const dx = x - y.x, dz = z - y.z, yar = y.yaricap * 0.9;
+      if (y.cekOlcek < 0.04) continue;
+      const dx = x - y.x, dz = z - y.z, yar = y.yaricap * 0.9 * (0.5 + 0.5 * y.cekOlcek);
       if (dx > yar || dx < -yar || dz > yar || dz < -yar) continue;
       const d = Math.hypot(dx, dz);
       if (d >= yar) continue;
-      yuz += y.govdeH * Math.min(1, (1 - d / yar) / 0.82);
+      yuz += y.govdeH * y.cekOlcek * Math.min(1, (1 - d / yar) / 0.82);
     }
     return yuz;
   }
@@ -211,8 +235,9 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
     const ic = kek.mesh.instanceColor.array;
     const cr = ic[ix], cg = ic[ix + 1], cb = ic[ix + 2];
     const yigindaydi = kek.durum[i] === 1;
+    const yiginNo = kek.etiket[i];
     kek.sil(i);
-    if (yigindaydi) destegiCek(i);
+    if (yigindaydi) { destegiCek(i); yigindanAyrildi(i, yiginNo); }
     const buyukler = 3 + Math.floor(rastgele() * 3), ufaklar = 4 + Math.floor(rastgele() * 4);
     for (let k = 0; k < buyukler + ufaklar; k++) {
       const buyuk = k < buyukler, j = parca.yeni();
@@ -221,12 +246,12 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
       q.setFromEuler(euler.set(rastgele() * 6, rastgele() * 6, rastgele() * 6, "YXZ"));
       const sol = 0.8 + 0.25 * rastgele();
       parca.koy(j, px + Math.cos(a) * d, py + 0.01, pz + Math.sin(a) * d, q, boy, boy * (0.45 + 0.3 * rastgele()), boy, renkGecici.setRGB(cr * sol, cg * sol, cb * sol), 2);
-      const dis = (buyuk ? 0.5 : 1.0) + rastgele() * 1.2;
-      parca.uyandir(j, vx * 0.45 + Math.cos(a) * dis, vy * 0.3 + 0.5 + rastgele() * 1.2, vz * 0.45 + Math.sin(a) * dis, (rastgele() - 0.5) * 18, (rastgele() - 0.5) * 18, (rastgele() - 0.5) * 18);
+      const dis = (buyuk ? 0.25 : 0.5) + rastgele() * 0.7;
+      parca.uyandir(j, vx * 0.3 + Math.cos(a) * dis, vy * 0.2 + 0.35 + rastgele() * 0.6, vz * 0.3 + Math.sin(a) * dis, (rastgele() - 0.5) * 8, (rastgele() - 0.5) * 8, (rastgele() - 0.5) * 8);
     }
-    for (let k = 0; k < 3; k++) {
-      bulut.yay(px + (rastgele() - 0.5) * 0.2, py + 0.05, pz + (rastgele() - 0.5) * 0.2, (rastgele() - 0.5) * 0.5, 0.3 + rastgele() * 0.4, (rastgele() - 0.5) * 0.5,
-        0.14 + 0.1 * rastgele(), 0.35, 0.2 + 0.1 * rastgele(), 0.8 + 0.6 * rastgele(), TOZ_RENGI, 0.2, 0.6);
+    for (let k = 0; k < 5; k++) {
+      bulut.yay(px + (rastgele() - 0.5) * 0.2, py + 0.05, pz + (rastgele() - 0.5) * 0.2, (rastgele() - 0.5) * 0.6, 0.3 + rastgele() * 0.4, (rastgele() - 0.5) * 0.6,
+        0.16 + 0.1 * rastgele(), 0.4, 0.3 + 0.15 * rastgele(), 0.9 + 0.7 * rastgele(), TOZ_RENGI, 0.15, 0.7);
     }
   }
 
@@ -238,33 +263,46 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
     }
   }
 
-  function birak(i, vx, vy, vz, donus) {
-    const yigindaydi = kek.durum[i] === 1;
-    kek.uyandir(i, vx, vy, vz, (rastgele() - 0.5) * donus, (rastgele() - 0.5) * donus, (rastgele() - 0.5) * donus);
-    if (yigindaydi) destegiCek(i);
+  // Yığındaki bir kek ayrılınca yığının kalan sayısı düşer; çekirdek buna göre alçalır.
+  function yigindanAyrildi(i, yiginNo) {
+    if (liste[i].katman < 0) return;
+    const y = yiginlar[yiginNo];
+    y.kalan--;
+    y.kirli = true;
   }
 
+  function birak(i, vx, vy, vz, donus) {
+    const yigindaydi = kek.durum[i] === 1;
+    const yiginNo = kek.etiket[i];
+    kek.uyandir(i, vx, vy, vz, (rastgele() - 0.5) * donus, (rastgele() - 0.5) * donus, (rastgele() - 0.5) * donus);
+    if (yigindaydi) { destegiCek(i); yigindanAyrildi(i, yiginNo); }
+  }
+
+  // Kek ağırdır: sönük sekme, yüksek sürtünme, hızlı durma.
   const kekOrtami = {
-    sekmeEsigi: 1.0, surtunme: 5.5,
+    sekmeEsigi: 0.7, surtunme: 16, sekme: 0.12, yatayKorunum: 0.4, duruHizi: 0.25,
     hiz(i, dt, V) {
-      const ix = i * 3, s = Math.max(0, 1 - 0.2 * dt);
+      const ix = i * 3, s = Math.max(0, 1 - 0.9 * dt);
       V[ix + 1] -= 9.8 * dt; V[ix] *= s; V[ix + 2] *= s;
     },
     yuzey: yuzeyYuksekligi,
     carpti(i, hizB, vy) {
-      if (hizB > 3.4 && -vy > 2.0 && rastgele() < Math.min(0.35, (hizB - 3.0) * 0.15)) {
+      if (hizB > 2.6 && -vy > 1.8 && rastgele() < Math.min(0.5, (hizB - 2.2) * 0.25)) {
         kir(i, kek.V[i * 3], kek.V[i * 3 + 1], kek.V[i * 3 + 2]);
         return true;
       }
-      if (hizB > 1.6) {
-        bulut.yay(kek.P[i * 3], kek.P[i * 3 + 1], kek.P[i * 3 + 2], 0, 0.2, 0, 0.1, 0.25, 0.12, 0.7, TOZ_RENGI, 0.2, 0.6);
+      if (hizB > 1.2) {
+        bulut.yay(kek.P[i * 3], kek.P[i * 3 + 1], kek.P[i * 3 + 2], 0, 0.2, 0, 0.12, 0.3, 0.2, 0.9, TOZ_RENGI, 0.15, 0.7);
       }
       return false;
     },
   };
   const parcaOrtami = {
-    sekmeEsigi: 0.8, surtunme: 7,
-    hiz(i, dt, V) { V[i * 3 + 1] -= 9.8 * dt; },
+    sekmeEsigi: 0.7, surtunme: 16, sekme: 0.12, yatayKorunum: 0.4, duruHizi: 0.25,
+    hiz(i, dt, V) {
+      const ix = i * 3, s = Math.max(0, 1 - 0.6 * dt);
+      V[ix + 1] -= 9.8 * dt; V[ix] *= s; V[ix + 2] *= s;
+    },
     yuzey: yuzeyYuksekligi,
   };
 
@@ -281,7 +319,7 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
         if (kek.durum[g.i] !== 1) continue;
         const y = yiginlar[kek.etiket[g.i]];
         const dx = kek.P[g.i * 3] - y.x, dz = kek.P[g.i * 3 + 2] - y.z, d = Math.hypot(dx, dz) || 1;
-        birak(g.i, dx / d * 0.35, 0, dz / d * 0.35, 6);
+        birak(g.i, dx / d * 0.3, 0, dz / d * 0.3, 2);
       }
 
       let yakinda = false;
@@ -301,11 +339,16 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
             const ux = fx / (mesafe || 1), uz = fz / (mesafe || 1);
             let yonX = ux * 0.55 + yx * 0.8, yonZ = uz * 0.55 + yz * 0.8;
             const yon = Math.hypot(yonX, yonZ) || 1; yonX /= yon; yonZ /= yon;
-            const hiz = Math.min(5.5, 0.6 + 0.45 * oyuncu.hiz); // yürüme 5 m/sn, koşma 11 m/sn (kontrol.js)
-            const vx = yonX * hiz, vz = yonZ * hiz, vy = 0.8 + 0.28 * hiz + rastgele() * 0.7;
-            const kirOlasiligi = d === 1 ? (oyuncu.hiz > 8 ? 0.2 : oyuncu.hiz > 3.5 ? 0.04 : 0.01) : (oyuncu.hiz > 8 ? 0.3 : oyuncu.hiz > 3.5 ? 0.08 : 0.02);
+            // Yürüme 5 m/sn, koşma 11 m/sn (kontrol.js). Kek ağır: tekme onu kısa sıçratıp iter, uçurmaz.
+            const hiz = Math.min(2.6, 0.35 + 0.17 * oyuncu.hiz);
+            const vx = yonX * hiz, vz = yonZ * hiz;
+            const vy = d === 1 ? 0.7 + 0.1 * hiz + rastgele() * 0.5 : 0.25 + 0.08 * hiz + rastgele() * 0.3;
+            const kirOlasiligi = d === 1 ? (oyuncu.hiz > 8 ? 0.1 : oyuncu.hiz > 3.5 ? 0.02 : 0.005) : (oyuncu.hiz > 8 ? 0.15 : oyuncu.hiz > 3.5 ? 0.04 : 0.01);
             if (rastgele() < kirOlasiligi) kir(i, vx, vy, vz);
-            else birak(i, vx, vy, vz, 12);
+            else {
+              birak(i, vx, vy, vz, 3.5);
+              if (rastgele() < 0.5) bulut.yay(kek.P[i * 3], kek.P[i * 3 + 1] + 0.03, kek.P[i * 3 + 2], yonX * 0.3, 0.3, yonZ * 0.3, 0.12, 0.3, 0.18, 0.9, TOZ_RENGI, 0.15, 0.7);
+            }
           }
         }
         // Yerdeki kuru parçalar basılınca ezilir.
@@ -314,9 +357,24 @@ export function tezekSistemiOlustur({ yerler, bulut, dokunmatik }) {
             if (parca.durum[j] !== 3) continue;
             const fx = parca.P[j * 3] - oyuncu.x, fz = parca.P[j * 3 + 2] - oyuncu.z;
             if (fx * fx + fz * fz > 0.04 || rastgele() > 0.6) continue;
-            bulut.yay(parca.P[j * 3], parca.P[j * 3 + 1] + 0.03, parca.P[j * 3 + 2], (rastgele() - 0.5) * 0.4, 0.25, (rastgele() - 0.5) * 0.4, 0.1, 0.3, 0.16, 0.7, TOZ_RENGI, 0.2, 0.6);
+            bulut.yay(parca.P[j * 3], parca.P[j * 3 + 1] + 0.03, parca.P[j * 3 + 2], (rastgele() - 0.5) * 0.4, 0.25, (rastgele() - 0.5) * 0.4, 0.12, 0.35, 0.24, 0.9, TOZ_RENGI, 0.15, 0.7);
             parca.sil(j);
           }
+        }
+      }
+      // Çekirdek: yığında kalan keklerin en üst katmanına ve sayısına göre alçalır/küçülür, kekler bitince kaybolur.
+      for (const y of yiginlar) {
+        if (y.kirli) {
+          y.kirli = false;
+          let enUst = -1;
+          for (const i of y.kekler) if (kek.durum[i] === 1 && liste[i].katman > enUst) enUst = liste[i].katman;
+          const oran = y.ilkKalan > 0 ? y.kalan / y.ilkKalan : 0;
+          y.cekHedef = enUst < 0 ? 0 : Math.min(1, (enUst + 1) / y.katman, duzgun(0.4, 0.8, oran));
+        }
+        if (y.cekOlcek !== y.cekHedef) {
+          y.cekOlcek += (y.cekHedef - y.cekOlcek) * Math.min(1, 3 * gecen);
+          if (Math.abs(y.cekHedef - y.cekOlcek) < 0.004) y.cekOlcek = y.cekHedef;
+          y.cekirdek.kur(y.cekOlcek);
         }
       }
       kek.guncelle(gecen, kekOrtami);

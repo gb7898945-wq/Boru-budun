@@ -98,6 +98,7 @@ export function tozBulutuOlustur(kapasite = 200, gorusAcisi = 60) {
         float a = 1.0 - smoothstep(0.1, 1.0, d);
         a *= a;
         gl_FragColor = vec4(vRenk * (0.3 + 0.7 * uIsik) * (0.88 + 0.24 * n), a * vAlfa);
+        #include <colorspace_fragment>
       }`,
   });
   const noktalar = new THREE.Points(geo, malzeme);
@@ -152,6 +153,7 @@ export function tozBulutuOlustur(kapasite = 200, gorusAcisi = 60) {
 //   ortam.carpti(i, hiz, vy)       -> (isteğe bağlı) yüzeye çarpınca; true dönerse parça kaldırılmıştır
 //   ortam.yerlesti(i)              -> (isteğe bağlı) durup yere konunca
 //   ortam.sekmeEsigi, ortam.surtunme -> sekme sınır hızı (m/sn), yerdeki sürtünme
+//   ortam.sekme (0.28), ortam.yatayKorunum (0.55), ortam.duruHizi (0.12) -> (isteğe bağlı) sekme sertliği, sekmede yatay hızın korunan payı, durup konma hızı
 export function parcaHavuzu({ geometri, malzeme, kapasite, golge = false }) {
   const mesh = new THREE.InstancedMesh(geometri, malzeme, kapasite);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -242,6 +244,7 @@ export function parcaHavuzu({ geometri, malzeme, kapasite, golge = false }) {
     },
     guncelle(gecen, ortam) {
       const esik = ortam.sekmeEsigi ?? 0.9, surtunme = ortam.surtunme ?? 6;
+      const sekme = ortam.sekme ?? 0.28, yatayKorunum = ortam.yatayKorunum ?? 0.55, duruHizi = ortam.duruHizi ?? 0.12;
       for (let n = ucanlar.length - 1; n >= 0; n--) {
         const i = ucanlar[n], ix = i * 3;
         ortam.hiz(i, gecen, V);
@@ -264,13 +267,13 @@ export function parcaHavuzu({ geometri, malzeme, kapasite, golge = false }) {
           if (ortam.carpti && ortam.carpti(i, hizB, vy) === true) continue;
           P[ix + 1] = yuz + alt;
           if (-vy > esik) {
-            V[ix + 1] = -vy * 0.28; V[ix] *= 0.55; V[ix + 2] *= 0.55;
+            V[ix + 1] = -vy * sekme; V[ix] *= yatayKorunum; V[ix + 2] *= yatayKorunum;
             W[ix] *= 0.5; W[ix + 1] *= 0.5; W[ix + 2] *= 0.5;
           } else {
             V[ix + 1] = 0;
             const sd = Math.max(0, 1 - surtunme * gecen);
             V[ix] *= sd; V[ix + 2] *= sd; W[ix] *= sd; W[ix + 1] *= sd; W[ix + 2] *= sd;
-            if (Math.hypot(V[ix], V[ix + 2]) < 0.12) {
+            if (Math.hypot(V[ix], V[ix + 2]) < duruHizi) {
               durum[i] = 3;
               V[ix] = V[ix + 1] = V[ix + 2] = 0; W[ix] = W[ix + 1] = W[ix + 2] = 0;
               yatayYap(i);
