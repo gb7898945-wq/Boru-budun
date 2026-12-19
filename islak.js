@@ -23,6 +23,7 @@ export const ISLAK_AYAR = {
   koyulasma: 0.85, // albedo karışımı (1 = tam ıslak renk)
   ustel: 1.3, // islak renk = renk^ustel x carpan
   carpan: 0.9,
+  kazilmisEnAzOran: 0.85, // kazılmış toprakta ıslak renk, kuru rengin en az bu kadarı kalır (çok koyu humus siyaha çökmesin)
   puruzCarpani: 0.55, // ıslak pürüzlülük = pürüzlülük x bu
   enAzPuruz: 0.2,
 };
@@ -57,7 +58,13 @@ export function islakKur() {
 	islakDeger *= islakYerel;
 	#endif
 	if (islakDeger > 0.001) {
+		#ifdef ISLAK_YEREL
+		// Kazilmis toprak (yagmur-9): cok koyu humus ustelle siyaha cokuyordu; koyulasma orani alttan sinirlanir.
+		vec3 islakOran = clamp(pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel - 1)})) * ${f(a.carpan)}, vec3(${f(a.kazilmisEnAzOran)}), vec3(1.0));
+		vec3 islakRenk = diffuseColor.rgb * islakOran;
+		#else
 		vec3 islakRenk = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel)})) * ${f(a.carpan)};
+		#endif
 		diffuseColor.rgb = mix(diffuseColor.rgb, islakRenk, islakDeger * ${f(a.koyulasma)});
 	}
 #endif
