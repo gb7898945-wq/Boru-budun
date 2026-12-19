@@ -53,8 +53,9 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
           gl_FragColor = vec4(renk, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          // Ufuk bandinda sis ile ayni sicak/soguk carpan (dikissiz gecis); yukari cikinca soner.
-          gl_FragColor.rgb *= mix(sisCarpani(d, uYon.xz, uSis), vec3(1.0), yukselis);
+          // Ufuk bandinda sis ile ayni sicak/soguk carpan ve gunes parlamasi (dikissiz gecis); yukari cikinca soner.
+          gl_FragColor.rgb = gl_FragColor.rgb * mix(sisCarpani(d, uYon.xz, uSis), vec3(1.0), yukselis)
+            + sisParlama(d, uYon, uSis) * (1.0 - yukselis);
         }`,
     })
   );

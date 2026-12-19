@@ -6,7 +6,11 @@
 //  1) Uzaklığa göre ince hava puslusu (üstel) + dünya kenarını gizleyen yumuşak kapanış (smoothstep).
 //  2) Yükseklik: alçak yerlerde (çukur, vadi) pus daha yoğun, tepede daha seyrek.
 //  3) Renk: güneşe doğru bakınca sis sıcak, ters yöne bakınca soğuk-mavimsi (hava mavisi). Gece bu etki söner.
-//  4) Gökyüzü (gokyuzu.js) ufuk bandında AYNI çarpanı kullanır; böylece uzak arazi ile gök arasında dikiş görünmez.
+//  4) Gökyüzü (gokyuzu.js) ufuk bandında AYNI çarpanı ve parlamayı kullanır; böylece uzak arazi ile gök arasında dikiş görünmez.
+//  5) (sis-2) Hava perspektifi: uzaktaki nesnenin kendi rengi mavi kanalda daha çok söner, yerine mavimsi pus eklenir
+//     (kırmızı > yeşil > mavi geçirgenlik); renk kayması düz karışım yerine bu yolla olur.
+//  6) (sis-2) Güneşe doğru ileri saçılma parlaması (Henyey-Greenstein): pus güneş yönünde ışıldar, yükseklik dahil gerçek 3B yön.
+//  7) (sis-2) Sabah sisi: gün doğumundan sonraki ilk saatlerde yere yapışık, yamalı, alçak yerlerde yoğun ince sis; güneş yükselince erir.
 //
 // Önemli (sahne.fog'un sıra dışı kullanımı): three.js sis nesnesinden yalnız renk, near ve far'ı shader'a gönderir.
 // Güneşin yönünü shader'a taşımak için near = güneş yönünün x'i, far = güneş yönünün z'si olarak kullanılır
@@ -21,6 +25,13 @@ export const SIS_AYAR = {
   yukseklikKatsayisi: 0.012, // pusun yükseklikle azalma hızı (e-katlanma ~83 m)
   kenarBasi: 80, // dünya kenarını gizleyen kapanış başlar (m)
   kenarSonu: 310, // tam kapanır (m); dunya.js menzili 300 m
+  // Hava perspektifi: geçirgenlik çarpanları (kırmızı, yeşil, mavi); mavi daha çok söner
+  gecirgenlik: [0.9, 1.0, 1.12],
+  // Güneşe doğru parlama gücü (0 = kapalı) ve yönlülüğü (0.72: geniş, 0.9: dar)
+  parlamaGucu: 0.55,
+  parlamaYonlulugu: 0.72,
+  // Sabah sisi (gün doğumundan ~8:20'ye kadar): yogunluk m başına, katsayi yükseklikle azalma, taban yer seviyesi, yama sıklığı
+  sabahSisi: { yogunluk: 0.006, katsayi: 0.12, taban: 3.0, yamaOlcegi: 0.013 },
 };
 
 const f = (sayi) => sayi.toFixed(5);
@@ -37,6 +48,17 @@ vec3 sisCarpani(vec3 yon, vec2 gunesYatay, vec3 sisGoruntu) {
   vec3 soguk = vec3(0.87, 0.95, 1.07);                        // hava mavisi
   vec3 carpan = mix(soguk, sicak, smoothstep(-0.8, 1.0, yakin));
   return mix(vec3(1.0), carpan, gunduz);
+}
+
+// Gunese dogru ileri sacilim: sis gunes yonunde isildar (gunes: 3B birim yon)
+vec3 sisParlama(vec3 yon, vec3 gunes, vec3 sisGoruntu) {
+  float c = clamp(dot(normalize(yon), gunes), -1.0, 1.0);
+  float parlak = dot(sisGoruntu, vec3(0.299, 0.587, 0.114));
+  float gunduz = smoothstep(0.08, 0.45, parlak);
+  float g = ${f(SIS_AYAR.parlamaYonlulugu)};
+  float tepe = (1.0 - g * g) / pow(1.0 - g, 3.0);              // c = 1 iken Henyey-Greenstein degeri
+  float hg = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.0001), 1.5) / tepe;
+  return sisGoruntu * vec3(1.0, 0.82, 0.58) * (hg * ${f(SIS_AYAR.parlamaGucu)} * gunduz);
 }
 `;
 
@@ -64,24 +86,55 @@ export function sisKur() {
 	varying float vFogDepth;
 	varying vec3 vSisGorunum;
 	${SIS_ISLEVI}
+	float sisHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+	float sisGurultu(vec2 p) {
+		vec2 i = floor(p);
+		vec2 f = fract(p);
+		f = f * f * (3.0 - 2.0 * f);
+		return mix(mix(sisHash(i), sisHash(i + vec2(1.0, 0.0)), f.x),
+		           mix(sisHash(i + vec2(0.0, 1.0)), sisHash(i + vec2(1.0, 1.0)), f.x), f.y);
+	}
+	// Isin boyunca ortalama yogunluk carpani: yogunluk = exp(-k * (y - taban))
+	float sisKatman(float k, float y0, float dy, float taban) {
+		float a = exp(-k * (y0 - taban));
+		if (abs(dy) < 0.02) return a;
+		return (a - exp(-k * (y0 + dy - taban))) / (k * dy);
+	}
 #endif
 `;
   parca.fog_fragment = /* glsl */ `
 #ifdef USE_FOG
 	float sisMesafe = length(vSisGorunum);
 	vec3 sisYon = normalize((vec4(vSisGorunum, 0.0) * viewMatrix).xyz); // gorus yonu -> dunya yonu
-	float sisK = ${f(a.yukseklikKatsayisi)};
 	float sisY0 = cameraPosition.y;
 	float sisDy = sisYon.y * sisMesafe;
-	// kamera ile nokta arasindaki isin boyunca ortalama pus yogunlugu (yukseklikle ustel azalir)
-	float sisYogunluk = abs(sisDy) < 0.02
-		? exp(-sisK * sisY0)
-		: (exp(-sisK * sisY0) - exp(-sisK * (sisY0 + sisDy))) / (sisK * sisDy);
-	float sisPus = 1.0 - exp(-sisMesafe * ${f(a.pusYogunlugu)} * sisYogunluk);
+
+	// 1) Uzaklik pusu (yukseklikle azalir) + dunya kenarini gizleyen kapanis
+	float sisTauPus = sisMesafe * ${f(a.pusYogunlugu)} * sisKatman(${f(a.yukseklikKatsayisi)}, sisY0, sisDy, 0.0);
 	float sisKenar = smoothstep(${f(a.kenarBasi)}, ${f(a.kenarSonu)}, sisMesafe);
-	float sisFaktor = 1.0 - (1.0 - sisKenar) * (1.0 - sisPus);
-	vec3 sisRenk = fogColor * sisCarpani(sisYon, vec2(fogNear, fogFar), fogColor);
-	gl_FragColor.rgb = mix(gl_FragColor.rgb, sisRenk, sisFaktor);
+	float sisTauKenar = -log(max(1.0 - sisKenar, 0.0001));
+
+	// 2) Sabah sisi: gunes dogu tarafinda ve alcakken (x > 0, y kucuk), yere yapisik, yamali
+	vec3 sisGunes = vec3(fogNear, sqrt(max(1.0 - fogNear * fogNear - fogFar * fogFar, 0.0)), fogFar);
+	float sisParlak = dot(fogColor, vec3(0.299, 0.587, 0.114));
+	float sisGunduz = smoothstep(0.08, 0.45, sisParlak);
+	float sisSabah = smoothstep(0.05, 0.35, sisGunes.x) * (1.0 - smoothstep(0.18, 0.55, sisGunes.y)) * sisGunduz;
+	float sisTauMis = 0.0;
+	if (sisSabah > 0.001) {
+		vec2 sisOrnek = (cameraPosition + sisYon * sisMesafe * 0.6).xz * ${f(a.sabahSisi.yamaOlcegi)};
+		float sisYama = 0.45 + 1.1 * (0.65 * sisGurultu(sisOrnek) + 0.35 * sisGurultu(sisOrnek * 2.7 + 7.3));
+		sisTauMis = sisSabah * sisYama * ${f(a.sabahSisi.yogunluk)} * sisMesafe
+			* sisKatman(${f(a.sabahSisi.katsayi)}, sisY0, sisDy, ${f(a.sabahSisi.taban)});
+	}
+
+	// 3) Hava perspektifi: nesnenin kendi rengi kanala gore soner, yerine pus rengi eklenir
+	float sisTau = sisTauPus + sisTauKenar + sisTauMis;
+	vec3 sisIletim = exp(-sisTau * vec3(${a.gecirgenlik.map(f).join(", ")}));
+	float sisSacilim = 1.0 - exp(-sisTau);
+	vec3 sisRenk = fogColor * sisCarpani(sisYon, sisGunes.xz, fogColor) + sisParlama(sisYon, sisGunes, fogColor);
+	vec3 sisMisRenk = mix(sisRenk, vec3(sisParlak * 1.08), 0.35);
+	sisRenk = mix(sisRenk, sisMisRenk, sisTauMis / max(sisTau, 0.0001));
+	gl_FragColor.rgb = gl_FragColor.rgb * sisIletim + sisRenk * sisSacilim;
 #endif
 `;
 }
