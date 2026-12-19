@@ -1,5 +1,6 @@
 // gokyuzu.js — gökyüzü ve gün döngüsü (1.3): güneş/ay, yıldızlar, ışık ve sis rengi.
 import * as THREE from "three";
+import { SIS_ISLEVI, ufukGoruntuRengi } from "./sis.js";
 
 const GUN_SURESI = 720; // bir tam gün (saniye). Büyütürsen gün uzar.
 
@@ -19,10 +20,11 @@ const ANAHTARLAR = [
 export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi }) {
   let saat = 10;
   const tepe = new THREE.Color(), ufuk = new THREE.Color(), gecici = new THREE.Color();
+  const sisGoruntu = new THREE.Color(); // sis/ufuk rengi, ekranda görünen (sRGB) değerle; sis.js ile aynı hesap
   const isikYonu = new THREE.Vector3();
   const u = {
     uTepe: { value: tepe }, uUfuk: { value: ufuk },
-    uDisk: { value: new THREE.Color() }, uYon: { value: isikYonu }, uYildiz: { value: 0 },
+    uDisk: { value: new THREE.Color() }, uYon: { value: isikYonu }, uYildiz: { value: 0 }, uSis: { value: sisGoruntu },
   };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(500, 32, 16),
@@ -35,12 +37,14 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
-        uniform vec3 uTepe, uUfuk, uDisk, uYon;
+        uniform vec3 uTepe, uUfuk, uDisk, uYon, uSis;
         uniform float uYildiz;
         varying vec3 vYon;
+        ${SIS_ISLEVI}
         void main() {
           vec3 d = normalize(vYon);
-          vec3 renk = mix(uUfuk, uTepe, pow(clamp(d.y, 0.0, 1.0), 0.6));
+          float yukselis = pow(clamp(d.y, 0.0, 1.0), 0.6);
+          vec3 renk = mix(uUfuk, uTepe, yukselis);
           float a = max(dot(d, uYon), 0.0);
           renk += uDisk * (smoothstep(0.9994, 0.9997, a) * 3.0 + pow(a, 64.0) * 0.25);
           vec3 h = floor(d * 220.0);
@@ -49,6 +53,8 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
           gl_FragColor = vec4(renk, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          // Ufuk bandinda sis ile ayni sicak/soguk carpan (dikissiz gecis); yukari cikinca soner.
+          gl_FragColor.rgb *= mix(sisCarpani(d, uYon.xz, uSis), vec3(1.0), yukselis);
         }`,
     })
   );
@@ -77,13 +83,18 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     gunes.intensity = sayi(4);
     dolguIsik.intensity = sayi(5);
     dolguIsik.color.copy(tepe).lerp(gecici.setHex(0xffffff), 0.45);
-    sahne.fog.color.copy(ufuk);
+    // Sis rengi = gökyüzü ufkunun ekranda görünen rengi (ton eşlemeden sonra uygulandığı için bu hesap gerekli).
+    ufukGoruntuRengi(ufuk, sahne.fog.color);
+    sisGoruntu.copy(sahne.fog.color).convertLinearToSRGB();
     sahne.background.copy(ufuk);
 
     // Güneş 06:00'da doğar, 18:00'i biraz geçe batar; gece aynı ışık ay olur.
     const gunduz = saat >= 5.5 && saat < 19.5;
     const aci = gunduz ? ((saat - 5.5) / 14) * Math.PI : (((saat - 19.5 + 24) % 24) / 10) * Math.PI;
     gunesYonu.set(Math.cos(aci), Math.max(0.12, Math.sin(aci) * 0.9), 0.35).normalize();
+    // Güneşin yatay yönü sis shader'ına near/far üzerinden gider (bkz. sis.js dosya başı).
+    sahne.fog.near = gunesYonu.x;
+    sahne.fog.far = gunesYonu.z;
     // Doğuş/batışta ışık kısılır: güneş-ay değişimi sıçramasın.
     gunes.intensity *= Math.min(1, 0.15 + Math.sin(aci) * 3);
     gunesUzakligi.copy(gunesYonu).multiplyScalar(115);

@@ -25,14 +25,19 @@ import { miniHaritaOlustur } from "./minharita.js";
 import { tesviyeDenemesiKur, tesviyeKabaDaireleri, tesviyeYakinDaireleri } from "./tesviye.js";
 import { tesviyeDokusuOlustur } from "./tesviyedoku.js";
 import { isaretOlustur } from "./isaret.js";
+import { sisKur } from "./sis.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
 if (new URLSearchParams(location.search).get("tesviye") === "dene") tesviyeDenemesiKur(yukseklik);
 
+// Sis (1.7.1): three.js sis kodunu değiştirir; ilk çizimden ÖNCE çağrılmalıdır.
+sisKur();
+
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
-sahne.fog = new THREE.Fog(0x8fb8d9, 60, 300);
+// near/far burada sis uzaklığı DEĞİL, güneş yönüdür (gokyuzu.js her karede yazar; bkz. sis.js).
+sahne.fog = new THREE.Fog(0x8fb8d9, 0.5, 0.5);
 
 const kamera = new THREE.PerspectiveCamera(
   60,
