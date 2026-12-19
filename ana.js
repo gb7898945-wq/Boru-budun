@@ -160,6 +160,7 @@ function dongu() {
   bocek.guncelle(kamera.position, saat.elapsedTime);
   dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70)));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
+  yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu());
   bolgeler.guncelle(kamera.position, gecen);
   pusula.guncelle(kamera, gecen);
   miniHarita.guncelle(kamera, gecen);

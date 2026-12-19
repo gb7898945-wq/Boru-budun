@@ -8,14 +8,14 @@
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
 
-const YON = new THREE.Vector2(1, 0.35).normalize(); // cim.js uRuzgarYonu ile aynı
+export const YON = new THREE.Vector2(1, 0.35).normalize(); // cim.js uRuzgarYonu ile aynı (yasamortak.js de okur)
 const YARICAP = 28;                                 // oyuncunun çevresinde etkin alan (m)
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
 function adimli(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 // Hamle şiddeti 0..1: rüzgâr yönünde ilerleyen, ona dik uzanan geniş dalgalar (cim.js'teki hamleyle benzer ritim).
-function hamle(x, z, t) {
+export function hamle(x, z, t) {
   const a = ((x * YON.x + z * YON.y) - t * 3.2) * 0.11;
   const b = (-x * YON.y + z * YON.x) * 0.045;
   const n = 0.5 + 0.25 * Math.sin(a + Math.sin(b * 3 + 1.3) * 1.6) + 0.25 * Math.sin(a * 0.47 + b * 1.9 + 2.0);
