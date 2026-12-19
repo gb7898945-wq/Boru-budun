@@ -24,6 +24,7 @@ import { pusulaOlustur } from "./pusula.js";
 import { miniHaritaOlustur } from "./minharita.js";
 import { tesviyeDenemesiKur, tesviyeKabaDaireleri, tesviyeYakinDaireleri } from "./tesviye.js";
 import { tesviyeDokusuOlustur } from "./tesviyedoku.js";
+import { isaretOlustur } from "./isaret.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -111,9 +112,13 @@ sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
 const tesviyeDokusu = tesviyeDokusuOlustur(); // yapı zeminlerinin ince ayrıntısı (tas.araziyeBagla'dan sonra)
 tesviyeDokusu.baglan(arazi);
-cim.engelAyarla([...tas.daireler, ...kalinti.daireler]);
 
-const bitki = bitkiOlustur({ tasDaireleri: [...tas.daireler, ...tesviyeKabaDaireleri()] });
+// İşaret koyma (1.6.9): kazık / taş yığını; çim, bitki ve döküntü bu işaretlerin altından kalkar.
+const isaret = isaretOlustur({ degisince: () => cim.engelAyarla([...tas.daireler, ...kalinti.daireler, ...isaret.daireler]) });
+sahne.add(isaret.mesh);
+cim.engelAyarla([...tas.daireler, ...kalinti.daireler, ...isaret.daireler]);
+
+const bitki = bitkiOlustur({ tasDaireleri: [...tas.daireler, ...tesviyeKabaDaireleri(), ...isaret.daireler] });
 sahne.add(bitki.mesh);
 
 const bocek = bocekOlustur({ cicekler: bitki.mesh.children.slice(1) });
@@ -121,7 +126,7 @@ sahne.add(bocek.mesh);
 
 const kazma = kazmaOlustur({
   arazi, kamera, yukseklik,
-  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]),
+  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaret.daireler]),
   kazildiginda: (x, z) => buluntu.kazildi(x, z),
 });
 sahne.add(kazma.mesh);
@@ -140,8 +145,8 @@ sahne.add(ruzgar.mesh);
 
 const yuzey = yuzeyOlustur();
 const bolgeler = bolgelerOlustur();
-const pusula = pusulaOlustur();
-const miniHarita = miniHaritaOlustur();
+const pusula = pusulaOlustur({ isaretler: isaret.liste });
+const miniHarita = miniHaritaOlustur({ isaretler: isaret.liste });
 const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity, hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
 document.getElementById("yukleniyor").remove();
@@ -160,14 +165,15 @@ function dongu() {
   const gecen = saat.getDelta();
   oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen);
+  isaret.guncelle(kamera);
   dunya.guncelle(kamera.position);
   bitki.engelle(kamera.position, oncekiKonum);
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler]);
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaret.daireler]);
   bitki.guncelle(kamera.position);
   tesviyeDokusu.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70)));
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
   yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu());
   bolgeler.guncelle(kamera.position, gecen);

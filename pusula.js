@@ -18,7 +18,7 @@ import * as THREE from "three";
 
 const GORUS = 110;          // şeridin gösterdiği açı (derece)
 const YUMUSAKLIK = 12;      // büyükse yön daha hızlı oturur, küçükse daha akıcı kayar
-const BOYUT = { w: 300, h: 34 };
+const BOYUT = { w: 300, h: 40 };
 const DURGUN_SAYDAMLIK = 0.62, HAREKETLI_SAYDAMLIK = 0.95;
 
 // Ana yönler: derece, ad, renk (RGB)
@@ -51,7 +51,7 @@ function aciFarki(hedef, simdi) {
   return ((hedef - simdi + 540) % 360) - 180;
 }
 
-export function pusulaOlustur() {
+export function pusulaOlustur({ isaretler = () => [] } = {}) {
   const tuval = document.createElement("canvas");
   const olcek = Math.min(window.devicePixelRatio || 1, 2);
   tuval.width = BOYUT.w * olcek;
@@ -69,6 +69,7 @@ export function pusulaOlustur() {
   let ilk = true;
   let sonHedef = 0;
   let canlilik = 0;         // 0: durgun, 1: dönüyor (saydamlığı belirler)
+  let oyuncuX = 0, oyuncuZ = 0;
 
   function ciz() {
     const { w, h } = BOYUT, orta = w / 2, pxDerece = w / GORUS;
@@ -114,6 +115,24 @@ export function pusulaOlustur() {
       }
     }
 
+    // oyuncunun diktiği işaretler: şeridin üstünde küçük simge, altında uzaklık (kenarlarda birlikte sönerler)
+    for (const k of isaretler()) {
+      const dx = k.x - oyuncuX, dz = k.z - oyuncuZ;
+      const fark = aciFarki(yonDerece(dx, dz), ((aci % 360) + 360) % 360);
+      if (Math.abs(fark) > GORUS / 2 + 6) continue;
+      const x = orta + fark * pxDerece, y = (bantUst + bantAlt) / 2, b = 4.6;
+      g.beginPath();
+      if (k.tur === "kazik") { g.moveTo(x, y - b); g.lineTo(x + b * 0.75, y); g.lineTo(x, y + b); g.lineTo(x - b * 0.75, y); }
+      else { g.moveTo(x, y - b); g.lineTo(x + b, y + b * 0.8); g.lineTo(x - b, y + b * 0.8); }
+      g.closePath();
+      g.fillStyle = "#f2c46b"; g.strokeStyle = "rgba(20,14,6,0.95)"; g.lineWidth = 1.2;
+      g.fill(); g.stroke();
+      g.font = "400 9px Georgia,'Times New Roman',serif";
+      g.shadowColor = "rgba(0,0,0,0.95)"; g.shadowBlur = 3; g.fillStyle = "#f2c46b";
+      g.fillText(Math.round(Math.hypot(dx, dz)) + " m", x + (Math.abs(fark) * pxDerece < 18 ? 20 : 0), 34);
+      g.shadowBlur = 0;
+    }
+
     // kenarlarda yumuşakça sönme
     g.globalCompositeOperation = "destination-in";
     const sonum = g.createLinearGradient(0, 0, w, 0);
@@ -132,6 +151,7 @@ export function pusulaOlustur() {
   return {
     guncelle(kamera, gecen) {
       kamera.getWorldDirection(yonVektoru);
+      oyuncuX = kamera.position.x; oyuncuZ = kamera.position.z;
       // Tam yukarı/aşağı bakınca yatay yön belirsizleşir: o anda son bilinen yön korunur
       if (Math.hypot(yonVektoru.x, yonVektoru.z) > 0.05) sonHedef = yonDerece(yonVektoru.x, yonVektoru.z);
       let fark = 0;

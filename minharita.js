@@ -132,7 +132,17 @@ function tuvalKur(cssBoy) {
   return { tuval, g, dpr };
 }
 
-export function miniHaritaOlustur() {
+// İşaret simgesi (1.6.9): kazık = baklava, taş yığını = üçgen. Sıcak sarı, koyu çerçeveli (her zeminde okunur).
+function isaretCiz(g, x, y, tur, boy) {
+  g.beginPath();
+  if (tur === "kazik") { g.moveTo(x, y - boy); g.lineTo(x + boy * 0.75, y); g.lineTo(x, y + boy); g.lineTo(x - boy * 0.75, y); }
+  else { g.moveTo(x, y - boy); g.lineTo(x + boy, y + boy * 0.8); g.lineTo(x - boy, y + boy * 0.8); }
+  g.closePath();
+  g.fillStyle = "#f2c46b"; g.strokeStyle = "rgba(20,14,6,0.9)"; g.lineWidth = 1.2;
+  g.fill(); g.stroke();
+}
+
+export function miniHaritaOlustur({ isaretler = () => [] } = {}) {
   const yonVektoru = new THREE.Vector3();
   let derece = 0, oyuncuX = 0, oyuncuZ = 0;
 
@@ -176,6 +186,10 @@ export function miniHaritaOlustur() {
       g.drawImage(miniKatman.tuval,
         c + (miniKatman.merkezX - oyuncuX) * olcek - boy / 2,
         c + (miniKatman.merkezZ - oyuncuZ) * olcek - boy / 2, boy, boy);
+    }
+    for (const k of isaretler()) {
+      const ix = c + (k.x - oyuncuX) * olcek, iy = c + (k.z - oyuncuZ) * olcek;
+      if (Math.hypot(ix - c, iy - c) <= r - 3) isaretCiz(g, ix, iy, k.tur, 3.6);
     }
     g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -229,6 +243,9 @@ export function miniHaritaOlustur() {
       g.fillText(h.ad, x, y);
     }
     g.shadowBlur = 0;
+    for (const k of isaretler()) {
+      isaretCiz(g, c + (k.x - tamKatman.merkezX) * olcek, c + (k.z - tamKatman.merkezZ) * olcek, k.tur, 5.5);
+    }
     // oyuncu
     oyuncuOku(g, c + (oyuncuX - tamKatman.merkezX) * olcek, c + (oyuncuZ - tamKatman.merkezZ) * olcek, 8, derece);
     g.restore();
