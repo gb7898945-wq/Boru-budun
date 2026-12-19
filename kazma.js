@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { bolgeRengi, bolgeAgirliklari } from "./harita.js";
 import { ISLAK_CEPHE, islakCepheDerinligi } from "./islak.js";
+import { camurBagla } from "./camur.js"; // yagmur-10: kazilan kare de cevresiyle ayni camuru gorsun
 
 const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
 const KARE = BOY / BOLME, ADIM = KARE / INCE;     // ADIM yaklasik 9 cm
@@ -150,7 +151,8 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-9";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-10";
+  camurBagla(malzeme);   // onBeforeCompile ve onbellek anahtari yazildiktan SONRA (onlari zincirler); kazma karesine `camur` kose niteligi kareKur'da yazilir
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const oku = (i, j) => derinlikler.get(j * 4000 + i) || 0;
@@ -182,7 +184,8 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
       kareler.set(anahtar, ag);
       grup.add(ag);
     }
-    const konumlar = [], normaller = [], uvler = [], derinler = [], sinirlar = [], kirmizilar = [], renkler = [], indisler = [];
+    const konumlar = [], normaller = [], uvler = [], derinler = [], sinirlar = [], kirmizilar = [], renkler = [], camurlar = [], indisler = [];
+    const camurSonuc = { yatkinlik: 0 };
     const renk = new THREE.Color();
     for (let s = 0; s <= INCE; s++) {
       for (let t = 0; t <= INCE; t++) {
@@ -199,7 +202,8 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         const p = profil(i, j);
         sinirlar.push(p[0], p[1], p[2], p[3]);
         kirmizilar.push(p[4]);
-        bolgeRengi(x, z, renk);   // kazilmamis kisim cevresiyle ayni bolge rengi
+        bolgeRengi(x, z, renk, camurSonuc);   // kazilmamis kisim cevresiyle ayni bolge rengi ve camur yatkinligi
+        camurlar.push(camurSonuc.yatkinlik * (1 - Math.min(1, oku(i, j) / 0.05)));   // kazilmis toprakta camur yok (cukur kendi toprak kuralini izler)
         renkler.push(renk.r, renk.g, renk.b);
         if (s < INCE && t < INCE) {
           const a = s * (INCE + 1) + t, b = a + INCE + 1;
@@ -216,6 +220,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
     ag.geometry.setAttribute("aSinir", new THREE.Float32BufferAttribute(sinirlar, 4));
     ag.geometry.setAttribute("aKirmizi", new THREE.Float32BufferAttribute(kirmizilar, 1));
     ag.geometry.setAttribute("color", new THREE.Float32BufferAttribute(renkler, 3));
+    ag.geometry.setAttribute("camur", new THREE.Float32BufferAttribute(camurlar, 1));
     ag.geometry.setIndex(indisler);
   }
 
