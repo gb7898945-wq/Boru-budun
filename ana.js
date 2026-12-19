@@ -26,6 +26,7 @@ import { tesviyeDenemesiKur, tesviyeKabaDaireleri, tesviyeYakinDaireleri } from 
 import { tesviyeDokusuOlustur } from "./tesviyedoku.js";
 import { isaretOlustur } from "./isaret.js";
 import { sisKur } from "./sis.js";
+import { golgeKur, golgeOlustur } from "./golge.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -33,6 +34,7 @@ if (new URLSearchParams(location.search).get("tesviye") === "dene") tesviyeDenem
 
 // Sis (1.7.1): three.js sis kodunu değiştirir; ilk çizimden ÖNCE çağrılmalıdır.
 sisKur();
+golgeKur(); // gölge solması (1.7.2); ilk çizimden önce
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -58,7 +60,7 @@ document.body.appendChild(olusturucu.domElement);
 
 // Güneş (yönlü ışık) + gökyüzü/toprak dolgu ışığı (gerçekçi dış mekân aydınlatması)
 const gunes = new THREE.DirectionalLight(0xfff1d6, 2.2);
-// Gölge alanı dar tutulur (80 m, ~4 cm/piksel) ve oyuncuyu izler: keskin, izsiz gölge.
+// Gölge alanı dar tutulur (80 m, ~4 cm/piksel) ve oyuncuyu izler: keskin, izsiz gölge (kayma ve solma: golge.js).
 const gunesUzakligi = new THREE.Vector3(-60, 90, 40);
 const gunesYonu = gunesUzakligi.clone().normalize();
 gunes.position.copy(gunesUzakligi);
@@ -73,19 +75,8 @@ gunes.shadow.bias = -0.0004;
 gunes.shadow.normalBias = 0.03; // yüzeyin kendi üstüne çizgi düşürmesini önler
 sahne.add(gunes.target);
 
-// Gölge alanı tam piksel adımlarıyla kayar; yoksa yürürken gölge kenarları titrer.
-const golgeSag = new THREE.Vector3(0, 1, 0).cross(gunesYonu).normalize();
-const golgeUst = gunesYonu.clone().cross(golgeSag);
-const golgeMerkezi = new THREE.Vector3();
-const pikselBoyu = 80 / 2048;
-function golgeyiTasi(konum) {
-  golgeMerkezi.set(0, 0, 0)
-    .addScaledVector(golgeSag, Math.round(konum.dot(golgeSag) / pikselBoyu) * pikselBoyu)
-    .addScaledVector(golgeUst, Math.round(konum.dot(golgeUst) / pikselBoyu) * pikselBoyu)
-    .addScaledVector(gunesYonu, konum.dot(gunesYonu));
-  gunes.target.position.copy(golgeMerkezi);
-  gunes.position.copy(golgeMerkezi).add(gunesUzakligi);
-}
+// Gölge penceresi: tam piksel adımlarıyla kayar, bakılan yöne öne uzanır, kenarda söner; derinlik payı güneşe göre (golge.js).
+const golge = golgeOlustur({ gunes, gunesYonu, gunesUzakligi });
 sahne.add(gunes);
 
 const dolguIsik = new THREE.HemisphereLight(0x9fc6ff, 0x4a3b25, 0.6);
@@ -187,10 +178,7 @@ function dongu() {
   ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu());
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
-  // Güneş hareket ettiği için gölge eksenleri her karede yenilenir.
-  golgeSag.set(0, 1, 0).cross(gunesYonu).normalize();
-  golgeUst.copy(gunesYonu).cross(golgeSag);
-  golgeyiTasi(kamera.position);
+  golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
   olusturucu.render(sahne, kamera);
 }
 dongu();
