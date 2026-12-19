@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
+import { tesviyeAgirligi } from "./tesviye.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const KAPASITE = 140;      // aynı anda en çok iz
@@ -85,7 +86,7 @@ export function ayakIziOlustur() {
   function izBirak(x, z, yonX, yonZ, simdi) {
     // Yer sertliği: çıplak toprak ve patikada belirgin, çimde belli belirsiz, çakılda silik.
     bolgeAgirliklari(x, z, bolge);
-    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * yolAgirligi(x, z) - 0.35 * bolge.cakil);
+    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil);
     if (guc < 0.15) return;
     const yan = sagAyak ? 1 : -1;
     sagAyak = !sagAyak;

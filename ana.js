@@ -22,6 +22,11 @@ import { yasamIziOlustur } from "./yasamizi.js";
 import { bolgelerOlustur } from "./bolgeler.js";
 import { pusulaOlustur } from "./pusula.js";
 import { miniHaritaOlustur } from "./minharita.js";
+import { tesviyeDenemesiKur, tesviyeKabaDaireleri, tesviyeYakinDaireleri } from "./tesviye.js";
+
+// Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
+// Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
+if (new URLSearchParams(location.search).get("tesviye") === "dene") tesviyeDenemesiKur(yukseklik);
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -105,7 +110,7 @@ sahne.add(tas.mesh);
 tas.araziyeBagla(arazi);
 cim.engelAyarla([...tas.daireler, ...kalinti.daireler]);
 
-const bitki = bitkiOlustur({ tasDaireleri: tas.daireler });
+const bitki = bitkiOlustur({ tasDaireleri: [...tas.daireler, ...tesviyeKabaDaireleri()] });
 sahne.add(bitki.mesh);
 
 const bocek = bocekOlustur({ cicekler: bitki.mesh.children.slice(1) });
@@ -158,7 +163,7 @@ function dongu() {
   bitki.guncelle(kamera.position);
   cim.guncelle(kamera.position, saat.elapsedTime);
   bocek.guncelle(kamera.position, saat.elapsedTime);
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70)));
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70)));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
   yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu());
   bolgeler.guncelle(kamera.position, gecen);

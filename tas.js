@@ -10,6 +10,7 @@
 
 import * as THREE from "three";
 import { yukseklik } from "./harita.js";
+import { tesviyeIcinde } from "./tesviye.js";
 // Dışbükey zarf: ConvexGeometry/ConvexHull (c) three.js yazarları, MIT. Kayanın görünen yüzeyi bununla çıkar.
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 // Rapier fizik motoru (Apache-2.0, (c) Dimforge): temas, agirlik merkezi, devrilme, yuvarlanma.
@@ -484,6 +485,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     olcek.set(yariCap * aralik(0.85, 1.15), yariCap * aralik(0.9, 1.1), yariCap * aralik(0.85, 1.15));
     const yaricap = 0.45 * (olcek.x * cesit.gerilmeX + olcek.z * cesit.gerilmeZ);
     if (!yigin && daireler.some((d) => Math.hypot(d.x - x, d.z - z) < (d.yaricap + yaricap) * 1.1)) return false;
+    if (tesviyeIcinde(x, z, yaricap)) return false; // yapı tabanına (1.6.8) taş konmaz
 
     // Burada yalnızca taşın tarifi (yeri, boyu) çıkar. Gövdesi oyuncu yaklaşınca kurulur.
     let gomme = 0;

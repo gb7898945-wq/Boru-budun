@@ -8,6 +8,7 @@
 //   kontrolOlustur(kamera, alan, yukseklik, { hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
 import { bolgeAgirliklari, yolAgirligi } from "./harita.js";
+import { tesviyeAgirligi } from "./tesviye.js";
 
 // Hız çarpanları (1 = normal). Rahatça ayarlanabilir.
 const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, yol: 1.1 };
@@ -56,7 +57,7 @@ export function yuzeyOlustur() {
 
   // (x,z) noktasındaki baskın yüzey: harita zemini çizerken kullandığı ağırlıklarla aynı.
   function tur(x, z) {
-    if (yolAgirligi(x, z) > 0.5) return "yol";
+    if (Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) > 0.5) return "yol";
     const a = bolgeAgirliklari(x, z, gecici);
     let secilen = "cayir", en = 0.5;
     for (const ad of ["kuru", "ciplak", "cakil"]) if (a[ad] > en) { secilen = ad; en = a[ad]; }
@@ -70,7 +71,7 @@ export function yuzeyOlustur() {
     c += (HIZ.kuru - c) * a.kuru;
     c += (HIZ.ciplak - c) * a.ciplak;
     c += (HIZ.cakil - c) * a.cakil;
-    c += (HIZ.yol - c) * yolAgirligi(x, z);
+    c += (HIZ.yol - c) * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z));
     return c;
   }
 
