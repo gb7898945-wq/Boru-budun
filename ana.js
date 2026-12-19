@@ -164,7 +164,7 @@ sahne.add(yagmur.mesh);
 const sicrama = sicramaOlustur({ olusturucu, kamera, hava, zemin: (x, z) => kazma.zemin(x, z), renk: yagmur.renk, isikGucu: gokyuzu.isikGucu });
 sahne.add(sicrama.mesh);
 
-const yuzey = yuzeyOlustur();
+const yuzey = yuzeyOlustur({ islak: islak.seviye }); // ıslak zeminde yürüme yavaşlar (1.8.3.3b.1)
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur({ isaretler: isaret.liste });
 const miniHarita = miniHaritaOlustur({ isaretler: isaret.liste });

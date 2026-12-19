@@ -2,9 +2,11 @@
 // Bastığın zemin türüne göre yürüme hızı değişir ve ayak sesi farklı çıkar.
 // Zemin türü haritanın çizdiği bölgelerle aynıdır (harita.js): çayır, kuru bozkır, çıplak toprak, çakıl, patika.
 // Ses dosyası yok: her yüzeyin adım sesi, gürültüden kodla üretilir.
+// (1.8.3.3b.1) Islak zeminde yürüme yavaşlar: ıslaklık (islak.js, 0-1) arttıkça hız çarpanı ISLAK_HIZ'a doğru iner; en çok killi/çıplak toprak
+// ve patika yavaşlar (çamurlaşır), çakıl en az. Ses bu turda değişmedi (sesler sonra dosyayla değişecek).
 //
 // Kullanım (ana.js içinde):
-//   const yuzey = yuzeyOlustur();
+//   const yuzey = yuzeyOlustur({ islak: islak.seviye });
 //   kontrolOlustur(kamera, alan, yukseklik, { hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
 import { bolgeAgirliklari, yolAgirligi } from "./harita.js";
@@ -12,6 +14,8 @@ import { tesviyeAgirligi } from "./tesviye.js";
 
 // Hız çarpanları (1 = normal). Rahatça ayarlanabilir.
 const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, yol: 1.1 };
+// Tam ıslakken bu yüzeyin hız çarpanının ne ile çarpılacağı (1 = değişmez). Rahatça ayarlanabilir.
+const ISLAK_HIZ = { cayir: 0.94, kuru: 0.93, ciplak: 0.8, cakil: 0.97, yol: 0.82 };
 
 const rnd = () => Math.random() * 2 - 1;
 
@@ -50,7 +54,8 @@ const SES_TARIFLERI = {
   },
 };
 
-export function yuzeyOlustur() {
+// islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
+export function yuzeyOlustur({ islak = () => 0 } = {}) {
   const gecici = {};
   let baglam = null;
   const tamponlar = {}; // yüzey adı -> 3 çeşit ses
@@ -67,12 +72,19 @@ export function yuzeyOlustur() {
   // Yumuşak geçişli hız çarpanı (zemin rengi karışımıyla aynı sırada karışır).
   function hizCarpani(x, z) {
     const a = bolgeAgirliklari(x, z, gecici);
-    let c = HIZ.cayir;
-    c += (HIZ.kuru - c) * a.kuru;
-    c += (HIZ.ciplak - c) * a.ciplak;
-    c += (HIZ.cakil - c) * a.cakil;
-    c += (HIZ.yol - c) * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z));
-    return c;
+    const yol = Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z));
+    // Kuru hız ve tam ıslak çarpan aynı ağırlıklarla karışır; ıslaklık ikisi arasında yumuşakça geçer
+    const karisim = (t) => {
+      let c = t.cayir;
+      c += (t.kuru - c) * a.kuru;
+      c += (t.ciplak - c) * a.ciplak;
+      c += (t.cakil - c) * a.cakil;
+      c += (t.yol - c) * yol;
+      return c;
+    };
+    const kuru = karisim(HIZ);
+    const nem = islak();
+    return nem > 0.001 ? kuru * (1 + (karisim(ISLAK_HIZ) - 1) * nem) : kuru;
   }
 
   function sesleriHazirla(ad) {
