@@ -211,6 +211,9 @@ export function cimOlustur({
     uRuzgarOlcek: { value: 0.18 },
     uHamleGuc: { value: 0.75 }, // bozkirda dalga dalga gecen ruzgar hamlesinin yatirma gucu
     uHamleHiz: { value: 3.2 }, // hamlenin ilerleme hizi (m/sn)
+    // Kar (1.8.4.2b): kar orutusu seviyesi (0-1) ve tam karda en kalin kar (m)
+    uKar: { value: 0 },
+    uKarKalinlik: { value: 0.14 },
   };
 
   // Tas maskesi: her piksel tasin kenarina uzakligi tutar (0.5 = tam kenar, buyuk = icerde).
@@ -268,7 +271,7 @@ export function cimOlustur({
     side: THREE.DoubleSide,
   });
 
-  malzeme.defines.KAR_YOK = 1; // ot karla kaplanmaz; kara gomulmesi 1.8.4.2b'de (karortusu.js)
+  malzeme.defines.KAR_YOK = 1; // ot zemin gibi boyanmaz; kara gomulmesi bu dosyada (uKar, 1.8.4.2b)
   malzeme.onBeforeCompile = (golgelendirici) => {
     Object.assign(golgelendirici.uniforms, uniformlar);
 
@@ -311,7 +314,12 @@ export function cimOlustur({
         uniform float uRuzgarOlcek;
         uniform float uHamleGuc;
         uniform float uHamleHiz;
+        uniform float uKar;
+        uniform float uKarKalinlik;
 
+        varying float vKarYuk;
+        varying float vKarKap;
+        varying float vYerYuk;
         varying float vT;
         varying float vHamle;
         varying float vRenk;
@@ -368,7 +376,21 @@ export function cimOlustur({
           float engel = texture2D(uEngelHaritasi, pencereUv).r * pencereIci;
           float olcek = maske * yakinlik * (1.0 - smoothstep(0.46, 0.54, engel));
 
-          float boy = uBoy * iBoy * olcek;
+          // Kar (1.8.4.2b): zemindeki kar orutusuyle ayni gurultu (karortusu.js karGurultu, ShaderChunk.common'dan). Kar agirligi otu kisaltir,
+          // karin altinda kalan kisim beyazlanir (fragment'ta), tamamen gomulen yaprak kaybolur, uzun yapraklarin ucu kardan cikar.
+          float karKalinlik = 0.0;
+          float karKapsama = 0.0;
+          if (uKar > 0.002) {
+            mat2 karD1 = mat2(0.8, -0.6, 0.6, 0.8);
+            mat2 karD2 = mat2(0.36, 0.93, -0.93, 0.36);
+            mat2 karD3 = mat2(-0.6, -0.8, 0.8, -0.6);
+            float karG = 0.45 * karGurultu(karD1 * dunyaXZ * 0.35) + 0.30 * karGurultu(karD2 * dunyaXZ * 1.7 + 3.0) + 0.25 * karGurultu(karD3 * dunyaXZ * 7.0 - 9.0);
+            float karD = uKar * 1.3 + (karG - 0.5) * 0.55;
+            karKapsama = smoothstep(0.13, 0.21, karD);
+            karKalinlik = uKarKalinlik * smoothstep(0.13, 1.1, karD);
+          }
+          float boy = uBoy * iBoy * olcek * mix(1.0, 0.62, karKapsama);
+          boy *= smoothstep(karKalinlik * 0.7, karKalinlik * 1.15 + 0.001, boy);
           float en = uEn * iEn * (1.0 - t) * (0.7 + 0.3 * (1.0 - t)) * olcek;
           // Uzak yapraklar yakinda normal ende, uzaklastikca genisler (boy degismez).
           if (uzak) en *= mix(1.0, 4.0, smoothstep(6.0, 18.0, uzaklik));
@@ -427,6 +449,9 @@ export function cimOlustur({
             gKonum.xz -= egimYonu / max(length(egimYonu), 0.001) * min(engel * 2.0, 1.0) * boy * t * t * 0.9;
           }
           gNormal = normalize(nD);
+          vKarYuk = karKalinlik;
+          vKarKap = karKapsama;
+          vYerYuk = gKonum.y - zemin - 0.03;
           vT = t;
           vRenk = iRenk;
           vCimDunya = gKonum;
@@ -453,6 +478,9 @@ export function cimOlustur({
         varying float vRenk;
         varying float vHamle;
         varying vec3  vCimDunya;
+        varying float vKarYuk;
+        varying float vKarKap;
+        varying float vYerYuk;
         `
       )
       .replace(
@@ -462,6 +490,10 @@ export function cimOlustur({
         cimRengi *= mix(1.0 - uRenkVaryasyon, 1.0 + uRenkVaryasyon, vRenk);
         cimRengi *= mix(0.85, 1.0, smoothstep(0.0, 0.35, vT)); // tabanda hafif golge
         cimRengi *= 1.0 + 0.22 * vHamle * vT; // yatan otlar isigi yakalar
+        // Kar (1.8.4.2b): karin altinda kalan alt kisim zemin karinin rengine (karortusu.js ile ayni) doner; uclar hafif kar tozlu
+        vec3 karCimRengi = vec3(0.72, 0.76, 0.82) * 0.97;
+        float karAlti = vKarYuk > 0.0005 ? 1.0 - smoothstep(vKarYuk - 0.012, vKarYuk + 0.012, vYerYuk) : 0.0;
+        cimRengi = mix(cimRengi, karCimRengi, max(karAlti * 0.96, vKarKap * 0.16 * vT));
         diffuseColor.rgb = cimRengi;
         `
       )
@@ -482,7 +514,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v7";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v8";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor
@@ -528,13 +560,14 @@ export function cimOlustur({
       ezikDoldur();
       sonIz.set(1e9, 1e9);
     },
-    guncelle(kameraKonumu, zaman) {
+    guncelle(kameraKonumu, zaman, kar = 0) {
       pencereyiTasi(kameraKonumu.x, kameraKonumu.z);
       if (Math.hypot(kameraKonumu.x - sonIz.x, kameraKonumu.z - sonIz.y) > 0.3) {
         sonIz.set(kameraKonumu.x, kameraKonumu.z);
         izBirak(sonIz.x, sonIz.y);
       }
       uniformlar.uZaman.value = zaman;
+      uniformlar.uKar.value = kar; // karortusu.js seviyesi (0-1)
       uniformlar.uKameraXZ.value.set(kameraKonumu.x, kameraKonumu.z);
       uniformlar.uKameraKonum.value.copy(kameraKonumu);
       if (gunesIsigi) {

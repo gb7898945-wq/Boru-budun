@@ -217,7 +217,7 @@ function dongu() {
   if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaret.daireler]);
   bitki.guncelle(kamera.position);
   tesviyeDokusu.guncelle(kamera.position);
-  cim.guncelle(kamera.position, saat.elapsedTime);
+  cim.guncelle(kamera.position, saat.elapsedTime, karOrtusu.seviye());
   bocek.guncelle(kamera.position, saat.elapsedTime);
   dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler));
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
