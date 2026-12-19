@@ -2,7 +2,7 @@
 // Oyuncunun çevresinde (40 x 40 m, 18 m yükseklikte) kendini tekrar eden bir kutu içinde düşen yağmur çizgileri.
 // Her damla, düşme yönünde uzayan ince bir şerittir (hareket bulanıklığı); şerit en az ~1,4 piksel genişliktedir,
 // bu yüzden uzakta kaybolmaz ama incelip silikleşir. Damlalar sahnedeki katı nesnelerin ve arazinin ARKASINDA kalır (derinlik sınaması),
-// yani zemine "düşüp" gizlenirler. Zemine çarpma sıçraması 1.8.3.2'ye bırakıldı.
+// yani zemine "düşüp" gizlenirler. Zemine çarpma sıçraması sicrama.js'te (1.8.3.2).
 //
 // Yağmur şiddeti hava.js'ten gelir (0-1): şiddet arttıkça gösterilen damla sayısı artar (her damlanın kendi eşiği vardır).
 // Eğim: damlalar rüzgâr yönünde (ruzgar.js `YON`) hafifçe yatar; rüzgâr hamlesiyle (ruzgar.js `hamle`) eğim artar.
@@ -167,5 +167,5 @@ export function yagmurOlustur({ olusturucu, kamera, hava, sisRengi, isikGucu }) 
     u.uAlfa.value = a.alfa * (0.4 + 0.6 * isik);
   }
 
-  return { mesh, guncelle };
+  return { mesh, guncelle, renk: u.uRenk.value }; // renk: sicrama.js de okur
 }

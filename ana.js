@@ -32,6 +32,7 @@ import { aoOlustur } from "./ao.js";
 import { bloomOlustur } from "./bloom.js";
 import { havaOlustur } from "./hava.js";
 import { yagmurOlustur } from "./yagmur.js";
+import { sicramaOlustur } from "./sicrama.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -154,6 +155,10 @@ sahne.add(ruzgar.mesh);
 const yagmur = yagmurOlustur({ olusturucu, kamera, hava, sisRengi: sahne.fog.color, isikGucu: gokyuzu.isikGucu });
 sahne.add(yagmur.mesh);
 
+// Zemine çarpma (1.8.3.2): halka + sıçrayan damlacıklar; yüksekliği kazma.zemin verir (sicrama.js).
+const sicrama = sicramaOlustur({ olusturucu, kamera, hava, zemin: (x, z) => kazma.zemin(x, z), renk: yagmur.renk, isikGucu: gokyuzu.isikGucu });
+sahne.add(sicrama.mesh);
+
 const yuzey = yuzeyOlustur();
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur({ isaretler: isaret.liste });
@@ -205,6 +210,7 @@ function dongu() {
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
   yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
+  sicrama.guncelle(kamera.position, saat.elapsedTime, gecen); // yagmur.guncelle'den sonra: renk yenilenmiş olmalı
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
   renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   olusturucu.render(sahne, kamera);
