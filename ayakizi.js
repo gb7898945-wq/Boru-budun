@@ -5,13 +5,16 @@
 // (güç +0,22), iz biraz daha geniş (çamur yayılır, en çok +%15) ve iki kat uzun yaşar. Kuru zemindeki davranış aynen korunur.
 // (1.8.3.4) Çamurda (camur.js) iz daha güçlü (+0,45), %12 daha geniş ve 1,2 kat daha uzun yaşar. Çamurdan çıkınca ayakkabıya yapışan çamur
 // (`camurBulasma`, her adımda %70'i kalır) çimde ve kuru zeminde bile birkaç adım aynı izi bırakır, her adımda soluklaşır.
-// Kullanım: const izler = ayakIziOlustur({ islak: islak.seviye }); sahne.add(izler.mesh);
+// (1.8.4.3) Karda iz: zemin karlıysa (karortusu.js `karKalinligi`, gölgelendirici ile aynı formül) iz karı bastırılmış soğuk mavi-gri (ince karda altından toprak
+// görünür: kalınlığa göre toprak rengine karışır) ve çok belirgin, %30 daha geniş, kar yağdıkça kalıcı olur; kapsama ve kalınlık ayak izi başına bir kez okunur.
+// Kullanım: const izler = ayakIziOlustur({ islak: islak.seviye, kar: karOrtusu.seviye }); sahne.add(izler.mesh);
 //           her karede: izler.guncelle(kamera.position, saniye);
 
 import * as THREE from "three";
-import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
+import { yukseklik, bolgeAgirliklari, yolAgirligi, suCukurlugu } from "./harita.js";
 import { tesviyeAgirligi } from "./tesviye.js";
 import { camurSeviyesi } from "./camur.js";
+import { karKalinligi } from "./karortusu.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const KAPASITE = 140;      // aynı anda en çok iz
@@ -20,6 +23,7 @@ const ADIM = 0.8;          // iki iz arası yürüme mesafesi (m)
 const YAN = 0.13;          // sağ-sol ayak ayrımı (m)
 const ISLAK_IZ = { guc: 0.22, genislik: 0.15, omur: 1.0 }; // tam ıslakken: ek güç, ek genişlik oranı, ek ömür oranı (ömür x2)
 const CAMUR_IZ = { guc: 0.45, genislik: 0.12, omur: 0.2, azalma: 0.7 }; // tam çamurda ek güç/genişlik/ömür; ayakkabıdaki çamur her adımda bu kadar kalır
+const KAR_IZ = { genislik: 0.3, boy: 0.12, omur: 0.5, esik: 0.35 }; // (1.8.4.3) karda iz: ek genişlik/boy oranı, ek ömür (seviyeyle), karlı sayılma eşiği (kapsama)
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
 // Tek ayak: ön taban + topuk. İleri yön +X. Saydamlık merkezde yüksek, kenarda sıfır.
@@ -49,17 +53,20 @@ export function izGeometrisi() {
 }
 
 // islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
-export function ayakIziOlustur({ islak = () => 0 } = {}) {
+export function ayakIziOlustur({ islak = () => 0, kar = () => 0, isik = () => 1 } = {}) {
+  const karIsik = { value: 0.3 }; // MeshBasicMaterial isiktan etkilenmez: karli izin rengi gokyuzu isik gucune gore olceklenir (gece/bulutta koyu)
   const malzeme = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
   });
   // İzin rengi sabit koyu toprak; silinme, örnek renginin kırmızı kanalıyla (0..1) saydamlığa çevrilir.
   malzeme.onBeforeCompile = (g) => {
+    g.uniforms.uKarIsik = karIsik;
+    g.fragmentShader = "uniform float uKarIsik;\n" + g.fragmentShader;
     g.fragmentShader = g.fragmentShader.replace("#include <color_fragment>",
-      "#include <color_fragment>\ndiffuseColor.rgb = vec3(0.07, 0.05, 0.035);\ndiffuseColor.a = vColor.a * vColor.r;");
+      "#include <color_fragment>\n// vColor.r = solma (saydamlik), vColor.b = kar orani (0 toprak izi, 1 kalin karda iz)\ndiffuseColor.rgb = mix(vec3(0.07, 0.05, 0.035), vec3(0.42, 0.47, 0.57) * uKarIsik, vColor.b);\ndiffuseColor.a = vColor.a * vColor.r;");
   };
-  malzeme.customProgramCacheKey = () => "ayakizi";
+  malzeme.customProgramCacheKey = () => "ayakizi-kar";
 
   const mesh = new THREE.InstancedMesh(izGeometrisi(), malzeme, KAPASITE);
   mesh.setColorAt(0, new THREE.Color(0, 0, 0));
@@ -88,6 +95,7 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
   let sayac = 0, sagAyak = false, katedilen = 0, sonX = null, sonZ = null;
   let camurBulasma = 0; // ayakkabıya yapışmış çamur (0-1)
   const bolge = {};
+  const karDurumu = {}, cukurDurumu = {};
   const egim = new THREE.Quaternion(), don = new THREE.Quaternion();
   const m = new THREE.Matrix4(), konum = new THREE.Vector3(), olcek = new THREE.Vector3(1, 1, 1);
   const renk = new THREE.Color();
@@ -102,7 +110,14 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
     else camurBulasma *= CAMUR_IZ.azalma;
     if (camurBulasma < 0.04) camurBulasma = 0;
     const camurEtki = Math.max(camur, camurBulasma);
-    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + ISLAK_IZ.guc * nem + CAMUR_IZ.guc * camurEtki);
+    // Kar (1.8.4.3): bastığın yer karlıysa iz çok belirgin, kalın karda mavi-gri, ince karda toprak rengi görünür
+    const seviye = kar();
+    let karOrani = 0, karIz = 0;
+    if (seviye > 0.002) {
+      karKalinligi(x, z, seviye, suCukurlugu(x, z, cukurDurumu).cukur, karDurumu);
+      if (karDurumu.kapsama > KAR_IZ.esik) { karIz = karDurumu.kapsama; karOrani = Math.min(1, 0.25 + karDurumu.kalinlik / 0.05); }
+    }
+    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + ISLAK_IZ.guc * nem + CAMUR_IZ.guc * camurEtki + 0.8 * karIz);
     if (guc < 0.15) return;
     const yan = sagAyak ? 1 : -1;
     sagAyak = !sagAyak;
@@ -113,8 +128,8 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
     // Ayak boyu biraz değişir; sağ ayak hafif dışa bakar.
     const boy = 0.95 + Math.random() * 0.15;
     konum.set(px, y, pz);
-    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy * (1 + 0.05 * nem), 1, boy * (1 + ISLAK_IZ.genislik * nem + CAMUR_IZ.genislik * camurEtki)));
-    const kayit = { matris, dogum: simdi, guc, omur: OMUR * (1 + ISLAK_IZ.omur * nem) * (1 + CAMUR_IZ.omur * camurEtki) };
+    const matris = new THREE.Matrix4().compose(konum, don, olcek.set(boy * (1 + 0.05 * nem + KAR_IZ.boy * karIz), 1, boy * (1 + ISLAK_IZ.genislik * nem + CAMUR_IZ.genislik * camurEtki + KAR_IZ.genislik * karIz)));
+    const kayit = { matris, dogum: simdi, guc, omur: OMUR * (1 + ISLAK_IZ.omur * nem) * (1 + CAMUR_IZ.omur * camurEtki) * (1 + KAR_IZ.omur * karIz * seviye), karOrani };
     if (kayitlar.length < KAPASITE) kayitlar.push(kayit); else kayitlar[sayac % KAPASITE] = kayit;
     sayac++;
   }
@@ -122,6 +137,7 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
   return {
     mesh,
     guncelle(oyuncu, simdi) {
+      karIsik.value = 0.06 + 0.4 * isik();
       if (sonX === null) { sonX = oyuncu.x; sonZ = oyuncu.z; }
       const dx = oyuncu.x - sonX, dz = oyuncu.z - sonZ, uzunluk = Math.hypot(dx, dz);
       if (uzunluk > 4) { sonX = oyuncu.x; sonZ = oyuncu.z; katedilen = 0; } // ışınlanma: iz bırakma
@@ -140,7 +156,7 @@ export function ayakIziOlustur({ islak = () => 0 } = {}) {
         if (yas >= 1) continue;
         const solma = k.guc * (1 - yas) * (1 - yas);
         mesh.setMatrixAt(n, k.matris);
-        mesh.setColorAt(n, renk.setRGB(solma, solma, solma));
+        mesh.setColorAt(n, renk.setRGB(solma, solma, k.karOrani));
         n++;
       }
       mesh.count = n;

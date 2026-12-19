@@ -161,7 +161,7 @@ sahne.add(buluntu.mesh);
 const dokuntu = dokuntuOlustur();
 sahne.add(dokuntu.mesh);
 
-const ayakIzleri = ayakIziOlustur({ islak: islak.seviye }); // ıslak zeminde iz belirgin ve kalıcı (1.8.3.3b.2)
+const ayakIzleri = ayakIziOlustur({ islak: islak.seviye, kar: karOrtusu.seviye, isik: gokyuzu.isikGucu }); // ıslak zeminde iz belirgin ve kalıcı (1.8.3.3b.2)
 sahne.add(ayakIzleri.mesh);
 
 const ruzgar = ruzgarOlustur();
@@ -179,7 +179,7 @@ sahne.add(sicrama.mesh);
 const kar = karOlustur({ olusturucu, kamera, hava, sisRengi: sahne.fog.color, isikGucu: gokyuzu.isikGucu });
 sahne.add(kar.mesh);
 
-const yuzey = yuzeyOlustur({ islak: islak.seviye }); // ıslak zeminde yürüme yavaşlar (1.8.3.3b.1)
+const yuzey = yuzeyOlustur({ islak: islak.seviye, kar: karOrtusu.seviye }); // ıslak zeminde yürüme yavaşlar (1.8.3.3b.1)
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur({ isaretler: isaret.liste });
 const miniHarita = miniHaritaOlustur({ isaretler: isaret.liste });

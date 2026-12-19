@@ -4,6 +4,7 @@
 // Ses dosyası yok: her yüzeyin adım sesi, gürültüden kodla üretilir.
 // (1.8.3.3b.1) Islak zeminde yürüme yavaşlar: ıslaklık (islak.js, 0-1) arttıkça hız çarpanı ISLAK_HIZ'a doğru iner; en çok killi/çıplak toprak
 // ve patika yavaşlar (çamurlaşır), çakıl en az. Ses bu turda değişmedi (sesler sonra dosyayla değişecek).
+// (1.8.4.3) Karda (karortusu.js `karKalinligi`: gölgelendiriciyle aynı kar kalınlığı) yürüme yavaşlar: en çok %28, kalınlıkla orantılı; ses geçici "kar" (gıcırtılı çıtırtı).
 // (1.8.3.4) Çamurda (camur.js: ıslak + killi/çiğnenmiş zemin) ek yavaşlama: çamur oranı x CAMUR_HIZ (en çok %15), yukarıdakinin üstüne biner.
 //
 // Kullanım (ana.js içinde):
@@ -14,12 +15,14 @@ import { bolgeAgirliklari, yolAgirligi, camurYatkinligi } from "./harita.js";
 import { tesviyeAgirligi } from "./tesviye.js";
 import { yasamAgirligi } from "./yasam.js";
 import { camurOrani, CAMUR_AYAR } from "./camur.js";
+import { karKalinligi } from "./karortusu.js";
 
 // Hız çarpanları (1 = normal). Rahatça ayarlanabilir.
 const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, yol: 1.1 };
 // Tam ıslakken bu yüzeyin hız çarpanının ne ile çarpılacağı (1 = değişmez). Rahatça ayarlanabilir.
 const ISLAK_HIZ = { cayir: 0.94, kuru: 0.93, ciplak: 0.8, cakil: 0.97, yol: 0.82 };
 const CAMUR_HIZ = 0.15; // tam çamurda hızın ek olarak ne kadar düşeceği (oran)
+const KAR_HIZ = 0.28; // (1.8.4.3) tam karda (14 cm) hızın ek olarak ne kadar düşeceği (oran); kalınlıkla orantılı, ince karda neredeyse hiç
 
 const rnd = () => Math.random() * 2 - 1;
 
@@ -51,6 +54,11 @@ const SES_TARIFLERI = {
       }
     },
   },
+  // kar: sıkışan kar, gıcırtılı kısa çıtırtı (ses dosyası gelene kadar geçici)
+  kar: {
+    sure: 0.16, suzgec: ["bandpass", 2400, 0.8], kazanc: 0.45,
+    uret(v, sr) { for (let i = 0; i < v.length; i++) { const s = i / sr; v[i] = (rnd() * 0.7 + Math.sin(6.283 * (900 + 2200 * s) * s) * 0.5) * Math.exp(-s * 22) * (Math.random() < 0.5 ? 1 : 0.6); } },
+  },
   // patika: sıkışmış toprak, kısa ve sert vuruş
   yol: {
     sure: 0.09, suzgec: ["bandpass", 1200, 0.9], kazanc: 0.4,
@@ -59,13 +67,15 @@ const SES_TARIFLERI = {
 };
 
 // islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
-export function yuzeyOlustur({ islak = () => 0 } = {}) {
-  const gecici = {};
+export function yuzeyOlustur({ islak = () => 0, kar = () => 0 } = {}) {
+  const gecici = {}, karDurumu = {};
   let baglam = null;
   const tamponlar = {}; // yüzey adı -> 3 çeşit ses
 
   // (x,z) noktasındaki baskın yüzey: harita zemini çizerken kullandığı ağırlıklarla aynı.
   function tur(x, z) {
+    const seviye = kar();
+    if (seviye > 0.002 && karKalinligi(x, z, seviye, 0, karDurumu).kapsama > 0.6) return "kar";
     if (Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) > 0.5) return "yol";
     const a = bolgeAgirliklari(x, z, gecici);
     let secilen = "cayir", en = 0.5;
@@ -87,13 +97,21 @@ export function yuzeyOlustur({ islak = () => 0 } = {}) {
       c += (t.yol - c) * yol;
       return c;
     };
-    const kuru = karisim(HIZ);
+    const kuru = karisim(HIZ) * karCarpani(x, z);
     const nem = islak();
     if (nem <= 0.001) return kuru;
     const hiz = kuru * (1 + (karisim(ISLAK_HIZ) - 1) * nem);
     if (nem <= CAMUR_AYAR.islakBasi) return hiz;
     // Çamur (1.8.3.4): ıslak + killi/çiğnenmiş zeminde ek yavaşlama
     return hiz * (1 - CAMUR_HIZ * camurOrani(camurYatkinligi(a, yolHam, yasamAgirligi(x, z), tesviye), nem));
+  }
+
+  // Kar yavaşlatması (1.8.4.3): kalınlık oranına göre; kapsama düşükse etkisi küçülür
+  function karCarpani(x, z) {
+    const seviye = kar();
+    if (seviye <= 0.002) return 1;
+    karKalinligi(x, z, seviye, 0, karDurumu);
+    return 1 - KAR_HIZ * karDurumu.oran * karDurumu.kapsama;
   }
 
   function sesleriHazirla(ad) {

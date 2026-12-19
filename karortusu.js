@@ -26,9 +26,45 @@ export const KAR_ORTU_AYAR = {
   erimeSuresi: 900, // yağış dinince doludan boşa (sn); güneşte ~2 kat hızlı, gecede ~2 kat yavaş
   yagmurCarpani: 3, // yağmur altında erime bu kadar kat hızlı
   baslangic: 0.5, // oyun karda açılırsa başlangıç seviyesi
+  kalinlik: 0.14, // tam karda en kalın kar (m); cim.js uKarKalinlik ile aynı
 };
 
 const f = (sayi) => sayi.toFixed(5);
+
+// ---- Işlemci (CPU) eşdeğeri (kar-5): ayak izi (ayakizi.js) ve yürüme hızı (yuzey.js) için ----
+// Gölgelendiricideki kar örtüsünün (alphamap_fragment) düz zemin için AYNI formülü; çukurluk bonusu `cukurluk` (harita.js suCukurlugu().cukur, m) verilirse eklenir.
+// Dönen: { kapsama: 0-1 (zemin bu noktada ne kadar karlı), kalinlik: m (en çok KAR_ORTU_AYAR.kalinlik), oran: kalinlik / en çok kalınlık (0-1) }.
+// Kafes karması ve katmanlar gölgelendiriciyle aynıdır (kayan nokta küçük farkları gürültüyü etkilemez, gürültü yumuşaktır).
+const kesir = (a) => a - Math.floor(a);
+function karHashCpu(px, py) {
+  px = ((px % 289) + 289) % 289; py = ((py % 289) + 289) % 289;
+  let a = kesir(px * 0.1031), b = kesir(py * 0.1031), c = a;
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d; b += d; c += d;
+  return kesir((a + b) * c);
+}
+function karGurultuCpu(px, py) {
+  const ix = Math.floor(px), iy = Math.floor(py);
+  let fx = px - ix, fy = py - iy;
+  fx = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  fy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = karHashCpu(ix, iy), b = karHashCpu(ix + 1, iy), c = karHashCpu(ix, iy + 1), d = karHashCpu(ix + 1, iy + 1);
+  return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+}
+const adimlik = (k0, k1, x) => { const t = Math.min(1, Math.max(0, (x - k0) / (k1 - k0))); return t * t * (3 - 2 * t); };
+export function karKalinligi(x, z, seviye, cukurluk = 0, hedef = {}) {
+  // d1: (0.8x + 0.6z, -0.6x + 0.8z); d2: (0.36x - 0.93z, 0.93x + 0.36z); d3: (-0.6x + 0.8z, -0.8x - 0.6z)
+  const g = 0.45 * karGurultuCpu(0.35 * (0.8 * x + 0.6 * z), 0.35 * (-0.6 * x + 0.8 * z))
+    + 0.30 * karGurultuCpu(1.7 * (0.36 * x - 0.93 * z) + 3, 1.7 * (0.93 * x + 0.36 * z) + 3)
+    + 0.25 * karGurultuCpu(7 * (-0.6 * x + 0.8 * z) - 9, 7 * (-0.8 * x - 0.6 * z) - 9)
+    + 0.10 * karGurultuCpu(23 * (0.8 * x + 0.6 * z) + 5, 23 * (-0.6 * x + 0.8 * z) + 5);
+  const cukur = Math.min(1, Math.max(-0.6, cukurluk / 0.45));
+  const derin = seviye * 1.3 + (g - 0.5) * 0.55 + cukur * 0.16;
+  hedef.kapsama = adimlik(0.13, 0.21, derin);
+  hedef.oran = adimlik(0.13, 1.1, derin);
+  hedef.kalinlik = KAR_ORTU_AYAR.kalinlik * hedef.oran;
+  return hedef;
+}
 
 let kuruldu = false;
 
