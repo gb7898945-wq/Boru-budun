@@ -27,6 +27,7 @@ import { tesviyeDokusuOlustur } from "./tesviyedoku.js";
 import { isaretOlustur } from "./isaret.js";
 import { sisKur } from "./sis.js";
 import { golgeKur, golgeOlustur } from "./golge.js";
+import { renkKur, renkOlustur } from "./renk.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -35,6 +36,7 @@ if (new URLSearchParams(location.search).get("tesviye") === "dene") tesviyeDenem
 // Sis (1.7.1): three.js sis kodunu değiştirir; ilk çizimden ÖNCE çağrılmalıdır.
 sisKur();
 golgeKur(); // gölge solması (1.7.2); ilk çizimden önce
+renkKur(); // renk düzeltme (1.7.3); ilk çizimden önce
 
 const sahne = new THREE.Scene();
 sahne.background = new THREE.Color(0x8fb8d9);
@@ -84,6 +86,9 @@ sahne.add(dolguIsik);
 
 const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi });
 sahne.add(gokyuzu.mesh);
+
+// Renk ve ton (1.7.3): gün saatine göre pozlama, vinyet, ince film tanesi (renk.js).
+const renk = renkOlustur({ olusturucu, gunesYonu, isikGucu: gokyuzu.isikGucu });
 
 const arazi = araziOlustur();
 sahne.add(arazi);
@@ -179,6 +184,7 @@ function dongu() {
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
+  renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   olusturucu.render(sahne, kamera);
 }
 dongu();
