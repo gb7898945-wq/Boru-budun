@@ -30,6 +30,7 @@ import { golgeKur, golgeOlustur } from "./golge.js";
 import { renkKur, renkOlustur } from "./renk.js";
 import { aoOlustur } from "./ao.js";
 import { bloomOlustur } from "./bloom.js";
+import { havaOlustur } from "./hava.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -86,7 +87,9 @@ sahne.add(gunes);
 const dolguIsik = new THREE.HemisphereLight(0x9fc6ff, 0x4a3b25, 0.6);
 sahne.add(dolguIsik);
 
-const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi });
+// Hava durumu (1.8): şimdilik bulutluluk; gökyüzü, ışık ve sis rengi okur (hava.js).
+const hava = havaOlustur();
+const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava });
 sahne.add(gokyuzu.mesh);
 
 // Renk ve ton (1.7.3): gün saatine göre pozlama, vinyet, ince film tanesi (renk.js).
@@ -193,6 +196,7 @@ function dongu() {
   pusula.guncelle(kamera, gecen);
   miniHarita.guncelle(kamera, gecen);
   ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu());
+  hava.guncelle(gecen); // gokyuzu.guncelle'den ÖNCE: bulutluluk yenilenmiş olmalı
   gokyuzu.guncelle(kamera.position, gecen);
   cimIsigi.guc = gokyuzu.isikGucu();
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı

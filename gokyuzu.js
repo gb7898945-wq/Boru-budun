@@ -17,14 +17,19 @@ const ANAHTARLAR = [
   [24,   0x050a18, 0x121c30, 0x9fb6e8, 0.35, 0.22],
 ];
 
-export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi }) {
+// hava: { bulut: () => 0-1 } (hava.js, 1.8.1); verilmezse hep bulutsuz.
+export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava = { bulut: () => 0 } }) {
   let saat = 10;
   const tepe = new THREE.Color(), ufuk = new THREE.Color(), gecici = new THREE.Color();
   const sisGoruntu = new THREE.Color(); // sis/ufuk rengi, ekranda görünen (sRGB) değerle; sis.js ile aynı hesap
   const isikYonu = new THREE.Vector3();
+  const bulutIsik = new THREE.Color(), bulutGolge = new THREE.Color();
+  let bulutZamani = 0;
   const u = {
     uTepe: { value: tepe }, uUfuk: { value: ufuk },
     uDisk: { value: new THREE.Color() }, uYon: { value: isikYonu }, uYildiz: { value: 0 }, uSis: { value: sisGoruntu },
+    // Bulutlar (1.8.1): kaplama 0-1, rüzgârla kayma zamanı, aydınlık ve gölge tarafı rengi
+    uBulut: { value: 0 }, uZaman: { value: 0 }, uBulutIsik: { value: bulutIsik }, uBulutGolge: { value: bulutGolge },
   };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(500, 32, 16),
@@ -37,19 +42,55 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
-        uniform vec3 uTepe, uUfuk, uDisk, uYon, uSis;
-        uniform float uYildiz;
+        uniform vec3 uTepe, uUfuk, uDisk, uYon, uSis, uBulutIsik, uBulutGolge;
+        uniform float uYildiz, uBulut, uZaman;
         varying vec3 vYon;
         ${SIS_ISLEVI}
+        float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float bGurultu(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(bHash(i), bHash(i + vec2(1.0, 0.0)), f.x),
+                     mix(bHash(i + vec2(0.0, 1.0)), bHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        float bFbm(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            s += a * bGurultu(p);
+            p = p * 2.03 + vec2(17.3, 9.1);
+            a *= 0.5;
+          }
+          return s;
+        }
         void main() {
           vec3 d = normalize(vYon);
           float yukselis = pow(clamp(d.y, 0.0, 1.0), 0.6);
           vec3 renk = mix(uUfuk, uTepe, yukselis);
           float a = max(dot(d, uYon), 0.0);
-          renk += uDisk * (smoothstep(0.9994, 0.9997, a) * 3.0 + pow(a, 64.0) * 0.25);
+          // Bulutlar: tek katman, gokyuzune paralel duzlemde gurultu (ufka dogru kucuk ve sik); ufukta sise karisir.
+          float bulutAlfa = 0.0;
+          vec3 bulutRenk = vec3(0.0);
+          if (uBulut > 0.02 && d.y > 0.0) {
+            vec2 p = d.xz / (d.y + 0.22) * 4.5 + uZaman * vec2(0.020, 0.007);
+            float n = bFbm(p);
+            float esik = mix(0.82, -0.05, uBulut);
+            float yogun = smoothstep(esik, esik + 0.25, n);
+            bulutAlfa = yogun * smoothstep(0.0, 0.2, d.y);
+            // Kendi golgesi: gunes tarafindaki komsu daha yogunsa bu nokta koyu
+            float n2 = bFbm(p + normalize(uYon.xz + vec2(0.0001)) * 0.35);
+            float golge = clamp((n2 - n) * 3.0, 0.0, 1.0);
+            float kalin = smoothstep(0.4, 0.85, n) * (0.3 + 0.7 * uBulut);
+            vec3 aydinlik = uBulutIsik * (1.0 + 0.7 * pow(a, 8.0) * (1.0 - kalin));
+            bulutRenk = mix(aydinlik, uBulutGolge, clamp(golge * 0.7 + kalin * 0.7, 0.0, 1.0));
+          }
+          renk = mix(renk, bulutRenk, bulutAlfa);
+          // Gunes diski ve hale bulutun arkasinda kalir; kapali havada hale sonuk
+          renk += uDisk * (smoothstep(0.9994, 0.9997, a) * 3.0 * (1.0 - bulutAlfa * 0.97) + pow(a, 64.0) * 0.25 * (1.0 - 0.8 * uBulut));
           vec3 h = floor(d * 220.0);
           float r = fract(sin(dot(h, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-          renk += vec3(step(0.997, r) * uYildiz * smoothstep(0.02, 0.25, d.y));
+          renk += vec3(step(0.997, r) * uYildiz * smoothstep(0.02, 0.25, d.y) * (1.0 - bulutAlfa));
           gl_FragColor = vec4(renk, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -83,6 +124,27 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     renk(gunes.color, 3);
     gunes.intensity = sayi(4);
     dolguIsik.intensity = sayi(5);
+
+    // Hava (1.8.1): bulutluluk arttıkça gök griye ve biraz koyuya döner, doğrudan güneş azalır, gökyüzü ışığı yayılır.
+    // Bu, sis rengi hesaplanmadan ÖNCE yapılır; uzak arazi de aynı gri ufuğa karışır.
+    const bulutluluk = hava.bulut();
+    const kapali = THREE.MathUtils.smoothstep(bulutluluk, 0.25, 1.0);
+    const griye = (c, oran, parlaklik) => {
+      const l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * parlaklik;
+      c.r += (l - c.r) * oran; c.g += (l - c.g) * oran; c.b += (l - c.b) * oran;
+    };
+    griye(tepe, 0.7 * bulutluluk, 0.85);
+    griye(ufuk, 0.5 * bulutluluk, 0.93);
+    // Bulut renkleri: aydınlık taraf güneş rengi x ışık gücü (gün batımında turuncu, gece çok sönük); gölge tarafı gökyüzüne yakın
+    const aydinlik = 0.02 + 1.1 * THREE.MathUtils.smoothstep(gunes.intensity, 0.2, 1.5);
+    bulutIsik.copy(gunes.color).multiplyScalar(aydinlik);
+    griye(bulutIsik, 0.45 * kapali, 0.95);
+    bulutGolge.copy(bulutIsik).multiplyScalar(0.3).add(gecici.copy(tepe).multiplyScalar(0.5));
+    bulutZamani += Math.min(gecen, 0.1);
+    u.uBulut.value = bulutluluk; u.uZaman.value = bulutZamani;
+    // Güneş ve gökyüzü ışığı (doğuş/batış kısması aşağıda ayrıca uygulanır)
+    gunes.intensity *= 1 - 0.78 * kapali;
+    dolguIsik.intensity *= 1 + 0.22 * kapali;
     dolguIsik.color.copy(tepe).lerp(gecici.setHex(0xffffff), 0.45);
     // Sis rengi = gökyüzü ufkunun ekranda görünen rengi (ton eşlemeden sonra uygulandığı için bu hesap gerekli).
     ufukGoruntuRengi(ufuk, sahne.fog.color);
