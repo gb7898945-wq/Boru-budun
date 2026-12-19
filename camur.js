@@ -60,16 +60,19 @@ export function camurBagla(malzeme) {
         .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\n" + GLSL_RENK)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + GLSL_PURUZ);
   };
-  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-camur";
+  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-camur2";
   malzeme.needsUpdate = true;
 }
 
 // ---- Ekran kartı kodu ----
 const GLSL_YARDIMCI = /* glsl */ `
 float camHash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+  // Saglam karma (sin kullanmaz): koordinat ONCE sinirlanir, sonra kucuk carpanla karilir.
+  // Eski karma (p * 456,21 sonra fract) telefonda 32 bit ondalikta kabalasip yatay serit/cizgi uretiyordu.
+  p = mod(p, 289.0);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float camGurultu(vec2 p) {
   vec2 i = floor(p), f = fract(p);

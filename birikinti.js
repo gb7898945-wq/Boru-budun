@@ -54,7 +54,9 @@ export function birikintiBagla(malzeme) {
         .replace("#include <common>", "#include <common>\n" + GLSL_YARDIMCI)
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + GLSL_SU);
   };
-  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-birikinti2";
+  malzeme.defines = malzeme.defines || {};
+  malzeme.defines.KAR_BIRIK = 1;   // kar-3: karortusu.js cukurlugu (vBirik.x) okuyabilsin
+  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-birikinti3";
   malzeme.needsUpdate = true;
 }
 
@@ -62,9 +64,12 @@ export function birikintiBagla(malzeme) {
 const GLSL_YARDIMCI = /* glsl */ `
 #define HALKA_SAYISI ${f(BIRIKINTI_AYAR.halkaSayisi)}
 float birHash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+  // Saglam karma (sin kullanmaz): koordinat ONCE sinirlanir, sonra kucuk carpanla karilir.
+  // Eski karma (p * 456,21 sonra fract) telefonda 32 bit ondalikta kabalasip yatay serit/cizgi uretiyordu.
+  p = mod(p, 289.0);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 // Yagmur halkalari: 0,45 m'lik hucrelerde hucre basina bir halka. Halka kendi hucresinin disina tasabildigi icin
 // 3x3 komsu hucre taranir (eskiden yalniz kendi hucresi: halkalar hucre sinirinda DUZ KESILIYORDU).
