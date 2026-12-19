@@ -28,6 +28,7 @@ import { isaretOlustur } from "./isaret.js";
 import { sisKur } from "./sis.js";
 import { golgeKur, golgeOlustur } from "./golge.js";
 import { renkKur, renkOlustur } from "./renk.js";
+import { aoOlustur } from "./ao.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -150,6 +151,13 @@ const pusula = pusulaOlustur({ isaretler: isaret.liste });
 const miniHarita = miniHaritaOlustur({ isaretler: isaret.liste });
 const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { haritaYaricapi: Infinity, hizCarpani: yuzey.hizCarpani, adimOlunca: yuzey.adim });
 
+// Ortam gölgesi (1.7.4): masaüstünde varsayılan açık, dokunmatikte kapalı; sol üstteki düğme / O tuşu (ao.js).
+// Derinlik geçişinde çizilmeyecekler: ince/dalgalı şeyler (çim, bitki, böcek, rüzgâr tozu, ayak izi, gökyüzü).
+const ao = aoOlustur({
+  olusturucu, sahne, kamera, arazi,
+  gizle: () => [cim.mesh, bitki.mesh, bocek.mesh, ruzgar.mesh, ayakIzleri.mesh, gokyuzu.mesh],
+});
+
 document.getElementById("yukleniyor").remove();
 
 addEventListener("resize", () => {
@@ -186,5 +194,6 @@ function dongu() {
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
   renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   olusturucu.render(sahne, kamera);
+  ao.ciz(); // ana çizimden SONRA: derinlikten ortam gölgesi hesaplanıp ekrana çarpılır
 }
 dongu();
