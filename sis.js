@@ -99,7 +99,7 @@ export function sisKur() {
 #ifdef USE_FOG
 	uniform vec3 fogColor;
 	uniform float fogNear; // burada gunes yonunun x'i + 4 * hava pusu kademesi (bkz. dosya basi)
-	uniform float fogFar;  // burada gunes yonunun z'si
+	uniform float fogFar;  // burada gunes yonunun z'si + 4 * islaklik kademesi (islak.js)
 	varying float vFogDepth;
 	varying vec3 vSisGorunum;
 	${SIS_ISLEVI}
@@ -131,6 +131,9 @@ export function sisKur() {
 	float sisKademe = floor(sisPak * 0.25);
 	float sisGunesX = sisPak - 4.0 * sisKademe - 1.0;
 	float sisHava = sisKademe / ${f(SIS_KADEME)}; // hava pusu seviyesi 0-1
+	// Gunes z'si fogFar icinden cozulur (islaklik kademesi islak.js'te paketlenir)
+	float sisPakZ = fogFar + 1.0;
+	float sisGunesZ = sisPakZ - 4.0 * floor(sisPakZ * 0.25) - 1.0;
 
 	// 1) Uzaklik pusu (yukseklikle azalir) + dunya kenarini gizleyen kapanis
 	float sisHavaCarpani = 1.0 + ${f(a.havaPusCarpani)} * pow(sisHava, ${f(a.havaPusUssu)});
@@ -139,7 +142,7 @@ export function sisKur() {
 	float sisTauKenar = -log(max(1.0 - sisKenar, 0.0001));
 
 	// 2) Sabah sisi: gunes dogu tarafinda ve alcakken (x > 0, y kucuk), yere yapisik, yamali
-	vec3 sisGunes = vec3(sisGunesX, sqrt(max(1.0 - sisGunesX * sisGunesX - fogFar * fogFar, 0.0)), fogFar);
+	vec3 sisGunes = vec3(sisGunesX, sqrt(max(1.0 - sisGunesX * sisGunesX - sisGunesZ * sisGunesZ, 0.0)), sisGunesZ);
 	float sisParlak = dot(fogColor, vec3(0.299, 0.587, 0.114));
 	float sisGunduz = smoothstep(0.08, 0.45, sisParlak);
 	float sisSabah = smoothstep(0.05, 0.35, sisGunes.x) * (1.0 - smoothstep(0.18, 0.55, sisGunes.y)) * sisGunduz;

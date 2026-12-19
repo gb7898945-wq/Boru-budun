@@ -1,0 +1,83 @@
+// islak.js — ISLAK GÖRÜNÜM (aşama 1.8.3.3, birinci yarı: yalnız görünüm)
+// Tek bir sayı vardır: ıslaklık (0 kuru, 1 sırılsıklam). Yağmur yağarken yavaşça artar, yağmur dinince (güneşte daha hızlı) yavaşça azalır.
+// Islaklık arttıkça sahnedeki TÜM standart malzemeler (arazi, çim, bitki, taş, döküntü, kül/tezek, kazılmış toprak, ayak izi...) şunu yapar:
+//   (1) Renk koyulur ve biraz doygunlaşır (ıslak toprak/taş/ot): albedo -> albedo^1,3 x 0,9, karışım en çok %85.
+//   (2) Pürüzlülük düşer (x0,55, en az 0,2): alçak güneşte yüzeyde ince parıltı.
+// Yöntem (sis.js ile aynı kalıp): three.js shader parçaları (alphamap_fragment, roughnessmap_fragment) yamalanır; hiçbir malzemeye tek tek dokunulmaz.
+// Malzemelere ortak bir değişken göndermenin yolu olmadığı için ıslaklık `fog.far` içine paketlenir (gokyuzu.js güneşin z'sini yazar, ana.js
+// her karede `sahne.fog.far = islakKodla(gunesZ, seviye)` ile üzerine yazar): far = güneş z + 4 x kademe (kademe 0-31). sis.js'teki shader
+// güneş z'sini buradan çözer. `fog.far`'ı doğrudan okuyan/yazan başka kod yazılmamalıdır. Sis kapalı (fog = false) bir malzeme ıslanmaz.
+// Sınama: adrese ?islak=0 ... 1 eklenirse ıslaklık o değerde sabit kalır (A/B karşılaştırma: ?islak=0 ile ?islak=1).
+// Dikkat: shader içine ASCII dışı karakter (Türkçe harf) yazılmaz, yorumlar bile ASCII olmalıdır.
+// Kullanım: islakKur() (ilk çizimden ÖNCE); const islak = islakOlustur({ hava, isikGucu });
+//           her karede (gokyuzu.guncelle'den SONRA): islak.guncelle(gecen); sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye());
+
+import * as THREE from "three";
+
+export const ISLAK_AYAR = {
+  islanmaSuresi: 75, // sağanakta (yağmur 1) kuruden sırılsıklama (sn)
+  kurumaSuresi: 360, // yağmur dinince tam ıslaktan kuruya (sn); güneşte ~2 kat hızlı, gecede ~2 kat yavaş
+  yagmurEsigi: 0.05, // bu şiddetin altında yağmur sayılmaz (kurur)
+  koyulasma: 0.85, // albedo karışımı (1 = tam ıslak renk)
+  ustel: 1.3, // islak renk = renk^ustel x carpan
+  carpan: 0.9,
+  puruzCarpani: 0.55, // ıslak pürüzlülük = pürüzlülük x bu
+  enAzPuruz: 0.2,
+};
+
+export const ISLAK_KADEME = 31; // ıslaklığın paketlendiği kademe sayısı (fog.far içinde)
+// ana.js her karede: sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye())
+export function islakKodla(gunesZ, seviye) {
+  return gunesZ + 4 * Math.round(Math.min(1, Math.max(0, seviye)) * ISLAK_KADEME);
+}
+
+const f = (sayi) => sayi.toFixed(5);
+
+// three.js'in standart malzeme shader parçalarına ıslak görünümü ekler. İlk çizimden ÖNCE çağrılmalıdır.
+export function islakKur() {
+  const parca = THREE.ShaderChunk;
+  const a = ISLAK_AYAR;
+  if (typeof parca.alphamap_fragment !== "string" || typeof parca.roughnessmap_fragment !== "string") {
+    console.warn("islak.js: three.js shader parcalari beklenen bicimde degil, islak gorunum eklenmedi.");
+    return;
+  }
+  const islakDeger = `floor((fogFar + 1.0) * 0.25) / ${f(ISLAK_KADEME)}`;
+  parca.alphamap_fragment += /* glsl */ `
+#ifdef USE_FOG
+	// Islak gorunum (islak.js): renk koyulur ve doygunlasir
+	float islakDeger = ${islakDeger};
+	if (islakDeger > 0.001) {
+		vec3 islakRenk = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(${f(a.ustel)})) * ${f(a.carpan)};
+		diffuseColor.rgb = mix(diffuseColor.rgb, islakRenk, islakDeger * ${f(a.koyulasma)});
+	}
+#endif
+`;
+  parca.roughnessmap_fragment += /* glsl */ `
+#ifdef USE_FOG
+	// Islak yuzey daha puruzsuz (islak.js)
+	roughnessFactor = mix(roughnessFactor, max(${f(a.enAzPuruz)}, roughnessFactor * ${f(a.puruzCarpani)}), ${islakDeger});
+#endif
+`;
+}
+
+// hava: hava.js (yagmur() 0-1), isikGucu: gokyuzu.isikGucu (gece 0, bulutlu günde düşük)
+export function islakOlustur({ hava, isikGucu }) {
+  const a = ISLAK_AYAR;
+  const adres = parseFloat(new URLSearchParams(location.search).get("islak"));
+  const sabit = Number.isFinite(adres) ? Math.min(1, Math.max(0, adres)) : null;
+  // Oyun zaten yağmurda açıldıysa (ör. ?hava=yagmurlu) toprak baştan ıslak başlar
+  let seviye = sabit !== null ? sabit : hava.yagmur() > 0.5 ? 1 : 0;
+
+  function guncelle(gecen) {
+    if (sabit !== null) return;
+    const dt = Math.min(gecen, 0.1);
+    const yagmur = hava.yagmur();
+    if (yagmur > a.yagmurEsigi) {
+      seviye = Math.min(1, seviye + (yagmur / a.islanmaSuresi) * dt);
+    } else {
+      seviye = Math.max(0, seviye - (dt / a.kurumaSuresi) * (0.5 + 1.5 * isikGucu()));
+    }
+  }
+
+  return { guncelle, seviye: () => seviye };
+}
