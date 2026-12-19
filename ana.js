@@ -29,6 +29,7 @@ import { sisKur } from "./sis.js";
 import { golgeKur, golgeOlustur } from "./golge.js";
 import { renkKur, renkOlustur } from "./renk.js";
 import { aoOlustur } from "./ao.js";
+import { bloomOlustur } from "./bloom.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
 // Tesviye alanları arazi/çim/bitki/taş kurulmadan ÖNCE eklenmelidir (Aşama 3 yapı planı da buraya eklenecek).
@@ -158,6 +159,9 @@ const ao = aoOlustur({
   gizle: () => [cim.mesh, bitki.mesh, bocek.mesh, ruzgar.mesh, ayakIzleri.mesh, gokyuzu.mesh],
 });
 
+// Işıma (1.7.5): ekran görüntüsündeki çok parlak yerlere (güneş, ay) yumuşak ışıma; sol üstte "Işıma" düğmesi / B tuşu (bloom.js).
+const bloom = bloomOlustur({ olusturucu });
+
 document.getElementById("yukleniyor").remove();
 
 addEventListener("resize", () => {
@@ -195,5 +199,6 @@ function dongu() {
   renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   olusturucu.render(sahne, kamera);
   ao.ciz(); // ana çizimden SONRA: derinlikten ortam gölgesi hesaplanıp ekrana çarpılır
+  bloom.ciz(); // en son: ekran görüntüsündeki parlak yerlerden ışıma çıkarılıp ekrana eklenir
 }
 dongu();
