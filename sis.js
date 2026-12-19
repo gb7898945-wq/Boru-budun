@@ -12,9 +12,15 @@
 //  6) (sis-2) Güneşe doğru ileri saçılma parlaması (Henyey-Greenstein): pus güneş yönünde ışıldar, yükseklik dahil gerçek 3B yön.
 //  7) (sis-2) Sabah sisi: gün doğumundan sonraki ilk saatlerde yere yapışık, yamalı, alçak yerlerde yoğun ince sis; güneş yükselince erir.
 //
+// 8) (sis-3, 1.8.2) Hava pusu: hava durumuna göre pus yoğunluğu 1x'ten ~23x'e çıkar (sisli gün); kapalı/sisli havada güneşe
+//    doğru pus parlaması söner.
+//
 // Önemli (sahne.fog'un sıra dışı kullanımı): three.js sis nesnesinden yalnız renk, near ve far'ı shader'a gönderir.
 // Güneşin yönünü shader'a taşımak için near = güneş yönünün x'i, far = güneş yönünün z'si olarak kullanılır
-// (gokyuzu.js her karede yazar). Bu yüzden sahne.fog mutlaka THREE.Fog (doğrusal) olmalı; FogExp2 kullanılmaz.
+// (gokyuzu.js her karede yazar). (sis-3) Hava pusu seviyesi de near'ın içine paketlenir: near = x + 4 * kademe
+// (kademe 0-63 tam sayı, pus seviyesi = kademe / 63). x her zaman [-1, 1] aralığında olduğundan shader'da
+// kademe = floor((near + 1) / 4), x = near - 4 * kademe olarak geri çözülür. Bunun nedeni: three.js'in yerleşik
+// malzemelerine sis için başka ortak değişken göndermenin yolu yoktur. Kademeler 1,6% adımlıdır, geçişte fark edilmez. Bu yüzden sahne.fog mutlaka THREE.Fog (doğrusal) olmalı; FogExp2 kullanılmaz.
 // Sis rengi de "ekranda görünen" renktir (ton eşlemeden sonra uygulanır); gokyuzu.js bunu ufuk rengine göre hesaplar.
 
 import * as THREE from "three";
@@ -32,7 +38,18 @@ export const SIS_AYAR = {
   parlamaYonlulugu: 0.72,
   // Sabah sisi (gün doğumundan ~8:20'ye kadar): yogunluk m başına, katsayi yükseklikle azalma, taban yer seviyesi, yama sıklığı
   sabahSisi: { yogunluk: 0.006, katsayi: 0.12, taban: 3.0, yamaOlcegi: 0.013 },
+  // Hava pusu (1.8.2): pus yoğunluk çarpanı = 1 + havaPusCarpani * seviye^havaPusUssu (seviye 0-1; sisli gün 1 -> 23x)
+  havaPusCarpani: 22,
+  havaPusUssu: 1.5,
+  // Kapalı/sisli havada güneşe doğru pus parlamasının sönmesi: seviye 0 -> tam, havaParlamaSonu ve üstü -> %15'i kalır
+  havaParlamaSonu: 0.25,
 };
+
+export const SIS_KADEME = 63; // hava pus seviyesinin paketlendiği kademe sayısı (fog.near içinde)
+// gokyuzu.js her karede: sahne.fog.near = sisYonKodla(gunesYonu.x, seviye)
+export function sisYonKodla(gunesX, seviye) {
+  return gunesX + 4 * Math.round(Math.min(1, Math.max(0, seviye)) * SIS_KADEME);
+}
 
 const f = (sayi) => sayi.toFixed(5);
 
@@ -81,7 +98,7 @@ export function sisKur() {
   parca.fog_pars_fragment = /* glsl */ `
 #ifdef USE_FOG
 	uniform vec3 fogColor;
-	uniform float fogNear; // burada gunes yonunun x'i (bkz. dosya basi)
+	uniform float fogNear; // burada gunes yonunun x'i + 4 * hava pusu kademesi (bkz. dosya basi)
 	uniform float fogFar;  // burada gunes yonunun z'si
 	varying float vFogDepth;
 	varying vec3 vSisGorunum;
@@ -109,13 +126,20 @@ export function sisKur() {
 	float sisY0 = cameraPosition.y;
 	float sisDy = sisYon.y * sisMesafe;
 
+	// Hava pusu seviyesi ve gunes x'i fogNear icinden cozulur (bkz. dosya basi)
+	float sisPak = fogNear + 1.0;
+	float sisKademe = floor(sisPak * 0.25);
+	float sisGunesX = sisPak - 4.0 * sisKademe - 1.0;
+	float sisHava = sisKademe / ${f(SIS_KADEME)}; // hava pusu seviyesi 0-1
+
 	// 1) Uzaklik pusu (yukseklikle azalir) + dunya kenarini gizleyen kapanis
-	float sisTauPus = sisMesafe * ${f(a.pusYogunlugu)} * sisKatman(${f(a.yukseklikKatsayisi)}, sisY0, sisDy, 0.0);
+	float sisHavaCarpani = 1.0 + ${f(a.havaPusCarpani)} * pow(sisHava, ${f(a.havaPusUssu)});
+	float sisTauPus = sisMesafe * ${f(a.pusYogunlugu)} * sisHavaCarpani * sisKatman(${f(a.yukseklikKatsayisi)}, sisY0, sisDy, 0.0);
 	float sisKenar = smoothstep(${f(a.kenarBasi)}, ${f(a.kenarSonu)}, sisMesafe);
 	float sisTauKenar = -log(max(1.0 - sisKenar, 0.0001));
 
 	// 2) Sabah sisi: gunes dogu tarafinda ve alcakken (x > 0, y kucuk), yere yapisik, yamali
-	vec3 sisGunes = vec3(fogNear, sqrt(max(1.0 - fogNear * fogNear - fogFar * fogFar, 0.0)), fogFar);
+	vec3 sisGunes = vec3(sisGunesX, sqrt(max(1.0 - sisGunesX * sisGunesX - fogFar * fogFar, 0.0)), fogFar);
 	float sisParlak = dot(fogColor, vec3(0.299, 0.587, 0.114));
 	float sisGunduz = smoothstep(0.08, 0.45, sisParlak);
 	float sisSabah = smoothstep(0.05, 0.35, sisGunes.x) * (1.0 - smoothstep(0.18, 0.55, sisGunes.y)) * sisGunduz;
@@ -131,7 +155,7 @@ export function sisKur() {
 	float sisTau = sisTauPus + sisTauKenar + sisTauMis;
 	vec3 sisIletim = exp(-sisTau * vec3(${a.gecirgenlik.map(f).join(", ")}));
 	float sisSacilim = 1.0 - exp(-sisTau);
-	vec3 sisRenk = fogColor * sisCarpani(sisYon, sisGunes.xz, fogColor) + sisParlama(sisYon, sisGunes, fogColor);
+	vec3 sisRenk = fogColor * sisCarpani(sisYon, sisGunes.xz, fogColor) + sisParlama(sisYon, sisGunes, fogColor) * (1.0 - 0.85 * smoothstep(0.0, ${f(a.havaParlamaSonu)}, sisHava));
 	vec3 sisMisRenk = mix(sisRenk, vec3(sisParlak * 1.08), 0.35);
 	sisRenk = mix(sisRenk, sisMisRenk, sisTauMis / max(sisTau, 0.0001));
 	gl_FragColor.rgb = gl_FragColor.rgb * sisIletim + sisRenk * sisSacilim;

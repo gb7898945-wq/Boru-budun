@@ -1,19 +1,21 @@
 // hava.js — hava durumu (1.8). Bu dosya durumu ve geçişleri yönetir; etkiyi gökyüzü, ışık ve sis dosyaları okur.
 //
-// 1.8.1 (bulutlu gökyüzü): tek bir sayı vardır, bulutluluk (0 = bulutsuz, 1 = tam kapalı). Bu sayı yumuşakça değişir.
-// Sonraki alt başlıklar (yağmur, kar, sis, fırtına, zemin etkileri) aynı durum listesine yeni alanlar ekler.
+// 1.8.1 (bulutlu gökyüzü): bulutluluk (0 = bulutsuz, 1 = tam kapalı). 1.8.2 (sis ve pus): pus seviyesi (0 = normal, 1 = yoğun sis).
+// İkisi de yumuşakça değişir. Sonraki alt başlıklar (yağmur, kar, fırtına, zemin etkileri) aynı durum listesine yeni alanlar ekler.
 //
-// Çalışma: varsayılan OTOMATİK. Hava birkaç dakikada bir komşu duruma geçer (açık <-> parçalı <-> bulutlu <-> kapalı),
+// Çalışma: varsayılan OTOMATİK. Hava birkaç dakikada bir komşu duruma geçer (açık <-> parçalı <-> bulutlu <-> kapalı <-> sisli),
 // geçiş ~40 sn sürer, ani sıçrama yoktur. Sol üstteki "Hava" düğmesi (ya da H tuşu) sırayla
 // Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı seçer; elle seçilen durum sabit kalır. Seçim saklanmaz (her açılışta otomatik).
-// Adrese ?hava=acik / parcali / bulutlu / kapali eklenirse o durumda sabit açılır (otomatik: ?hava=otomatik).
+// Adrese ?hava=acik / parcali / bulutlu / kapali / sisli eklenirse o durumda sabit açılır (otomatik: ?hava=otomatik).
 
-// Durumlar: bulut = hedef bulutluluk
+// Durumlar: bulut = hedef bulutluluk (0-1); sis = hedef pus seviyesi (0-1; 1.8.2): 0 normal hava, 1 yoğun sis.
+// Pus seviyesi küçük sayılarla yetinir: 0,16 bile bulutlu bir günün puslu uzaklığını verir (sis.js'te üstel eğri uygulanır).
 export const HAVA_DURUMLARI = [
-  { anahtar: "acik", ad: "Açık", bulut: 0.16 },
-  { anahtar: "parcali", ad: "Parçalı bulutlu", bulut: 0.45 },
-  { anahtar: "bulutlu", ad: "Bulutlu", bulut: 0.75 },
-  { anahtar: "kapali", ad: "Kapalı", bulut: 1.0 },
+  { anahtar: "acik", ad: "Açık", bulut: 0.16, sis: 0 },
+  { anahtar: "parcali", ad: "Parçalı bulutlu", bulut: 0.45, sis: 0.03 },
+  { anahtar: "bulutlu", ad: "Bulutlu", bulut: 0.75, sis: 0.09 },
+  { anahtar: "kapali", ad: "Kapalı", bulut: 1.0, sis: 0.16 },
+  { anahtar: "sisli", ad: "Sisli", bulut: 0.9, sis: 1.0 },
 ];
 
 // Ayarlar (denerken buradan oynanır)
@@ -34,6 +36,7 @@ export function havaOlustur() {
     if (i >= 0) { dizin = i; otomatik = false; }
   }
   let bulut = HAVA_DURUMLARI[dizin].bulut; // şu anki (yumuşatılmış) değer
+  let sis = HAVA_DURUMLARI[dizin].sis;
   let kalan = a.otomatikEnAz + Math.random() * (a.otomatikEnCok - a.otomatikEnAz);
 
   // ---- Düğme (AO ve Işıma düğmelerinin altında) ----
@@ -46,7 +49,7 @@ export function havaOlustur() {
     dugme.textContent = "Hava: " + (otomatik ? "otomatik · " : "") + HAVA_DURUMLARI[dizin].ad;
   }
   function sonrakiSecim() {
-    // Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı -> Otomatik
+    // Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı -> Sisli -> Otomatik
     if (otomatik) { otomatik = false; dizin = 0; }
     else if (dizin < HAVA_DURUMLARI.length - 1) dizin++;
     else { otomatik = true; kalan = a.otomatikEnAz; }
@@ -70,15 +73,16 @@ export function havaOlustur() {
       }
     }
     // Hedefe sabit hızla yaklaş (en uzak geçiş = gecisSuresi); sonra yumuşat
-    const hedef = HAVA_DURUMLARI[dizin].bulut;
     const adim = dt / a.gecisSuresi;
-    if (Math.abs(hedef - bulut) <= adim) bulut = hedef;
-    else bulut += Math.sign(hedef - bulut) * adim;
+    const yaklas = (simdi, hedef) => (Math.abs(hedef - simdi) <= adim ? hedef : simdi + Math.sign(hedef - simdi) * adim);
+    bulut = yaklas(bulut, HAVA_DURUMLARI[dizin].bulut);
+    sis = yaklas(sis, HAVA_DURUMLARI[dizin].sis);
   }
 
   return {
     guncelle,
     bulut: () => bulut,
+    sis: () => sis,
     durumAdi: () => HAVA_DURUMLARI[dizin].ad,
   };
 }
