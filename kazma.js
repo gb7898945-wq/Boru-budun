@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { bolgeRengi, bolgeAgirliklari, suCukurlugu } from "./harita.js";
 import { karKalinligi } from "./karortusu.js"; // kar-6 (1.8.4.4): kazilan yerdeki kar katmaninin kalinligi, zemindeki kar ile ayni formul
-import { ISLAK_CEPHE, islakCepheDerinligi } from "./islak.js";
+import { ISLAK_CEPHE, islakCepheDerinligi, ISLAK_KADEME_SAYISI, KAR_KADEME } from "./islak.js"; // kar-10: kademe sabitleri (kar seviyesi fogFar icinden cozulur)
 import { birikintiBagla } from "./birikinti.js"; // yagmur-12 (1.8.3.5): kazma karesi de cevresiyle ayni birikinti kuralini gorsun
 import { camurBagla } from "./camur.js"; // yagmur-10: kazilan kare de cevresiyle ayni camuru gorsun
 
@@ -132,6 +132,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
   const daireler = [];             // cim maskesi icin
   const karKalinlik = new Map();   // ince kose -> ilk kazida zemindeki kar kalinligi (m); kar katmani cukur duvarinda gorunur (1.8.4.4)
   const karSevKayit = new Map();   // ince kose -> son vurustaki kar ortusu seviyesi (0-1); sonradan yagan kar bunun ustunde sayilir
+  const karIlkKayit = new Map();   // ince kose -> ILK kazidaki kar ortusu seviyesi (kar-10): duvardaki kar katmani seviye bunun altina inince erir
   const cukurGecici = {}, karGecici = {};
   const grup = new THREE.Group();
   const malzeme = new THREE.MeshStandardMaterial({ map: arazi.material.map, vertexColors: true, roughness: 0.95, metalness: 0.02 });   // metalness arazi ile ayni (yagmur-11)
@@ -141,14 +142,18 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
   malzeme.onBeforeCompile = (golgeleyici) => {
     // aDerin: kazilan derinlik (m). Ucgen icinde dogrusal degistigi icin dik duvarda da
     // toprak orani her pikselde dogru hesaplanir (cim dokusu duvara uzamaz).
-    golgeleyici.vertexShader = "attribute float aDerin; attribute vec4 aSinir; attribute float aKirmizi; attribute float aKar; attribute float aKarSev; varying float vKarKal; varying float vKarSev; varying float vDerin; varying vec3 vYer; varying vec4 vSinir; varying float vKirmizi;\n" +
-      golgeleyici.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDerin = aDerin; vYer = position; vSinir = aSinir; vKirmizi = aKirmizi; vKarKal = aKar; vKarSev = aKarSev;");
-    golgeleyici.fragmentShader = "varying float vKarKal; varying float vKarSev; varying float vDerin; varying vec3 vYer; varying vec4 vSinir; varying float vKirmizi;\n" + TOPRAK_GOLGELENDIRICI +
+    golgeleyici.vertexShader = "attribute float aDerin; attribute vec4 aSinir; attribute float aKirmizi; attribute float aKar; attribute float aKarSev; attribute float aKarIlk; varying float vKarIlk; varying float vKarKal; varying float vKarSev; varying float vDerin; varying vec3 vYer; varying vec4 vSinir; varying float vKirmizi;\n" +
+      golgeleyici.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDerin = aDerin; vYer = position; vSinir = aSinir; vKirmizi = aKirmizi; vKarKal = aKar; vKarSev = aKarSev; vKarIlk = aKarIlk;");
+    golgeleyici.fragmentShader = "varying float vKarIlk; varying float vKarKal; varying float vKarSev; varying float vDerin; varying vec3 vYer; varying vec4 vSinir; varying float vKirmizi;\n" + TOPRAK_GOLGELENDIRICI +
       golgeleyici.fragmentShader.replace("#include <color_fragment>",
         "#include <color_fragment>\n" +
         "float islakYerel = 1.0;\n" +
         "float islakKazilmis = clamp(vDerin / 0.05, 0.0, 1.0);\n" +
-        "float kazmaKarK = 0.0;\n" +   // kar-6: kazilmis yerde kar katmani (karortusu.js alphamap yamasi, ISLAK_YEREL kolunda, bunlari okur)
+        "float kazmaKarK = 0.0;\n" +
+        "float karSevSimdi = 1.0;\n" +   // kar-10: guncel kar ortusu seviyesi (fogFar kademesinden; karortusu.js ile ayni cozum)
+        "#ifdef USE_FOG\n" +
+        "karSevSimdi = floor(floor((fogFar + 1.0) * 0.25) / " + (ISLAK_KADEME_SAYISI + 1).toFixed(1) + ") / " + KAR_KADEME.toFixed(1) + ";\n" +
+        "#endif\n" +   // kar-6: kazilmis yerde kar katmani (karortusu.js alphamap yamasi, ISLAK_YEREL kolunda, bunlari okur)
         "vec3 kazmaKarRenk = vec3(0.72, 0.76, 0.82);\n" +   // yagmur-11: 0 = kazilmamis kisim (cevre arazisiyle ayni islak formul), 1 = kazilmis toprak (islak.js alttan sinirli formul)
         "if (vDerin > 0.0) {\n" +
         "  #ifdef USE_FOG\n" +
@@ -159,16 +164,17 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         "  float oran = clamp(vDerin / 0.05 * (0.6 + 0.8 * kGurultu(vYer * 40.0)), 0.0, 1.0);\n" +
         "  vec3 toprak = kToprakRengi(vYer, length(vViewPosition), vDerin, vSinir, vKirmizi) * (1.0 - 0.25 * min(1.0, vDerin / 4.0));\n" +
         "  diffuseColor.rgb = mix(diffuseColor.rgb, toprak, oran);\n" +
-        "  if (vKarKal > 0.004) {\n" +   // kar-6: cukur duvarinda ustte kar katmani (kalinlik = kazi aninda zemindeki kar), altinda toprak
+        "  float karKalE = vKarKal * smoothstep(0.0, 1.0, karSevSimdi / max(vKarIlk, 0.05));\n" +   // kar-10: kar erirken duvar katmani incelir (ilk kazidaki seviyeye oranla)
+        "  if (karKalE > 0.004) {\n" +   // kar-6: cukur duvarinda ustte kar katmani (kalinlik = kazi aninda zemindeki kar), altinda toprak
         "    float kdd = vDerin + (kGurultu(vYer * 6.0) - 0.5) * 0.045 + (kGurultu(vYer * 25.0) - 0.5) * 0.015;\n" +
-        "    kazmaKarK = 1.0 - smoothstep(vKarKal - 0.010, vKarKal + 0.010, kdd);\n" +
-        "    float sik = clamp(kdd / max(vKarKal, 0.01), 0.0, 1.0);\n" +   // alt kisim sikismis, hafif mavi-buz; en altta toprakla karisik
+        "    kazmaKarK = 1.0 - smoothstep(karKalE - 0.010, karKalE + 0.010, kdd);\n" +
+        "    float sik = clamp(kdd / max(karKalE, 0.01), 0.0, 1.0);\n" +   // alt kisim sikismis, hafif mavi-buz; en altta toprakla karisik
         "    kazmaKarRenk = mix(vec3(0.72, 0.76, 0.82), vec3(0.58, 0.66, 0.77), sik * 0.7) * (0.93 + 0.07 * kGurultu(vYer * 14.0));\n" +
         "    kazmaKarRenk = mix(kazmaKarRenk, toprak * 1.6, smoothstep(0.6, 1.0, sik) * 0.45);\n" +
         "  }\n" +
         "}");
   };
-  malzeme.customProgramCacheKey = () => "kazma-toprak-14";
+  malzeme.customProgramCacheKey = () => "kazma-toprak-15";
   birikintiBagla(malzeme);   // zincirlenir (sirasi onemsiz); kazma karesine `birik` kose niteligi kareKur'da yazilir
   camurBagla(malzeme);   // onBeforeCompile ve onbellek anahtari yazildiktan SONRA (onlari zincirler); kazma karesine `camur` kose niteligi kareKur'da yazilir
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
@@ -203,7 +209,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
       kareler.set(anahtar, ag);
       grup.add(ag);
     }
-    const konumlar = [], normaller = [], uvler = [], derinler = [], sinirlar = [], kirmizilar = [], karKalinliklar = [], karSeviyeleri = [], renkler = [], camurlar = [], birikler = [], indisler = [];
+    const konumlar = [], normaller = [], uvler = [], derinler = [], sinirlar = [], kirmizilar = [], karKalinliklar = [], karSeviyeleri = [], karIlkler = [], renkler = [], camurlar = [], birikler = [], indisler = [];
     const camurSonuc = { yatkinlik: 0 };
     const renk = new THREE.Color();
     for (let s = 0; s <= INCE; s++) {
@@ -223,6 +229,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
         kirmizilar.push(p[4]);
         karKalinliklar.push(karKalinlik.get(j * 4000 + i) || 0);
         karSeviyeleri.push(karSevKayit.get(j * 4000 + i) || 0);
+        karIlkler.push(karIlkKayit.get(j * 4000 + i) || 0);
         bolgeRengi(x, z, renk, camurSonuc);   // kazilmamis kisim cevresiyle ayni bolge rengi ve camur yatkinligi
         camurlar.push(camurSonuc.yatkinlik * (1 - Math.min(1, oku(i, j) / 0.05)));   // kazilmis toprakta camur yok (cukur kendi toprak kuralini izler)
         renkler.push(renk.r, renk.g, renk.b);
@@ -245,6 +252,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
     ag.geometry.setAttribute("aKirmizi", new THREE.Float32BufferAttribute(kirmizilar, 1));
     ag.geometry.setAttribute("aKar", new THREE.Float32BufferAttribute(karKalinliklar, 1));
     ag.geometry.setAttribute("aKarSev", new THREE.Float32BufferAttribute(karSeviyeleri, 1));
+    ag.geometry.setAttribute("aKarIlk", new THREE.Float32BufferAttribute(karIlkler, 1));
     ag.geometry.setAttribute("color", new THREE.Float32BufferAttribute(renkler, 3));
     ag.geometry.setAttribute("camur", new THREE.Float32BufferAttribute(camurlar, 1));
     ag.geometry.setAttribute("birik", new THREE.Float32BufferAttribute(birikler, 2));
@@ -267,6 +275,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
           const vx = -BOY / 2 + i * ADIM, vz = -BOY / 2 + j * ADIM;
           karKalinligi(vx, vz, karSeviye, suCukurlugu(vx, vz, cukurGecici).cukur, karGecici);
           karKalinlik.set(anahtar, karGecici.kapsama > 0.3 ? karGecici.kalinlik : 0);
+          karIlkKayit.set(anahtar, karSeviye);   // kar-10: duvar katmani erimesi bu seviyeye oranlanir
         }
         karSevKayit.set(anahtar, karSeviye);   // bu vurustan sonra yagan kar yeni sayilir (onceden yagan kar kazilip gider)
         const artis = VURUS * sertlikCarpani(mevcut, profil(i, j), nem, karKalinlik.get(anahtar) || 0) * (1 - uzaklik * uzaklik);
