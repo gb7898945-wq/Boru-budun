@@ -224,44 +224,103 @@ export function cimOlustur({
   uniformlar.uEngelHaritasi = { value: engelDokusu };
   let engelDaireleri = [];
 
-  function engelDoldur() {
-    const pay = 0.25; // kenarin iki yaninda kodlanan mesafe (m)
-    const piksel = PENCERE / engelBoyutu;
-    const sira = (deger) => Math.max(0, Math.min(engelBoyutu - 1, Math.floor(deger / piksel)));
-    engelVeri.fill(0);
-    const yollar = yolDaireleri(pencereBasi.x, pencereBasi.y, PENCERE);
-    for (const { x, z, yaricap } of [...engelDaireleri, ...yollar]) {
-      const erim = yaricap + pay;
-      const yerelX = x - pencereBasi.x, yerelZ = z - pencereBasi.y;
-      if (yerelX + erim < 0 || yerelZ + erim < 0 || yerelX - erim > PENCERE || yerelZ - erim > PENCERE) continue;
-      // fps-3: Math.hypot yavaş (piksel başına yüz binlerce çağrı); sqrt(x*x+z*z) ile aynı sonuç
-      const iBas = sira(yerelX - erim), iSon = sira(yerelX + erim);
-      for (let j = sira(yerelZ - erim); j <= sira(yerelZ + erim); j++) {
-        const dz = (j + 0.5) * piksel - yerelZ, dz2 = dz * dz;
-        for (let i = iBas; i <= iSon; i++) {
-          const dx = (i + 0.5) * piksel - yerelX;
-          const uzaklik = Math.sqrt(dx * dx + dz2) - yaricap;
-          const deger = Math.round(255 * Math.max(0, Math.min(1, 0.5 - uzaklik / (2 * pay))));
-          const sirasi = j * engelBoyutu + i;
-          if (deger > engelVeri[sirasi]) engelVeri[sirasi] = deger;
-        }
+  // fps-4: pencere kaymasinda yukseklik + engel maskesi tek karede doldurulunca telefonda ~100 ms takilma olusuyordu.
+  // Artik yeni pencere yedek tamponlarda kareler boyunca (KAYMA_BUTCESI_MS) hazirlanir, bitince tek seferde yayina alinir
+  // (uPencereBasi/uYukseklikBasi ve dokular AYNI anda degisir: gorunum ayni, yalniz gecikmeli). Ayrica gecerli pencerenin
+  // yol daireleri onbellege alinir (engelAyarla her cagrida yeniden uretiyordu).
+  const ENGEL_PAY = 0.25; // kenarin iki yaninda kodlanan mesafe (m)
+  const ENGEL_PIKSEL = PENCERE / engelBoyutu;
+  const engelSira = (deger) => Math.max(0, Math.min(engelBoyutu - 1, Math.floor(deger / ENGEL_PIKSEL)));
+  let yollar = null; // gecerli pencerenin yol daireleri (pencere kayinca degisir)
+
+  // Tek daireyi veri tamponuna yazar (fps-3: hypot yerine sqrt).
+  function engelDaireYaz(veri, basi, { x, z, yaricap }) {
+    const erim = yaricap + ENGEL_PAY;
+    const yerelX = x - basi.x, yerelZ = z - basi.y;
+    if (yerelX + erim < 0 || yerelZ + erim < 0 || yerelX - erim > PENCERE || yerelZ - erim > PENCERE) return;
+    const iBas = engelSira(yerelX - erim), iSon = engelSira(yerelX + erim);
+    for (let j = engelSira(yerelZ - erim); j <= engelSira(yerelZ + erim); j++) {
+      const dz = (j + 0.5) * ENGEL_PIKSEL - yerelZ, dz2 = dz * dz;
+      for (let i = iBas; i <= iSon; i++) {
+        const dx = (i + 0.5) * ENGEL_PIKSEL - yerelX;
+        const uzaklik = Math.sqrt(dx * dx + dz2) - yaricap;
+        const deger = Math.round(255 * Math.max(0, Math.min(1, 0.5 - uzaklik / (2 * ENGEL_PAY))));
+        const sirasi = j * engelBoyutu + i;
+        if (deger > veri[sirasi]) veri[sirasi] = deger;
       }
     }
+  }
+
+  function engelDoldur() {
+    engelVeri.fill(0);
+    if (!yollar) yollar = yolDaireleri(pencereBasi.x, pencereBasi.y, PENCERE);
+    for (const d of engelDaireleri) engelDaireYaz(engelVeri, pencereBasi, d);
+    for (const d of yollar) engelDaireYaz(engelVeri, pencereBasi, d);
     engelDokusu.needsUpdate = true;
   }
+
+  // Kurulmakta olan pencere kaymasi (yoksa null).
+  const KAYMA_BUTCESI_MS = 3;
+  const yukseklikYeni = new Uint16Array(YUKSEKLIK_KENAR * YUKSEKLIK_KENAR);
+  const engelYeni = new Uint8Array(engelBoyutu * engelBoyutu);
+  let kayma = null;
 
   function engelAyarla(daireler) {
     engelDaireleri = daireler.slice(); // pencere kayinca yeniden cizmek icin saklanir
     engelDoldur();
+    if (kayma) kayma.engelHazir = false; // kayan pencerenin maskesi yeni dairelerle bastan yazilir
+  }
+
+  function kaymaBaslat(x, z) {
+    const basi = new THREE.Vector2(Math.round(x / KARO) * KARO - PENCERE / 2, Math.round(z / KARO) * KARO - PENCERE / 2);
+    const hizala = (deger) => Math.floor((deger + haritaBoyutu / 2) / koseAraligi) * koseAraligi - haritaBoyutu / 2;
+    kayma = {
+      basi, yBasi: new THREE.Vector2(hizala(basi.x), hizala(basi.y)), satir: 0,
+      yollar: yolDaireleri(basi.x, basi.y, PENCERE), liste: null, daireNo: 0, engelHazir: false,
+    };
+  }
+
+  // Butce dolana ya da is bitene dek ilerler; bitince yeni pencereyi yayina alir.
+  function kaymaIlerle() {
+    const k = kayma, bas = performance.now();
+    while (k.satir < YUKSEKLIK_KENAR) {
+      const z = k.yBasi.y + k.satir * koseAraligi;
+      for (let i = 0; i < YUKSEKLIK_KENAR; i++) {
+        yukseklikYeni[k.satir * YUKSEKLIK_KENAR + i] = THREE.DataUtils.toHalfFloat(yukseklik(k.yBasi.x + i * koseAraligi, z));
+      }
+      k.satir++;
+      if (performance.now() - bas > KAYMA_BUTCESI_MS) return;
+    }
+    if (!k.engelHazir) {
+      engelYeni.fill(0);
+      k.liste = [...engelDaireleri, ...k.yollar];
+      k.daireNo = 0;
+      k.engelHazir = true;
+    }
+    while (k.daireNo < k.liste.length) {
+      engelDaireYaz(engelYeni, k.basi, k.liste[k.daireNo]);
+      k.daireNo++;
+      if (performance.now() - bas > KAYMA_BUTCESI_MS) return;
+    }
+    // Hazir: hepsi ayni anda yayina alinir
+    yukseklikVeri.set(yukseklikYeni);
+    yukseklikBasi.copy(k.yBasi);
+    pencereBasi.copy(k.basi);
+    yollar = k.yollar;
+    ezikDoldur(); // pencereBasi'ndan okur
+    engelVeri.set(engelYeni);
+    yukseklikDokusu.needsUpdate = true;
+    engelDokusu.needsUpdate = true;
+    kayma = null;
   }
 
   function pencereyiTasi(x, z) {
-    if (Math.abs(x - pencereBasi.x - PENCERE / 2) <= KAYMA_ESIGI &&
-        Math.abs(z - pencereBasi.y - PENCERE / 2) <= KAYMA_ESIGI) return;
-    pencereBasi.set(Math.round(x / KARO) * KARO - PENCERE / 2, Math.round(z / KARO) * KARO - PENCERE / 2);
-    yukseklikDoldur();
-    ezikDoldur();
-    engelDoldur();
+    if (!kayma) {
+      if (Math.abs(x - pencereBasi.x - PENCERE / 2) <= KAYMA_ESIGI &&
+          Math.abs(z - pencereBasi.y - PENCERE / 2) <= KAYMA_ESIGI) return;
+      kaymaBaslat(x, z);
+    }
+    kaymaIlerle();
   }
 
   yukseklikDoldur();

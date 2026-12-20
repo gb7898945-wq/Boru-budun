@@ -836,7 +836,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
         });
         is.sakin = hareketli ? 0 : is.sakin + 1;
       }
-      if ((is.adim & 3) === 0 && performance.now() > bitis) return false;
+      if (performance.now() > bitis) return false; // fps-4: her adımda denetle (telefonda tek adım uzun sürebilir)
     }
     is.taslar.forEach((tasi, i) => {
       const p = is.govdeler[i].translation(), q = is.govdeler[i].rotation();
@@ -895,11 +895,18 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   let cizimEskidi = false;
 
   // Biten yığının taşları, oyuncu hâlâ yakınsa dünyaya katılır.
-  function yiginiYukle(taslar) {
+  // kuyrukla: true ise (oyun sırasında) her taşın gövdesi kuyrukta sırayla kurulur (fps-4).
+  function yiginiYukle(taslar, kuyrukla = false) {
     for (const tasi of taslar) {
       if (tasi.govde) continue;
       const uzaklik = Math.hypot(tasi.mx - sonOyuncu.x, tasi.mz - sonOyuncu.z);
-      if (uzaklik < YAKIN) { canlandir(tasi); cizimEskidi = true; }
+      if (uzaklik >= YAKIN) continue;
+      if (!kuyrukla) { canlandir(tasi); cizimEskidi = true; continue; }
+      tasi.kuyrukta = true;
+      kuyruk.push(() => {
+        if (!tasi.govde) { canlandir(tasi); cizimEskidi = true; }
+        tasi.kuyrukta = false;
+      });
     }
   }
 
@@ -914,11 +921,25 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     const is = oturtmaIsleri[enYakin];
     if (!yiginIsiIlerlet(is, butceMs)) return;
     oturtmaIsleri.splice(enYakin, 1);
-    yiginiYukle(is.taslar);
+    yiginiYukle(is.taslar, true);
     maskeEskidi = true; // taşlar oturunca yerleri değişti: çim maskesi yenilensin
   }
 
-  function cevreyiYukle(oyuncu) {
+  // fps-4: oyun sirasinda yeni tasin fizik govdesi (convexHull) ve yigin kurulumu tek karede yapilinca ~30 ms (telefonda ~100 ms)
+  // takilma oluyordu. Bu isler artik kuyruga alinip her karede kucuk bir butceyle islenir (YAKIN 70-100 m: tas yakina gelmeden hazir olur).
+  const kuyruk = [];
+  const KUYRUK_BUTCESI_MS = 2;
+  function kuyruguIsle(butceMs) {
+    if (kuyruk.length === 0) return;
+    const bitis = performance.now() + butceMs;
+    while (kuyruk.length > 0) {
+      kuyruk.shift()();
+      if (performance.now() > bitis) break;
+    }
+  }
+
+  // kuyrukla: true ise (oyun sirasinda) govde/yigin kurulumu kuyruga atilir; false ise (acilis) hemen yapilir.
+  function cevreyiYukle(oyuncu, kuyrukla = false) {
     sonOyuncu.copy(oyuncu);
     if (Math.hypot(oyuncu.x - sonDenetim.x, oyuncu.z - sonDenetim.z) < 5) return;
     sonDenetim.copy(oyuncu);
@@ -927,11 +948,23 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     for (const tasi of daireler) { // sıra önemli: yığında alt kat önce kurulur
       const uzaklik = Math.hypot((tasi.izVar ? tasi.x : tasi.mx) - oyuncu.x, (tasi.izVar ? tasi.z : tasi.mz) - oyuncu.z);
       if (!tasi.govde && uzaklik < YAKIN) {
-        if (tasi.oturtmada) continue; // yığın oturtuluyor; bitince katılır
+        if (tasi.oturtmada || tasi.kuyrukta) continue; // yığın oturtuluyor ya da kurulum sırada; bitince katılır
         if (tasi.temasY === null && tasi.yigin) {
           const anahtar = tasi.mx + "_" + tasi.mz;
           if (!yeniYiginlar.has(anahtar)) yeniYiginlar.set(anahtar, []);
           yeniYiginlar.get(anahtar).push(tasi);
+          continue;
+        }
+        if (kuyrukla) {
+          tasi.kuyrukta = true;
+          kuyruk.push(() => {
+            if (!tasi.govde) {
+              if (tasi.temasY === null) tekTasYerlestir(tasi);
+              canlandir(tasi);
+              cizimEskidi = true;
+            }
+            tasi.kuyrukta = false;
+          });
           continue;
         }
         if (tasi.temasY === null) tekTasYerlestir(tasi);
@@ -939,7 +972,14 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
         degisti = true;
       } else if (tasi.govde && uzaklik > UZAK) { uyut(tasi); degisti = true; }
     }
-    for (const taslar of yeniYiginlar.values()) yiginIsiBaslat(taslar);
+    for (const taslar of yeniYiginlar.values()) {
+      if (!kuyrukla) { yiginIsiBaslat(taslar); continue; }
+      for (const tasi of taslar) tasi.kuyrukta = true;
+      kuyruk.push(() => {
+        yiginIsiBaslat(taslar);
+        for (const tasi of taslar) tasi.kuyrukta = false;
+      });
+    }
     if (degisti) cizimEskidi = true;
   }
 
@@ -971,7 +1011,8 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   // Taş hareketi bitip çim maskesi yenilenmesi gerekiyorsa true döner.
   function guncelle(oyuncu, onceki, dt) {
     const gecen = Math.max(0.001, Math.min(dt, 0.05));
-    cevreyiYukle(oyuncu);
+    cevreyiYukle(oyuncu, true);
+    kuyruguIsle(KUYRUK_BUTCESI_MS);
     oturtmayiIsle(OTURTMA_BUTCESI_MS);
     if (cizimEskidi) { cizimEskidi = false; cizimiYenile(); }
     const hizX = (oyuncu.x - onceki.x) / gecen, hizZ = (oyuncu.z - onceki.z) / gecen;

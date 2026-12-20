@@ -213,34 +213,34 @@ function dongu() {
   fps.kareBasla();
   const gecen = saat.getDelta();
   oncekiKonum.copy(kamera.position);
-  kontrol.guncelle(gecen);
-  isaret.guncelle(kamera);
-  dunya.guncelle(kamera.position);
-  bitki.engelle(kamera.position, oncekiKonum);
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaret.daireler]);
-  bitki.guncelle(kamera.position);
-  tesviyeDokusu.guncelle(kamera.position);
-  cim.guncelle(kamera.position, saat.elapsedTime, karOrtusu.seviye());
-  bocek.guncelle(kamera.position, saat.elapsedTime);
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler));
-  ayakIzleri.guncelle(kamera.position, saat.elapsedTime);
-  yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu());
+  kontrol.guncelle(gecen); fps.isaret("kontrol");
+  isaret.guncelle(kamera); fps.isaret("isaret");
+  dunya.guncelle(kamera.position); fps.isaret("dunya");
+  bitki.engelle(kamera.position, oncekiKonum); fps.isaret("bitki-engel");
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...kalinti.daireler, ...isaret.daireler]); fps.isaret("tas");
+  bitki.guncelle(kamera.position); fps.isaret("bitki");
+  tesviyeDokusu.guncelle(kamera.position); fps.isaret("tesviyedoku");
+  cim.guncelle(kamera.position, saat.elapsedTime, karOrtusu.seviye()); fps.isaret("cim");
+  bocek.guncelle(kamera.position, saat.elapsedTime); fps.isaret("bocek");
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler)); fps.isaret("dokuntu");
+  ayakIzleri.guncelle(kamera.position, saat.elapsedTime); fps.isaret("ayakizi");
+  yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu()); fps.isaret("yasamizi");
   bolgeler.guncelle(kamera.position, gecen);
   pusula.guncelle(kamera, gecen);
-  miniHarita.guncelle(kamera, gecen);
-  ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu());
+  miniHarita.guncelle(kamera, gecen); fps.isaret("harita-arayuz");
+  ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu()); fps.isaret("ruzgar");
   hava.guncelle(gecen); // gokyuzu.guncelle'den ÖNCE: bulutluluk yenilenmiş olmalı
-  gokyuzu.guncelle(kamera.position, gecen);
+  gokyuzu.guncelle(kamera.position, gecen); fps.isaret("gokyuzu");
   cimIsigi.guc = gokyuzu.isikGucu();
   islak.guncelle(gecen);
   karOrtusu.guncelle(gecen);
-  birikinti.guncelle(gecen);
+  birikinti.guncelle(gecen); fps.isaret("hava-seviyeleri");
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
   yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   sicrama.guncelle(kamera.position, saat.elapsedTime, gecen); // yagmur.guncelle'den sonra: renk yenilenmiş olmalı
-  kar.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
+  kar.guncelle(kamera.position, saat.elapsedTime, gecen); fps.isaret("yagis"); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   golge.guncelle(kamera, gecen); // gokyuzu.guncelle'den sonra: güneş yönü yenilenmiş olmalı
-  renk.guncelle(gecen); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
+  renk.guncelle(gecen); fps.isaret("golge-renk"); // gokyuzu.guncelle'den sonra: güneş yüksekliği yenilenmiş olmalı
   fps.mantikBitti(); // oyun mantığı bitti, çizim komutları başlıyor
   olusturucu.render(sahne, kamera);
   ao.ciz(); // ana çizimden SONRA: derinlikten ortam gölgesi hesaplanıp ekrana çarpılır
