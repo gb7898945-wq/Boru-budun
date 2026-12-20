@@ -11,10 +11,16 @@
 //   const bolgeler = bolgelerOlustur();
 //   döngüde: bolgeler.guncelle(kamera.position, gecen);
 
+import { dereDeger } from "./dere.js"; // 1.10.2.5: yatağa girince küçük bildirim
+
 const HUCRE = 300;        // bölge boyu (m), merkez haritayla aynı
 const GECIS_PAYI = 10;    // yeni bölgeye geçiş için gereken derinlik (m): sınırda gidip gelince ad titremez
 const KONTROL_ARALIGI = 0.25;  // saniye; her karede değil, dörtte bir saniyede bir bakılır
 const GORUNME_SURESI = 4.5;    // adın ekranda kalma süresi (s)
+const YATAK_GIRIS = 0.5;       // 1.10.2.5: yatak tabanı ağırlığı bunu aşınca yatağa girdi sayılır
+const YATAK_CIKIS = 0.15;      // bunun altına inince çıktı sayılır (sınırda titremesin)
+const YATAK_BEKLEME = 40;      // aynı bildirim en erken bu kadar saniye sonra yeniden çıkar
+const YATAK_SURESI = 3.2;      // bildirimin ekranda kalma süresi (s)
 
 // Deterministik sayı (hücre numarasından)
 const karma = (i, j, k) => {
@@ -109,8 +115,24 @@ function yaziKur() {
   return { kutu, ad };
 }
 
+// Yatak bildirimi: bölge adından küçük, altında, aynı üslupta.
+function yatakYaziKur() {
+  const kutu = document.createElement("div");
+  kutu.style.cssText =
+    "position:fixed;left:0;right:0;top:calc(14% + 4.4em);text-align:center;pointer-events:none;z-index:12;" +
+    "opacity:0;transition:opacity 1s ease;font:600 clamp(11px,2.8vw,15px) Georgia,'Times New Roman',serif;" +
+    "letter-spacing:.18em;text-transform:uppercase;color:#e6d7ae;" +
+    "text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 14px rgba(0,0,0,.55);";
+  kutu.textContent = "Kurumuş dere yatağı";
+  document.body.appendChild(kutu);
+  return kutu;
+}
+
 export function bolgelerOlustur() {
   const yazi = yaziKur();
+  const yatakYazi = yatakYaziKur();
+  const yatakOlcum = { oyuk: 0, agirlik: 0, dis: 0 };
+  let yatakta = false, yatakBekleme = 0, yatakGorunme = 0;
   let simdiki = null;       // şu an içinde bulunulan bölge
   let kontrolSayaci = 0;    // bir sonraki bakışa kalan süre
   let gorunmeSayaci = 0;    // adın ekranda kalmasına kalan süre
@@ -125,6 +147,8 @@ export function bolgelerOlustur() {
     // Şu anki bölgenin adı (mini harita / pusula için)
     get simdiki() { return simdiki; },
     guncelle(konum, gecen) {
+      if (yatakBekleme > 0) yatakBekleme -= gecen;
+      if (yatakGorunme > 0) { yatakGorunme -= gecen; if (yatakGorunme <= 0) yatakYazi.style.opacity = "0"; }
       if (gorunmeSayaci > 0) {
         gorunmeSayaci -= gecen;
         if (gorunmeSayaci <= 0) yazi.kutu.style.opacity = "0";
@@ -132,6 +156,13 @@ export function bolgelerOlustur() {
       kontrolSayaci -= gecen;
       if (kontrolSayaci > 0) return;
       kontrolSayaci = KONTROL_ARALIGI;
+
+      // 1.10.2.5: yatağa giriş (histerezisli); aynı bildirim sık sık tekrarlanmaz
+      dereDeger(konum.x, konum.z, yatakOlcum);
+      if (!yatakta && yatakOlcum.agirlik > YATAK_GIRIS) {
+        yatakta = true;
+        if (yatakBekleme <= 0) { yatakYazi.style.opacity = "1"; yatakGorunme = YATAK_SURESI; yatakBekleme = YATAK_BEKLEME; }
+      } else if (yatakta && yatakOlcum.agirlik < YATAK_CIKIS) yatakta = false;
 
       const aday = bolgeBul(konum.x, konum.z);
       if (!simdiki) { simdiki = aday; duyur(simdiki); return; }       // oyun açılışında bulunulan bölge

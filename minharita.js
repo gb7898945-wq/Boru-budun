@@ -16,6 +16,7 @@
 import * as THREE from "three";
 import { yukseklik, bolgeRengi } from "./harita.js";
 import { bolgeBul, bolgeHucreleri } from "./bolgeler.js";
+import { dereler } from "./dere.js"; // 1.10.2.5: kurumuş dere yatağı izi
 import { yonDerece, renkAl, YON_RENKLERI, ARA_YONLER } from "./pusula.js";
 
 // ---- Ayarlar ----
@@ -94,6 +95,27 @@ function isIlerlet(is, butceMs) {
     is.bitti = true;
   }
   is.ctx.putImageData(veri, 0, 0);   // bitmemiş olsa da o ana kadarki kısım görünür
+  if (is.bitti && !is.dereCizildi) { is.dereCizildi = true; dereIziCiz(is); }
+}
+
+// 1.10.2.5: kurumuş dere yataklarını soluk, başa doğru incelen açık kum rengi bir iz olarak çizer (çizim bitince bir kez).
+// Çizim sırasında harita pikselleri yatakların planını zaten kurmuştur (dere.js plan hücrelerini ilk ihtiyaçta kurar).
+function dereIziCiz(is) {
+  const { ctx, n, kapsam, merkezX, merkezZ } = is, x0 = merkezX - kapsam / 2, z0 = merkezZ - kapsam / 2, k = n / kapsam;
+  const kalin = Math.max(1, 5 * k);
+  ctx.save();
+  ctx.lineCap = "round"; ctx.strokeStyle = "rgba(226,204,150,0.6)";
+  for (const y of dereler()) {
+    const iz = y.yol, adim = 3;   // yol noktaları 3 m arayla; her 4'üncüsü yeter (12 m)
+    for (let i = 0; i + adim < iz.length + adim; i += adim) {
+      const a = iz[i], b = iz[Math.min(i + adim, iz.length - 1)];
+      if (a === b) break;
+      const t = i / (iz.length - 1);
+      ctx.lineWidth = kalin * (1 - 0.6 * t);
+      ctx.beginPath(); ctx.moveTo((a[0] - x0) * k, (a[1] - z0) * k); ctx.lineTo((b[0] - x0) * k, (b[1] - z0) * k); ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 // ---- Yön renkli halka (bir kez çizilir, sonra kopyalanır) ----

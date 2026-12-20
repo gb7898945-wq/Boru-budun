@@ -60,8 +60,13 @@ export function planYuksekligi(x, z) {
 }
 
 // Doğal yükseklik = taban yükseklik - kurumuş dere yatağı oyuğu (dere.js; yatak yoksa 0, değer eskisiyle birebir aynı).
+// 1.10.2.5 (geçit): yatağı kesen yolda oyuk azalır (yol ağırlığı x GECIT_PAYI kadar), yani yol yatağı doldurulmuş bir geçit gibi aşar.
+// Yatak yoksa (oyuk 0) değer eskisiyle birebir aynı; yol ağırlığı yalnız yatağın içinde hesaplanır (ucuz). Yerler planı planYuksekligi'ni kullandığı için döngü olmaz.
+const GECIT_PAYI = 0.85;
 function dogalYukseklik(x, z) {
-  return tabanYukseklik(x, z) - dereOyugu(x, z);
+  const oyuk = dereOyugu(x, z);
+  if (oyuk <= 0) return tabanYukseklik(x, z);
+  return tabanYukseklik(x, z) - oyuk * (1 - GECIT_PAYI * yolAgirligi(x, z));
 }
 
 // Oyunun gördüğü zemin yüksekliği: doğal yükseklik + yapı altlarının düzlenmesi (tesviye.js).
