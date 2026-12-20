@@ -103,11 +103,11 @@ const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
 sahne.add(gokyuzu.mesh);
 
 // Islaklık (1.8.3.3): yağmurda artar, dinince yavaşça kurur; görünümü shader'lar `fog.far` üzerinden okur (islak.js).
-const islak = islakOlustur({ hava, isikGucu: gokyuzu.isikGucu });
+const islak = islakOlustur({ hava, isikGucu: gokyuzu.isikGucu, erime: () => karOrtusu.erimeHizi() }); // kar-7: eriyen kar toprağı ıslatır (karOrtusu aşağıda kurulur; çağrı kareler sırasında yapılır)
 // Kar örtüsü (1.8.4.2): kar yağarken zemin yavaşça beyazlar, dinince çok yavaş erir; görünümü shader'lar `fog.far` üzerinden okur (karortusu.js).
 const karOrtusu = karOrtusuOlustur({ hava, isikGucu: gokyuzu.isikGucu });
 // Su birikintileri (1.8.3.5): uzun yağmurda alçak düz yerlerde dolar, dinince güneşle çekilir (birikinti.js).
-const birikinti = birikintiOlustur({ hava, islak, isikGucu: gokyuzu.isikGucu });
+const birikinti = birikintiOlustur({ hava, islak, isikGucu: gokyuzu.isikGucu, erime: karOrtusu.erimeHizi }); // kar-7: eriyen kar alçak yerde su biriktirir
 
 // Renk ve ton (1.7.3): gün saatine göre pozlama, vinyet, ince film tanesi (renk.js).
 const renk = renkOlustur({ olusturucu, gunesYonu, isikGucu: gokyuzu.isikGucu });
@@ -127,7 +127,7 @@ sahne.add(cim.mesh);
 const kalinti = kalintiOlustur();
 sahne.add(kalinti.mesh);
 
-const yasamIzi = yasamIziOlustur({ islak: islak.seviye, yagmur: hava.yagmur }); // ıslak kül/tezek: yapışır, savrulmaz, yağmurda çöker (1.8.3.3b.4)
+const yasamIzi = yasamIziOlustur({ islak: islak.seviye, yagmur: hava.yagmur, kar: karOrtusu.seviye }); // ıslak kül/tezek: yapışır, savrulmaz, yağmurda çöker (1.8.3.3b.4)
 sahne.add(yasamIzi.mesh);
 
 const tas = tasOlustur();

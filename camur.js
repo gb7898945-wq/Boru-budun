@@ -1,4 +1,4 @@
-// camur.js — ÇAMUR (aşama 1.8.3.4)
+// camur.js — ÇAMUR (aşama 1.8.3.4; kar-7: kar örtüsünün altında görünmez, 1.8.4.5a)
 // Islak zeminde yalnız "killi" yüzeyler çamurlaşır: çıplak toprak, patikalar, oba çevresindeki çiğnenmiş yer ve yapı tabanları.
 // Çayır ve çakıl çamurlaşmaz (kök tutar / su süzülür). Islaklık (islak.js, 0-1) eşiği aşınca çamur belirir, tam ıslakta tam çamur olur.
 //
@@ -60,7 +60,7 @@ export function camurBagla(malzeme) {
         .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\n" + GLSL_RENK)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + GLSL_PURUZ);
   };
-  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-camur2";
+  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-camur3";
   malzeme.needsUpdate = true;
 }
 
@@ -96,6 +96,10 @@ float camurM = 0.0;
     // Kaplama: ince gurultuyle yirtik, yer yer birlesen camur yamalari; cm arttikca yamalar buyuyup birlesir.
     float yama = camKatman(cp * 0.55 + 7.0);
     float kapla = clamp(cm * (0.5 + 1.0 * smoothstep(0.3, 0.7, yama + 0.35 * cm)), 0.0, 1.0);
+    // kar-7 (1.8.4.5a): kar ortusu (karortusu.js karKatsayi) camuru kapatir; kar cekilince alttan camur cikar
+    #if defined(STANDARD) && !defined(KAR_YOK)
+    kapla *= 1.0 - karKatsayi;
+    #endif
     float kenar = kapla * (1.0 - kapla) * 4.0;
     float ince = camKatman(cp * 3.1 - 2.0);
     // Camur: ustundeki islak renkten daha koyu, hafif soguk-gri kahve; yama kenarinda koyu halka, icinde yumusak lekeler.

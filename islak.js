@@ -26,6 +26,8 @@ export const ISLAK_AYAR = {
   kazilmisEnAzOran: 0.85, // kazılmış toprakta ıslak renk, kuru rengin en az bu kadarı kalır (çok koyu humus siyaha çökmesin)
   puruzCarpani: 0.55, // ıslak pürüzlülük = pürüzlülük x bu
   enAzPuruz: 0.2,
+  erimeIslanmaSuresi: 90, // kar-7: kar erirken (erime 1) kuruden erimeTavani'na ıslanma süresi (sn)
+  erimeTavani: 0.85, // eriyen kar toprağı en çok bu ıslaklığa kadar ıslatır (çamur 0,4'te başlar, tam çamur 0,95)
 };
 
 // Islanma cephesi (1.8.3.3b.3): yağmur toprağa derinlemesine işlemez; ıslaklık arttıkça cephe derinleşir (kazma.js okur).
@@ -88,8 +90,9 @@ export function islakKur() {
 `;
 }
 
-// hava: hava.js (yagmur() 0-1), isikGucu: gokyuzu.isikGucu (gece 0, bulutlu günde düşük)
-export function islakOlustur({ hava, isikGucu }) {
+// hava: hava.js (yagmur() 0-1), isikGucu: gokyuzu.isikGucu (gece 0, bulutlu günde düşük),
+// erime (isteğe bağlı, kar-7): karOrtusu.erimeHizi (0-1; kar eriyorken > 0) — eriyen kar toprağı ıslatır
+export function islakOlustur({ hava, isikGucu, erime: erimeHizi }) {
   const a = ISLAK_AYAR;
   const adres = parseFloat(new URLSearchParams(location.search).get("islak"));
   const sabit = Number.isFinite(adres) ? Math.min(1, Math.max(0, adres)) : null;
@@ -102,6 +105,9 @@ export function islakOlustur({ hava, isikGucu }) {
     const yagmur = hava.yagmur();
     if (yagmur > a.yagmurEsigi) {
       seviye = Math.min(1, seviye + (yagmur / a.islanmaSuresi) * dt);
+    } else if (erimeHizi && erimeHizi() > 0) {
+      // kar-7 (1.8.4.5a): eriyen kar toprağı ıslatır (erimeTavani'na kadar); kar bitince normal kuruma başlar
+      if (seviye < a.erimeTavani) seviye = Math.min(a.erimeTavani, seviye + (erimeHizi() / a.erimeIslanmaSuresi) * dt);
     } else {
       seviye = Math.max(0, seviye - (dt / a.kurumaSuresi) * (0.5 + 1.5 * isikGucu()));
     }

@@ -1,4 +1,4 @@
-// birikinti.js — SU BİRİKİNTİLERİ (aşama 1.8.3.5)
+// birikinti.js — SU BİRİKİNTİLERİ (aşama 1.8.3.5; kar-7: karın altında görünmez, eriyen kar da doldurur, 1.8.4.5a)
 // Yağmur yeterince uzun sürüp toprak sırılsıklam olunca zeminin ALÇAK, DÜZ yerlerinde su birikir; yağmur dinince güneşle yavaşça çekilir.
 // Dört parça tek bir sayıdan beslenir: birikinti seviyesi (0 kuru, 1 en çok su).
 //   Nerede? Arazinin çukurluğundan (harita.js `suCukurlugu`: çevresindeki 3,5 m halkanın ortalama yüksekliği - noktanın yüksekliği)
@@ -29,6 +29,8 @@ export const BIRIKINTI_AYAR = {
   esikKuru: 0.17,      // seviye 0'da çukurluk eşiği (m): pratikte su yok
   esikDolu: 0.04,      // seviye 1'de çukurluk eşiği (m)
   halkaSayisi: 0.9,    // yağmur 1'de hücrelerin bu oranında halka açılır
+  erimeDolmaSuresi: 400, // kar erirken (erime 1) boştan erimeTavani'na dolma süresi (sn); yağmurdan yavaş
+  erimeTavani: 0.5,      // erime suyu birikintiyi en çok bu seviyeye kadar doldurur (küçük birikintiler)
 };
 
 // Tüm malzemeler aynı uniform nesnesini paylaşır.
@@ -56,7 +58,7 @@ export function birikintiBagla(malzeme) {
   };
   malzeme.defines = malzeme.defines || {};
   malzeme.defines.KAR_BIRIK = 1;   // kar-3: karortusu.js cukurlugu (vBirik.x) okuyabilsin
-  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-birikinti3";
+  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-birikinti4";
   malzeme.needsUpdate = true;
 }
 
@@ -108,6 +110,13 @@ if (uBirikinti > 0.003) {
   float birSu = 0.0;
   float birKenar = 0.0;
   float birDerinKoyu = 0.0;
+  // kar-7 (1.8.4.5a): kar ortusu (karortusu.js karKatsayi) suyu ve islak halkayi kapatir; kar cekilince su yeniden gorunur
+  float birKarOrt = 0.0;
+  #if defined(STANDARD) && !defined(KAR_YOK)
+  birKarOrt = 1.0 - smoothstep(0.0, 0.6, karKatsayi);
+  #else
+  birKarOrt = 1.0;
+  #endif
   // (a) Arazi birikintisi: alcak ve duz yer (kazilmamis kose)
   if (vBirik.x > 0.0) {
     // Kil payi: camur yatkinligi (vCamur, camur.js) yuksek yerde kolay birikir, cayirda yalniz derin cukurda.
@@ -130,6 +139,9 @@ if (uBirikinti > 0.003) {
     birDerinKoyu = birCuk * clamp((vDerin - birCizgi) / 0.7, 0.0, 1.0);
   }
   #endif
+  birSu *= birKarOrt;
+  birKenar *= birKarOrt;
+  birDerinKoyu *= birKarOrt;
   // Islak halka: suyun hemen disinda toprak daha koyu
   diffuseColor.rgb *= 1.0 - 0.32 * birKenar * (1.0 - birSu);
   if (birSu > 0.002) {
@@ -150,8 +162,9 @@ if (uBirikinti > 0.003) {
 #endif
 `;
 
-// hava: hava.js (yagmur() 0-1), islak: islak.js (seviye() 0-1), isikGucu: gokyuzu.isikGucu (gece 0, bulutlu günde düşük)
-export function birikintiOlustur({ hava, islak, isikGucu }) {
+// hava: hava.js (yagmur() 0-1), islak: islak.js (seviye() 0-1), isikGucu: gokyuzu.isikGucu (gece 0, bulutlu günde düşük),
+// erime (isteğe bağlı, kar-7): karOrtusu.erimeHizi (0-1; kar eriyorken > 0)
+export function birikintiOlustur({ hava, islak, isikGucu, erime: erimeHizi }) {
   const a = BIRIKINTI_AYAR;
   const adres = parseFloat(new URLSearchParams(location.search).get("birikinti"));
   const sabit = Number.isFinite(adres) ? Math.min(1, Math.max(0, adres)) : null;
@@ -166,6 +179,9 @@ export function birikintiOlustur({ hava, islak, isikGucu }) {
     const yagmur = hava.yagmur();
     if (yagmur > a.yagmurEsigi) {
       if (islak.seviye() > a.islakEsigi) seviye = Math.min(1, seviye + (yagmur / a.dolmaSuresi) * dt);
+    } else if (erimeHizi && erimeHizi() > 0.3 && islak.seviye() > a.islakEsigi) {
+      // kar-7: eriyen kar suyu alcak yerlerde birikir (yalniz erimeTavani'na kadar); tavanin ustundeyse yerinde kalir
+      if (seviye < a.erimeTavani) seviye = Math.min(a.erimeTavani, seviye + (erimeHizi() / a.erimeDolmaSuresi) * dt);
     } else {
       seviye = Math.max(0, seviye - (dt / a.cekilmeSuresi) * (0.5 + 1.5 * isikGucu()));
     }

@@ -1,5 +1,6 @@
 // karortusu.js — KAR ÖRTÜSÜ (aşama 1.8.4.2a: zemin, taş, döküntü ve diğer standart malzemeler; ot 1.8.4.2b'de)
 // kar-3: (1) yatay çizgi/şerit sorunu giderildi (sağlam karma + dönük katmanlar); (2) başlangıç yuvarlak tane lekeleri; (3) çukurlar (alçak yer ve kazılmış çukur) önce ve daha çok dolar; kazılmış çukur artık karsız değil.
+// kar-7 (1.8.4.5a): `erimeHizi()` (0-1) eklendi: kar erirken > 0; islak.js (toprak ıslanır) ve birikinti.js (su birikir) okur. Çamur (camur.js) ve su (birikinti.js) `karKatsayi`'yı okuyup kar örtüsünün altında görünmez.
 // kar-6 (1.8.4.4): kazilan yerde (ISLAK_YEREL tanimli malzeme = kazma.js) genel kar yamasi bastirilir (vDerin); yerine cukur duvarinda kazma.js'in kar katmani (kazmaKarK) ve cukur tabaninda kazidan SONRA yagan yeni kar (vKarSev) gelir. Eski "cukur kendiliginden kar ile dolar" (karKazi) kaldirildi.
 // Tek bir sayı vardır: kar örtüsü seviyesi (0 yok, 1 tam kapalı). Kar yağarken yavaşça artar (sağanakta 180 sn'de boştan doluya),
 // yağış dinince çok yavaş erir (900 sn; güneşte ~2 kat hızlı, gecede ~2 kat yavaş; yağmur altında 3 kat hızlı).
@@ -177,18 +178,21 @@ export function karOrtusuOlustur({ hava, isikGucu }) {
   const adres = parseFloat(new URLSearchParams(location.search).get("karortusu"));
   const sabit = Number.isFinite(adres) ? Math.min(1, Math.max(0, adres)) : null;
   let seviye = sabit !== null ? sabit : hava.kar() > 0.5 ? a.baslangic : 0;
+  let erime = 0; // kar-7: kar su an eriyor mu (0-1); islak.js ve birikinti.js okur (eriyen kar toprağı ıslatır, birikinti doldurur)
 
   function guncelle(gecen) {
     if (sabit !== null) return;
     const dt = Math.min(gecen, 0.1);
     const kar = hava.kar();
     if (kar > a.yagisEsigi) {
+      erime = 0;
       seviye = Math.min(1, seviye + (kar / a.dolmaSuresi) * dt);
     } else {
+      erime = seviye > 0.02 ? Math.min(1, 0.4 + 0.6 * isikGucu()) : 0; // güneşli günde daha hızlı erir ve daha çok su verir
       const yagmurHizi = 1 + (a.yagmurCarpani - 1) * Math.min(1, hava.yagmur() * 2);
       seviye = Math.max(0, seviye - (dt / a.erimeSuresi) * (0.5 + 1.5 * isikGucu()) * yagmurHizi);
     }
   }
 
-  return { guncelle, seviye: () => seviye };
+  return { guncelle, seviye: () => seviye, erimeHizi: () => erime };
 }
