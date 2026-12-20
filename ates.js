@@ -9,12 +9,13 @@
 //   - Işık: önceden kurulmuş sabit sayıda nokta ışık (açılışta; ışık sayısı değişince tüm gölgelendiriciler yeniden derlenirdi), titreşen turuncu ışık.
 // Yağmur (1.9.5.1): her ateşin kendi odun ıslaklığı var; yağmurda odun ıslanır, alev ve ışık küçülür, kıvılcım söner, duman artar, ateş çabuk tükenir;
 //   ıslaklık 1'e varınca ateş söner; yağmur dinince alevin ısısıyla kurur. `atesOlustur({ ..., yagmur })` (0-1) ile beslenir.
+// Rüzgâr (1.9.5.2): alev rüzgârla yatar (1.9.2); fırtınada ayrıca alev hamlede çömelip titrer, ışık daha çok titreşir, kıvılcım çok daha uzağa savrulur, rüzgâr ateşi besleyip yanmayı hızlandırır.
 // Ömür: tam alev `yanmaSuresi`, sonra alev `sonmeSuresi` içinde köze iner, köz `kozSuresi` içinde söner (taş, odun ve kül kalır).
 // Kullanım: const ates = atesOlustur({ zemin, degisince, isikGucu }); sahne.add(ates.mesh);
 //           her karede: ates.guncelle(kamera, saniye, gecenSure);  düğme/tuş kendiliğinden bağlanır (ates.yak(kamera) da çağrılabilir).
 
 import * as THREE from "three";
-import { YON, hamle, ruzgarCarpani } from "./ruzgar.js";
+import { YON, hamle, ruzgarCarpani, firtinaSeviye } from "./ruzgar.js";
 import { isikHavuzuOlustur } from "./isikhavuzu.js";
 
 export const ATES_AYAR = {
@@ -38,6 +39,12 @@ export const ATES_AYAR = {
   yagmurAlevKaybi: 0.25, // yağmurun doğrudan alev gücü kaybı
   yagmurHizlanma: 1.2,   // sağanakta yanma süresi (1 + bu) kat hızlı ilerler
   yakmaEsigi: 0.85,      // odun ıslaklığı bunun üstündeyse ateş yakılamaz
+  // Rüzgâr (1.9.5.2)
+  hamleCokme: 0.3,       // fırtınada güçlü hamle alev gücünü bu orana kadar çömeltir
+  titreme: 0.12,         // fırtınada alev gücünün ek hızlı titremesi
+  isikTitreme: 1.8,      // fırtınada ışık titreşim genliği çarpanı (1 + bu x fırtına x hamle)
+  kivilcimRuzgar: 1.6,   // fırtınada kıvılcım savrulması (1 + bu x fırtına x hamle) kat
+  ruzgarHizlanma: 0.6,   // fırtınalı hamlede yanma süresi (1 + bu) kata kadar hızlı ilerler
 };
 
 const ALEV_N = 34, KIVILCIM_N = 14, DUMAN_N = 16;
@@ -59,11 +66,11 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
 
   // ---------- Parçacık havuzları (hepsi gölgelendiricide hesaplanır; CPU yalnız merkez ve güç yazar) ----------
   const ortakUniform = {
-    uZaman: { value: 0 }, uOlcek: { value: 400 }, uRuzgar: { value: new THREE.Vector2() }, uIsik: { value: 1 },
+    uZaman: { value: 0 }, uOlcek: { value: 400 }, uRuzgar: { value: new THREE.Vector2() }, uKRuzgar: { value: new THREE.Vector2() }, uIsik: { value: 1 },
   };
   const ortakVert = `
     attribute vec3 aMerkez; attribute float aTohum; attribute float aGuc;
-    uniform float uZaman; uniform float uOlcek; uniform vec2 uRuzgar;
+    uniform float uZaman; uniform float uOlcek; uniform vec2 uRuzgar; uniform vec2 uKRuzgar;
     varying float vYas; varying float vGuc; varying float vTohum;`;
 
   function havuz(adetBasina, vertGovde, fragGovde, harman, ekstraUniform = {}) {
@@ -119,7 +126,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
       float t = fract(uZaman / omur + aTohum * 5.3);
       float aci = aTohum * 31.0 + uZaman * (1.0 + aTohum);
       vec3 p = aMerkez + vec3(sin(aci) * 0.28 * t, 0.2 + t * (1.5 + aTohum * 1.5) * aGuc, cos(aci * 1.3) * 0.28 * t);
-      p.xz += uRuzgar * t * t * 3.2;
+      p.xz += uKRuzgar * t * t * 3.2;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       vYas = t; vGuc = aGuc; vTohum = aTohum;
       gl_PointSize = max(2.0, uOlcek * 0.035 * (1.0 - t * 0.6) / max(0.2, -mv.z)) * step(0.05, aGuc);
@@ -319,6 +326,11 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     const e = (0.12 + 0.55 * h) * Math.min(2.2, ruzgarCarpani());
     ruzgarVek.set(YON.x * e, YON.y * e);
     ortakUniform.uRuzgar.value.copy(ruzgarVek);
+    // 1.9.5.2: fırtınada hamle; kıvılcım rüzgârı daha güçlü, alev çömelir/titrer, yanma hızlanır
+    const firtinaH = firtinaSeviye() * h;
+    ortakUniform.uKRuzgar.value.copy(ruzgarVek).multiplyScalar(1 + a.kivilcimRuzgar * firtinaH);
+    const firtinaS = firtinaSeviye();
+    const ruzgarYanma = firtinaS * (0.4 + 0.6 * h);
 
     let hepsiBos = true;
     yuvalar.forEach((y, i) => {
@@ -329,12 +341,14 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
       if (yagmurEtki > 0) y.islak = Math.min(1, y.islak + dt * yagmurEtki / a.islanmaSuresi * (1 - a.alevDirenci * y.guc));
       else y.islak = Math.max(0, y.islak - dt / a.kurumaSuresi * (y.durum === "yanar" ? 1 + 1.5 * y.guc : 0.4));
       // Zaman çizelgesi (yağmurda yanma ve köz daha çabuk ilerler)
-      y.yas += dt * (y.durum === "yanar" ? 1 + a.yagmurHizlanma * yagmurEtki : y.durum === "koz" ? 1 + 2 * yagmurEtki : 1);
+      y.yas += dt * (y.durum === "yanar" ? 1 + a.yagmurHizlanma * yagmurEtki + a.ruzgarHizlanma * ruzgarYanma : y.durum === "koz" ? 1 + 2 * yagmurEtki : 1);
       let alevHedef = 0, kozHedef = 0, dumanHedef = 0;
       if (y.durum === "yanar") {
         const yanis = Math.min(1, y.yas / 6);                       // yanma: 6 sn'de tam alev
         const sonu = y.yas > a.yanmaSuresi ? 1 - Math.min(1, (y.yas - a.yanmaSuresi) / a.sonmeSuresi) : 1;
-        alevHedef = yanis * sonu * (1 - a.alevKaybi * adim(0.1, 1, y.islak)) * (1 - a.yagmurAlevKaybi * yagmurEtki);
+        alevHedef = yanis * sonu * (1 - a.alevKaybi * adim(0.1, 1, y.islak)) * (1 - a.yagmurAlevKaybi * yagmurEtki)
+          * (1 - a.hamleCokme * firtinaH * (0.6 + 0.4 * Math.sin(simdi * 7 + y.tohum)))        // hamlede alev çömelir
+          * (1 - a.titreme * firtinaS * (0.5 + 0.5 * Math.sin(simdi * 23 + y.tohum * 3)));     // fırtınada hızlı titreme
         kozHedef = Math.max(0.35 * yanis, 0.35 + 0.65 * alevHedef);
         dumanHedef = 0.45 + 0.4 * alevHedef + 0.6 * adim(0.1, 0.9, y.islak);   // ıslak odun çok tüter
         if (y.islak >= 1) {   // yağmur ateşi söndürdü: alev ~3 sn'de biter, duman patlar
@@ -363,7 +377,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
       yaz(duman, i, y.dumanG * goster);
 
       // Işık: titreyen turuncu; köz zayıf kırmızı ışık verir
-      const pf = pur(simdi, y.tohum);
+      const pf = Math.max(0.3, 1 + (pur(simdi, y.tohum) - 1) * (1 + a.isikTitreme * firtinaH));   // fırtınalı hamlede ışık daha çok titrer
       y.kaynak.konum.set(y.x + Math.sin(simdi * 5 + y.tohum) * 0.03, y.y + 0.55 + 0.1 * y.guc, y.z + Math.cos(simdi * 4.3 + y.tohum) * 0.03);
       y.kaynak.siddet = a.isikGucu * y.guc * pf + a.isikGucu * 0.14 * y.koz * (0.9 + 0.1 * pf);   // uzaklik sonumu ve secim havuzda (isikhavuzu.js)
       y.kaynak.renk.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - y.guc), 0.2 + 0.05 * pf - 0.1 * (1 - y.guc));
