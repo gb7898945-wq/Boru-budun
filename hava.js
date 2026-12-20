@@ -3,14 +3,15 @@
 // 1.8.1 (bulutlu gökyüzü): bulutluluk (0 = bulutsuz, 1 = tam kapalı). 1.8.2 (sis ve pus): pus seviyesi (0 = normal, 1 = yoğun sis).
 // 1.8.3 (yağmur): yağmur şiddeti (0 = yok, 1 = sağanak). 1.8.4 (kar): kar şiddeti (0 = yok, 1 = yoğun kar). Hepsi yumuşakça değişir. Sonraki alt başlıklar (fırtına, zemin etkileri) aynı durum listesine yeni alanlar ekler.
 //
-// Çalışma: varsayılan OTOMATİK. Hava birkaç dakikada bir komşu duruma geçer (açık <-> parçalı <-> bulutlu <-> kapalı <-> yağmurlu <-> sisli),
+// Çalışma: varsayılan OTOMATİK. Hava birkaç dakikada bir komşu duruma geçer (açık <-> parçalı <-> bulutlu <-> kapalı <-> yağmurlu <-> fırtınalı <-> karlı <-> sisli),
 // geçiş ~40 sn sürer, ani sıçrama yoktur. Sol üstteki "Hava" düğmesi (ya da H tuşu) sırayla
-// Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı -> Yağmurlu -> Karlı -> Sisli seçer; elle seçilen durum sabit kalır. Seçim saklanmaz (her açılışta otomatik).
-// Adrese ?hava=acik / parcali / bulutlu / kapali / yagmurlu / karli / sisli eklenirse o durumda sabit açılır (otomatik: ?hava=otomatik).
+// Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı -> Yağmurlu -> Fırtınalı -> Karlı -> Sisli seçer; elle seçilen durum sabit kalır. Seçim saklanmaz (her açılışta otomatik).
+// Adrese ?hava=acik / parcali / bulutlu / kapali / yagmurlu / firtinali / karli / sisli eklenirse o durumda sabit açılır (otomatik: ?hava=otomatik).
 
 // Durumlar: bulut = hedef bulutluluk (0-1); sis = hedef pus seviyesi (0-1; 1.8.2): 0 normal hava, 1 yoğun sis;
 // yagmur = hedef yağmur şiddeti (0-1; 1.8.3): 0 yok, 1 sağanak (yagmur.js okur).
 // kar = hedef kar şiddeti (0-1; 1.8.4): 0 yok, 1 yoğun kar (kar.js okur).
+// firtina = hedef fırtına şiddeti (0-1; 1.8.5): rüzgâr gücü (ruzgar.js `firtinaAyarla`, `ana.js` her karede yazar), gökyüzü koyulaşır. Yazılmamışsa 0.
 // Pus seviyesi küçük sayılarla yetinir: 0,16 bile bulutlu bir günün puslu uzaklığını verir (sis.js'te üstel eğri uygulanır).
 export const HAVA_DURUMLARI = [
   { anahtar: "acik", ad: "Açık", bulut: 0.16, sis: 0, yagmur: 0, kar: 0 },
@@ -18,6 +19,7 @@ export const HAVA_DURUMLARI = [
   { anahtar: "bulutlu", ad: "Bulutlu", bulut: 0.75, sis: 0.09, yagmur: 0, kar: 0 },
   { anahtar: "kapali", ad: "Kapalı", bulut: 1.0, sis: 0.16, yagmur: 0, kar: 0 },
   { anahtar: "yagmurlu", ad: "Yağmurlu", bulut: 1.0, sis: 0.3, yagmur: 1.0, kar: 0 },
+  { anahtar: "firtinali", ad: "Fırtınalı", bulut: 1.0, sis: 0.45, yagmur: 1.0, kar: 0, firtina: 1.0 },
   { anahtar: "karli", ad: "Karlı", bulut: 1.0, sis: 0.22, yagmur: 0, kar: 1.0 },
   { anahtar: "sisli", ad: "Sisli", bulut: 0.9, sis: 1.0, yagmur: 0, kar: 0 },
 ];
@@ -43,6 +45,7 @@ export function havaOlustur() {
   let sis = HAVA_DURUMLARI[dizin].sis;
   let yagmur = HAVA_DURUMLARI[dizin].yagmur;
   let kar = HAVA_DURUMLARI[dizin].kar;
+  let firtina = HAVA_DURUMLARI[dizin].firtina || 0;
   let kalan = a.otomatikEnAz + Math.random() * (a.otomatikEnCok - a.otomatikEnAz);
 
   // ---- Düğme (AO ve Işıma düğmelerinin altında) ----
@@ -55,7 +58,7 @@ export function havaOlustur() {
     dugme.textContent = "Hava: " + (otomatik ? "otomatik · " : "") + HAVA_DURUMLARI[dizin].ad;
   }
   function sonrakiSecim() {
-    // Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı -> Yağmurlu -> Karlı -> Sisli -> Otomatik
+    // Otomatik -> Açık -> Parçalı -> Bulutlu -> Kapalı -> Yağmurlu -> Fırtınalı -> Karlı -> Sisli -> Otomatik
     if (otomatik) { otomatik = false; dizin = 0; }
     else if (dizin < HAVA_DURUMLARI.length - 1) dizin++;
     else { otomatik = true; kalan = a.otomatikEnAz; }
@@ -85,6 +88,7 @@ export function havaOlustur() {
     sis = yaklas(sis, HAVA_DURUMLARI[dizin].sis);
     yagmur = yaklas(yagmur, HAVA_DURUMLARI[dizin].yagmur);
     kar = yaklas(kar, HAVA_DURUMLARI[dizin].kar);
+    firtina = yaklas(firtina, HAVA_DURUMLARI[dizin].firtina || 0);
   }
 
   return {
@@ -93,6 +97,7 @@ export function havaOlustur() {
     sis: () => sis,
     yagmur: () => yagmur,
     kar: () => kar,
+    firtina: () => firtina,
     durumAdi: () => HAVA_DURUMLARI[dizin].ad,
   };
 }

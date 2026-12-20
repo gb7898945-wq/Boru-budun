@@ -16,7 +16,7 @@ import { gokyuzuOlustur } from "./gokyuzu.js";
 import { dokuntuOlustur } from "./dokuntu.js";
 import { ayakIziOlustur } from "./ayakizi.js";
 import { yuzeyOlustur } from "./yuzey.js";
-import { ruzgarOlustur } from "./ruzgar.js";
+import { ruzgarOlustur, firtinaAyarla } from "./ruzgar.js"; // firtinaAyarla: fırtına şiddeti rüzgâr dalgasına yazılır (1.8.5.1)
 import { kalintiOlustur } from "./kalinti.js";
 import { yasamIziOlustur } from "./yasamizi.js";
 import { bolgelerOlustur } from "./bolgeler.js";
@@ -100,6 +100,7 @@ sahne.add(dolguIsik);
 
 // Hava durumu (1.8): bulutluluk, pus, yağmur şiddeti; gökyüzü, ışık, sis ve yağmur okur (hava.js).
 const hava = havaOlustur();
+firtinaAyarla(hava.firtina()); // ?hava=firtinali ile açılışta ilk karede de fırtına geçerli olsun
 const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava });
 sahne.add(gokyuzu.mesh);
 
@@ -233,8 +234,9 @@ function dongu() {
   bolgeler.guncelle(kamera.position, gecen);
   pusula.guncelle(kamera, gecen);
   miniHarita.guncelle(kamera, gecen); fps.isaret("harita-arayuz");
-  ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu()); fps.isaret("ruzgar");
+  ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu(), islak.seviye()); fps.isaret("ruzgar");
   hava.guncelle(gecen); // gokyuzu.guncelle'den ÖNCE: bulutluluk yenilenmiş olmalı
+  firtinaAyarla(hava.firtina()); // 1.8.5.1: rüzgâr (toz, yaprak, çim, yağmur eğimi, kar, kül) bir sonraki karede fırtınaya uyar
   gokyuzu.guncelle(kamera.position, gecen); fps.isaret("gokyuzu");
   cimIsigi.guc = gokyuzu.isikGucu();
   islak.guncelle(gecen);

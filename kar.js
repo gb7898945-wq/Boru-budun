@@ -11,7 +11,7 @@
 //           her karede (gokyuzu.guncelle'den SONRA): kar.guncelle(kamera.position, saniye, gecenSure);
 
 import * as THREE from "three";
-import { YON, hamle } from "./ruzgar.js";
+import { YON, hamle, ruzgarCarpani } from "./ruzgar.js";
 
 // Ayarlar (telefonda denerken buradan oynanır)
 export const KAR_AYAR = {
@@ -153,7 +153,7 @@ export function karOlustur({ olusturucu, kamera, hava, sisRengi, isikGucu }) {
     const dt = Math.min(gecen, 0.1);
 
     // Rüzgâr: hamle güçlendikçe taneler daha çok sürüklenir; geçiş yumuşak
-    const hedef = a.ruzgarEn + (a.ruzgarEnCok - a.ruzgarEn) * hamle(konum.x, konum.z, t);
+    const hedef = (a.ruzgarEn + (a.ruzgarEnCok - a.ruzgarEn) * hamle(konum.x, konum.z, t)) * ruzgarCarpani();
     ruzgarHizi += (hedef - ruzgarHizi) * Math.min(1, dt * 0.8);
     dusme += a.dusmeHizi * dt;
     // Sürüklenme kutu boyuna sarılır (mod() zaten kutu boyunda tekrar eder; sayı büyüyüp hassasiyet kaybetmez)

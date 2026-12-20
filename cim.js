@@ -24,6 +24,8 @@
 
 import * as THREE from "three";
 import { yukseklik, yolDaireleri } from "./harita.js";
+import { firtinaSeviye } from "./ruzgar.js"; // 1.8.5.1: fırtınada çim daha çok yatar
+const RUZGAR_GUC = 0.22, HAMLE_GUC = 0.75; // normal hava değerleri (fırtına 1.8.5.1 bunları çarpar)
 
 // Basit, tekrarlanabilir rastgele sayı üreticisi (her açılışta aynı çim dağılımı).
 function tohumluUretec(tohum) {
@@ -206,10 +208,10 @@ export function cimOlustur({
     uGecirgenlik: { value: 0.5 },
     // Rüzgâr
     uRuzgarYonu: { value: new THREE.Vector2(1, 0.35).normalize() },
-    uRuzgarGuc: { value: 0.22 },
+    uRuzgarGuc: { value: RUZGAR_GUC },
     uRuzgarHiz: { value: 1.3 },
     uRuzgarOlcek: { value: 0.18 },
-    uHamleGuc: { value: 0.75 }, // bozkirda dalga dalga gecen ruzgar hamlesinin yatirma gucu
+    uHamleGuc: { value: HAMLE_GUC }, // bozkirda dalga dalga gecen ruzgar hamlesinin yatirma gucu
     uHamleHiz: { value: 3.2 }, // hamlenin ilerleme hizi (m/sn)
     // Kar (1.8.4.2b): kar orutusu seviyesi (0-1) ve tam karda en kalin kar (m)
     uKar: { value: 0 },
@@ -647,6 +649,8 @@ export function cimOlustur({
         izBirak(sonIz.x, sonIz.y);
       }
       uniformlar.uZaman.value = zaman;
+      uniformlar.uRuzgarGuc.value = RUZGAR_GUC * (1 + 1.3 * firtinaSeviye()); // 1.8.5.1: fırtınada esinti ve hamle çimi daha çok yatırır
+      uniformlar.uHamleGuc.value = HAMLE_GUC * (1 + 0.8 * firtinaSeviye());
       uniformlar.uKar.value = kar; // karortusu.js seviyesi (0-1)
       uniformlar.uKameraXZ.value.set(kameraKonumu.x, kameraKonumu.z);
       uniformlar.uKameraKonum.value.copy(kameraKonumu);

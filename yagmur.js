@@ -12,7 +12,7 @@
 //           her karede (gokyuzu.guncelle'den SONRA): yagmur.guncelle(kamera.position, saniye, gecenSure);
 
 import * as THREE from "three";
-import { YON, hamle } from "./ruzgar.js";
+import { YON, hamle, ruzgarCarpani } from "./ruzgar.js";
 
 // Ayarlar (telefonda denerken buradan oynanır)
 export const YAGMUR_AYAR = {
@@ -160,7 +160,7 @@ export function yagmurOlustur({ olusturucu, kamera, hava, sisRengi, isikGucu }) 
     const dt = Math.min(gecen, 0.1);
 
     // Rüzgâr: hamle güçlendikçe damlalar daha çok yatar; geçiş yumuşak (sıçrama yok)
-    const hedef = a.ruzgarEn + (a.ruzgarEnCok - a.ruzgarEn) * hamle(konum.x, konum.z, t);
+    const hedef = (a.ruzgarEn + (a.ruzgarEnCok - a.ruzgarEn) * hamle(konum.x, konum.z, t)) * ruzgarCarpani(); // 1.8.5.1: fırtınada damlalar çok daha yatık
     ruzgarHizi += (hedef - ruzgarHizi) * Math.min(1, dt * 0.8);
     dusme += a.dusmeHizi * dt;
     // Sürüklenme kutu boyuna sarılır (mod() zaten kutu boyunda tekrar ettiği için görüntü değişmez; sayı büyüyüp hassasiyet kaybetmez)

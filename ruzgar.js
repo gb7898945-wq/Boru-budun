@@ -12,6 +12,13 @@ export const YON = new THREE.Vector2(1, 0.35).normalize(); // cim.js uRuzgarYonu
 const YARICAP = 28;                                 // oyuncunun çevresinde etkin alan (m)
 const YUKARI = new THREE.Vector3(0, 1, 0);
 
+// Fırtına (1.8.5.1): 0 = normal, 1 = tam fırtına. hava.js'ten `firtinaAyarla` ile her karede yazılır; hamle() ve rüzgâr hızı buna bakar,
+// böylece rüzgâra bağlı her şey (toz, yaprak, yağmur eğimi, kar savrulması, kül/tezek, çim) kendiliğinden güçlenir.
+let firtina = 0;
+export function firtinaAyarla(deger) { firtina = Math.min(1, Math.max(0, deger || 0)); }
+export function firtinaSeviye() { return firtina; }
+export function ruzgarCarpani() { return 1 + 1.7 * firtina; }   // esinti ve hamle hızlarına çarpan (fırtınada 2,7 kat)
+
 function adimli(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 // Hamle şiddeti 0..1: rüzgâr yönünde ilerleyen, ona dik uzanan geniş dalgalar (cim.js'teki hamleyle benzer ritim).
@@ -19,7 +26,7 @@ export function hamle(x, z, t) {
   const a = ((x * YON.x + z * YON.y) - t * 3.2) * 0.11;
   const b = (-x * YON.y + z * YON.x) * 0.045;
   const n = 0.5 + 0.25 * Math.sin(a + Math.sin(b * 3 + 1.3) * 1.6) + 0.25 * Math.sin(a * 0.47 + b * 1.9 + 2.0);
-  return adimli(0.38, 0.72, n);
+  return adimli(0.38 - 0.24 * firtina, 0.72 - 0.30 * firtina, n);   // fırtınada eşikler iner: hamle daha sık, daha geniş ve neredeyse sürekli
 }
 
 // Kuru yaprak: sivri uçlu oval, orta damarı çukur, kenarı kalkık (yaklaşık 1 birim boy).
@@ -160,7 +167,8 @@ export function ruzgarOlustur() {
 
   return {
     mesh: grup,
-    guncelle(oyuncu, simdi, gecen, isik = 1) {
+    // islak (isteğe bağlı, 0-1; islak.js seviyesi): ıslak toprak toz kaldırmaz (1.8.5.1: fırtına yağmurla gelir, havada toz bulutu olmasın)
+    guncelle(oyuncu, simdi, gecen, isik = 1, islak = 0) {
       gecen = Math.min(gecen || 0.016, 0.05);
       if (!hazir) {
         for (let i = 0; i < tozSayisi; i++) tozDogur(i, oyuncu, true);
@@ -170,20 +178,21 @@ export function ruzgarOlustur() {
       }
       tozUniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
       tozUniform.uIsik.value = Math.max(0.2, isik);
+      const kuruluk = 1 - adimli(0.08, 0.5, islak);
 
       // Toz: temel esinti + hamlede güçlü sürüklenme, hafif yükselme.
       for (let i = 0; i < tozSayisi; i++) {
         const x = tozKonum[i * 3], z = tozKonum[i * 3 + 2];
         if (Math.hypot(x - oyuncu.x, z - oyuncu.z) > YARICAP) { tozDogur(i, oyuncu, false); continue; }
         const h = hamle(x, z, simdi);
-        const hiz = 0.5 + h * 5.2;
+        const hiz = (0.5 + h * 5.2) * ruzgarCarpani();
         tozKonum[i * 3] += (YON.x * hiz + tozHiz[i * 2]) * gecen;
         tozKonum[i * 3 + 2] += (YON.y * hiz + tozHiz[i * 2 + 1]) * gecen;
         const zemin = yukseklik(x, z) + 0.1;
         tozKonum[i * 3 + 1] += ((h * 0.6 - 0.12) + Math.sin(simdi * 1.3 + i) * 0.15) * gecen;
         if (tozKonum[i * 3 + 1] < zemin) tozKonum[i * 3 + 1] = zemin;
         if (tozKonum[i * 3 + 1] > zemin + 1.8) tozKonum[i * 3 + 1] -= 0.5 * gecen;
-        tozAlfa[i] = tozBolge[i] * (0.12 + 0.7 * h);
+        tozAlfa[i] = tozBolge[i] * (0.12 + 0.7 * h) * kuruluk;
       }
       tozGeo.attributes.position.needsUpdate = true;
       tozGeo.attributes.aAlfa.needsUpdate = true;
@@ -199,7 +208,7 @@ export function ruzgarOlustur() {
         const h = hamle(p.x, p.z, simdi);
         const zemin = yukseklik(p.x, p.z) + 0.03;
         if (y.ucus <= 0) {
-          if (h > 0.7 && Math.random() < gecen * 1.2) {
+          if (h > 0.7 && Math.random() < gecen * 1.2 * (1 + 1.5 * firtina)) {
             y.ucus = 1.2 + Math.random() * 3;
             y.hiz.set(YON.x * 2, 1.4 + Math.random() * 1.6, YON.y * 2);
             y.donusEkseni.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
@@ -207,7 +216,7 @@ export function ruzgarOlustur() {
           }
         } else {
           y.ucus -= gecen;
-          const hedef = 1.5 + h * 7.5;
+          const hedef = (1.5 + h * 7.5) * ruzgarCarpani();
           y.hiz.x += (YON.x * hedef - y.hiz.x) * Math.min(1, gecen * 2.2);
           y.hiz.z += (YON.y * hedef - y.hiz.z) * Math.min(1, gecen * 2.2);
           y.hiz.y -= 5.5 * gecen;

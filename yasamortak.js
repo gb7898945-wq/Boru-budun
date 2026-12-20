@@ -8,7 +8,7 @@
 
 import * as THREE from "three";
 import { yukseklik } from "./harita.js";
-import { hamle, YON } from "./ruzgar.js";
+import { hamle, YON, ruzgarCarpani } from "./ruzgar.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı (kalinti.js ile aynı)
 
@@ -35,7 +35,7 @@ export function duzgun(alt, ust, t) {
 // Rüzgâr: hamle (0-1) ruzgar.js'teki dalgayla birebir aynıdır; hız esinti + hamle.
 export function ruzgarDurumu(x, z, t, hedef) {
   const g = hamle(x, z, t);
-  const hiz = 0.5 + 6.0 * g;
+  const hiz = (0.5 + 6.0 * g) * ruzgarCarpani();   // 1.8.5.1: fırtınada daha hızlı
   hedef.guc = g;
   hedef.hiz = hiz;
   hedef.vx = YON.x * hiz;
