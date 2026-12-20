@@ -31,6 +31,7 @@ import { renkKur, renkOlustur } from "./renk.js";
 import { aoOlustur } from "./ao.js";
 import { bloomOlustur } from "./bloom.js";
 import { havaOlustur } from "./hava.js";
+import { simsekOlustur } from "./simsek.js"; // 1.8.5.2: fırtınada şimşek
 import { yagmurOlustur } from "./yagmur.js";
 import { karOlustur } from "./kar.js";
 import { sicramaOlustur } from "./sicrama.js";
@@ -103,6 +104,8 @@ const hava = havaOlustur();
 firtinaAyarla(hava.firtina()); // ?hava=firtinali ile açılışta ilk karede de fırtına geçerli olsun
 const gokyuzu = gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava });
 sahne.add(gokyuzu.mesh);
+const simsek = simsekOlustur({ kamera, hava, yukseklik }); // 1.8.5.2 (ses kancası `vurdu` 1.8.5.3'te bağlanır)
+sahne.add(simsek.mesh);
 
 // Islaklık (1.8.3.3): yağmurda artar, dinince yavaşça kurur; görünümü shader'lar `fog.far` üzerinden okur (islak.js).
 const islak = islakOlustur({ hava, isikGucu: gokyuzu.isikGucu, erime: () => karOrtusu.erimeHizi() }); // kar-7: eriyen kar toprağı ıslatır (karOrtusu aşağıda kurulur; çağrı kareler sırasında yapılır)
@@ -236,6 +239,7 @@ function dongu() {
   miniHarita.guncelle(kamera, gecen); fps.isaret("harita-arayuz");
   ruzgar.guncelle(kamera.position, saat.elapsedTime, gecen, gokyuzu.isikGucu(), islak.seviye()); fps.isaret("ruzgar");
   hava.guncelle(gecen); // gokyuzu.guncelle'den ÖNCE: bulutluluk yenilenmiş olmalı
+  simsek.guncelle(kamera.position, gecen); gokyuzu.parlat(simsek.parlama(), simsek.yon()); // 1.8.5.2: gokyuzu.guncelle'den ÖNCE
   firtinaAyarla(hava.firtina()); // 1.8.5.1: rüzgâr (toz, yaprak, çim, yağmur eğimi, kar, kül) bir sonraki karede fırtınaya uyar
   gokyuzu.guncelle(kamera.position, gecen); fps.isaret("gokyuzu");
   cimIsigi.guc = gokyuzu.isikGucu();

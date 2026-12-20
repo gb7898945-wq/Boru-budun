@@ -25,12 +25,15 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
   const isikYonu = new THREE.Vector3();
   const bulutIsik = new THREE.Color(), bulutGolge = new THREE.Color();
   let bulutZamani = 0;
+  let parlama = 0;                          // 1.8.5.2: şimşek parlaması 0-1 (simsek.js `parlat` ile her karede yazar)
+  const parlamaYonu = new THREE.Vector3(0, 0.3, -1);
   const u = {
     uTepe: { value: tepe }, uUfuk: { value: ufuk },
     uDisk: { value: new THREE.Color() }, uYon: { value: isikYonu }, uYildiz: { value: 0 }, uSis: { value: sisGoruntu },
     // Bulutlar (1.8.1): kaplama 0-1, rüzgârla kayma zamanı, aydınlık ve gölge tarafı rengi
     uSisHava: { value: 0 }, // hava pusu seviyesi 0-1 (1.8.2): ufuk bandı yoğun sisle sis rengine karışır, güneş parlaması söner
     uBulut: { value: 0 }, uZaman: { value: 0 }, uBulutIsik: { value: bulutIsik }, uBulutGolge: { value: bulutGolge },
+    uParlama: { value: 0 }, uParlamaYonu: { value: parlamaYonu }, // şimşek: bulutlar çakan yönde ve genelde aydınlanır
   };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(500, 32, 16),
@@ -44,7 +47,8 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
         }`,
       fragmentShader: `
         uniform vec3 uTepe, uUfuk, uDisk, uYon, uSis, uBulutIsik, uBulutGolge;
-        uniform float uYildiz, uBulut, uZaman, uSisHava;
+        uniform float uYildiz, uBulut, uZaman, uSisHava, uParlama;
+        uniform vec3 uParlamaYonu;
         varying vec3 vYon;
         ${SIS_ISLEVI}
         float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -86,7 +90,10 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
             vec3 aydinlik = uBulutIsik * (1.0 + 0.7 * pow(a, 8.0) * (1.0 - kalin));
             bulutRenk = mix(aydinlik, uBulutGolge, clamp(golge * 0.7 + kalin * 0.7, 0.0, 1.0));
           }
+          // Şimşek (1.8.5.2): bulutlar çakan yönde güçlü, her yerde hafif aydınlanır
+          bulutRenk += vec3(0.62, 0.7, 1.0) * uParlama * (0.55 + 1.5 * pow(max(dot(d, normalize(uParlamaYonu)), 0.0), 3.0));
           renk = mix(renk, bulutRenk, bulutAlfa);
+          renk += vec3(0.35, 0.42, 0.7) * uParlama * (0.2 + 0.8 * pow(max(dot(d, normalize(uParlamaYonu)), 0.0), 6.0)) * (1.0 - bulutAlfa);
           // Gunes diski ve hale bulutun arkasinda kalir; kapali havada hale sonuk
           renk += uDisk * (smoothstep(0.9994, 0.9997, a) * 3.0 * (1.0 - bulutAlfa * 0.97) + pow(a, 64.0) * 0.25 * (1.0 - 0.8 * uBulut));
           vec3 h = floor(d * 220.0);
@@ -145,6 +152,11 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     const aydinlik = 0.02 + 1.1 * THREE.MathUtils.smoothstep(gunes.intensity, 0.2, 1.5);
     bulutIsik.copy(gunes.color).multiplyScalar(aydinlik);
     griye(bulutIsik, 0.45 * kapali, 0.95 - 0.3 * yagmur - 0.2 * firtina - 0.1 * kar);
+    if (parlama > 0.001) { // 1.8.5.2: şimşekte gök, ufuk ve bulut aydınlığı mavi-beyaza kayar (sis rengi de ufuktan türediği için sis de parlar)
+      tepe.lerp(gecici.setRGB(0.45, 0.52, 0.9), Math.min(1, parlama * 0.7));
+      ufuk.lerp(gecici.setRGB(0.75, 0.8, 1.0), Math.min(1, parlama * 0.8));
+      bulutIsik.lerp(gecici.setRGB(1.3, 1.4, 1.9), Math.min(1, parlama * 0.8));
+    }
     bulutGolge.copy(bulutIsik).multiplyScalar(0.3).add(gecici.copy(tepe).multiplyScalar(0.5));
     bulutZamani += Math.min(gecen, 0.1) * (1 + 1.6 * firtina);
     u.uBulut.value = bulutluluk; u.uZaman.value = bulutZamani;
@@ -172,10 +184,17 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     isikYonu.copy(gunesYonu);
     u.uDisk.value.copy(gunes.color).multiplyScalar(gunduz ? 1 : 0.6);
     u.uYildiz.value = THREE.MathUtils.clamp((0.6 - gunes.intensity) * 3, 0, 1) * (gunduz ? 0 : 1);
+    // Şimşek ışığı (1.8.5.2): tüm sahne bir an aydınlanır; doğuş/batış ve gece kısmasından SONRA eklenir, yıldızlar bundan etkilenmesin diye yıldız hesabından da sonra
+    gunes.intensity += 3.2 * parlama;
+    dolguIsik.intensity += 1.3 * parlama;
+    u.uParlama.value = parlama;
     mesh.position.copy(konum);
     dugme.textContent = "🕒 " + String(Math.floor(saat)).padStart(2, "0") + ":" +
       String(Math.floor((saat % 1) * 60)).padStart(2, "0");
   }
 
-  return { mesh, guncelle, isikGucu: () => (saat >= 5.5 && saat < 19.5 ? Math.min(1, gunes.intensity / 2) : 0) };
+  // simsek.js her karede, guncelle'den ÖNCE çağırır: deger 0-1, yon çakan yönün birim vektörü
+  function parlat(deger, yon) { parlama = deger; if (yon) parlamaYonu.copy(yon); }
+
+  return { mesh, guncelle, parlat, isikGucu: () => (saat >= 5.5 && saat < 19.5 ? Math.min(1, gunes.intensity / 2) : 0) };
 }
