@@ -173,7 +173,7 @@ const ates = atesOlustur({
 sahne.add(ates.mesh);
 
 // Meşale (1.9.3): Meşale düğmesi / R tuşu; elde yanar, yürürken sallanır. Işığı açılışta kurulur (ışık sayısı sonradan değişmez).
-const mesale = mesaleOlustur({ kamera, isikGucu: gokyuzu.isikGucu, isikHavuzu });
+const mesale = mesaleOlustur({ kamera, isikGucu: gokyuzu.isikGucu, isikHavuzu, yagmur: hava.yagmur, kar: hava.kar }); // 1.9.5.4: yağmur/kar meşalenin başını ıslatır, fırtına alevi çömeltir
 sahne.add(mesale.mesh);
 
 const kazma = kazmaOlustur({

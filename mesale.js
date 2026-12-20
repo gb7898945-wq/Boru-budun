@@ -10,10 +10,13 @@
 //   - Duruş: kameranin sag-alt onunda; yururken hafif sallanir (adim hizina gore), donerken kamerayi geriden izler (eylemsizlik).
 // Kullanim: const mesale = mesaleOlustur({ kamera, isikGucu }); sahne.add(mesale.mesh);
 //           her karede: mesale.guncelle(kamera, saniye, gecenSure);  dugme/tus kendiliginden baglanir.
+// Hava (1.9.5.4): yagmur ve kar meshalenin keçe basini isitir (yag emdirilmis keçe suyu gec alir): alev kuculur, kivilcim azalir, duman artar,
+//           baş kararip parlar; islaklik 1'e varinca mesale soner. Firtinada alev comelir ve titrer, isik titresimi ve kivilcim savrulmasi artar.
+//           Yagmur/kar dininca elde yanan mesale kurur. Sondurup yeniden alinan mesale kuru baslar. Ruzgar mesaleyi sondurmez.
 // Not: ao.js derinlik gecisinde mesale.mesh gizlenmelidir (kameraya cok yakin, AO'yu bozar): aoOlustur({ gizle }) listesine eklenir.
 
 import * as THREE from "three";
-import { YON, hamle, ruzgarCarpani } from "./ruzgar.js";
+import { YON, hamle, ruzgarCarpani, firtinaSeviye } from "./ruzgar.js";
 import { isikHavuzuOlustur } from "./isikhavuzu.js";
 
 export const MESALE_AYAR = {
@@ -29,9 +32,23 @@ export const MESALE_AYAR = {
   dumanSuresi: 3.0,              // sonunce duman patlamasi (sn)
   tepkiHizi: 14,                 // donerken mesalenin kamerayi izleme hizi (buyuk = siki)
   sallanma: 1.0,                 // yururken sallanma carpani (0 = sabit)
+  // Hava (1.9.5.4)
+  yagmurEsigi: 0.15,             // bu yagmur siddetinin altinda keçe islanmaz
+  islanmaSuresi: 80,             // tam saganakta basin islanip 1'e varma suresi (sn; alev direnci uzatir)
+  alevDirenci: 0.35,             // tam alev islanmayi bu oranda yavaslatir
+  kurumaSuresi: 150,             // yagmur/kar yokken yanan mesalenin kuruma suresi (sn, alev gucune gore 2,5 kata kadar hizlanir)
+  alevKaybi: 0.55,               // bas tam islakken alev gucu kaybi
+  yagmurAlevKaybi: 0.2,          // yagmurun dogrudan alev gucu kaybi
+  karIslatma: 0.35,              // kar yagisi, ayni siddette yagmura gore bu kadar islatir (kar yavas erir)
+  karAlevKaybi: 0.12,            // kar yagisinin dogrudan alev gucu kaybi
+  hamleCokme: 0.22,              // firtinada guclu hamle alev gucunu bu orana kadar comeltir (ates.js'ten kucuk: alev zaten kucuk)
+  titreme: 0.1,                  // firtinada alev gucunun ek hizli titremesi
+  isikTitreme: 1.4,              // firtinada isik titresim genligi carpani (1 + bu x firtina x hamle)
+  kivilcimRuzgar: 1.4,           // firtinada kivilcim savrulmasi (1 + bu x firtina x hamle) kat
 };
 
 const ALEV_N = 22, KIVILCIM_N = 8, DUMAN_N = 8;
+const adim = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const pur = (t, s) => 0.78 + 0.14 * Math.sin(t * 13 + s) + 0.08 * Math.sin(t * 29 + s * 2.3) + 0.06 * Math.sin(t * 47.3 + s * 5.1);
 
 // Kucuk Canvas dokusu: yatay/dikey damarli, benekli yuzey
@@ -56,7 +73,7 @@ function dokuYap(w, h, taban, damar, benek, damarYonu) {
   return t;
 }
 
-export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null }) {
+export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null, yagmur = () => 0, kar = () => 0 }) {
   const a = MESALE_AYAR;
   const grup = new THREE.Group();        // sahneye eklenen: sap + parcaciklar + isik
   grup.userData.tip = "mesale";
@@ -152,10 +169,11 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null })
   const uniform = {
     uZaman: { value: 0 }, uOlcek: { value: 400 }, uRuzgar: { value: new THREE.Vector2() }, uHiz: { value: new THREE.Vector2() },
     uMerkez: { value: new THREE.Vector3() }, uGuc: { value: 0 }, uDuman: { value: 0 }, uIsik: { value: 1 },
+    uKRuzgar: { value: new THREE.Vector2() }, uKiv: { value: 1 },   // 1.9.5.4: kivilcim ruzgari (firtinada daha cok savrulur) ve kivilcim gucu (islakta azalir)
   };
   const vertOrtak = `
     attribute float aTohum;
-    uniform float uZaman; uniform float uOlcek; uniform vec2 uRuzgar; uniform vec2 uHiz; uniform vec3 uMerkez; uniform float uGuc; uniform float uDuman;
+    uniform float uZaman; uniform float uOlcek; uniform vec2 uRuzgar; uniform vec2 uHiz; uniform vec2 uKRuzgar; uniform vec3 uMerkez; uniform float uGuc; uniform float uDuman;
     varying float vYas; varying float vTohum;`;
   function havuz(adet, vert, frag, harman) {
     const g = new THREE.BufferGeometry();
@@ -211,16 +229,17 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null })
       float t = fract(uZaman / omur + aTohum * 5.3);
       float aci = aTohum * 31.0 + uZaman * (1.0 + aTohum);
       vec3 p = uMerkez + vec3(sin(aci) * 0.09 * t, 0.06 + t * (0.5 + aTohum * 0.5) * uGuc, cos(aci * 1.3) * 0.09 * t);
-      p.xz += uRuzgar * t * t * 1.6 - uHiz * 0.05 * t;
+      p.xz += uKRuzgar * t * t * 1.6 - uHiz * 0.05 * t;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       vYas = t; vTohum = aTohum;
       gl_PointSize = max(2.0, uOlcek * 0.012 * (1.0 - t * 0.6) / max(0.15, -mv.z)) * step(0.35, uGuc);
       gl_Position = projectionMatrix * mv;
     }`, `
+    uniform float uKiv;
     varying float vYas; varying float vTohum;
     void main() {
       vec2 p = (gl_PointCoord - 0.5) * 2.0;
-      float al = smoothstep(1.0, 0.0, length(p));
+      float al = smoothstep(1.0, 0.0, length(p)) * uKiv;
       float parilti = 0.55 + 0.45 * sin(vYas * 40.0 + vTohum * 90.0);
       al *= (1.0 - vYas) * smoothstep(0.0, 0.05, vYas) * parilti;
       gl_FragColor = vec4(vec3(4.0, 1.9, 0.5), al);
@@ -278,6 +297,8 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null })
 
   // ---------- Durum ----------
   let elde = false;          // mesale elde ve yaniyor
+  let islak = 0;             // 1.9.5.4: bas islakligi 0-1 (yagmur/kar islatir, ates kurutur)
+  let gorunumIslak = -1;     // malzemelere son uygulanan islaklik (yalniz degisince guncellenir)
   let guc = 0;               // alev gucu 0-1 (yumusak)
   let cikis = 0;             // 0 = asagida, 1 = yerinde
   let dumanBonus = 0;        // sondurulunce 1'den 0'a
@@ -296,13 +317,16 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null })
 
   function tikla() {
     if (!elde) {
-      elde = true; sonduruldu = -1; dumanBonus = 0; cikis = 0;
+      elde = true; sonduruldu = -1; dumanBonus = 0; cikis = 0; islak = 0;   // yeni alinan mesale kuru baslar
       tutamak.visible = true; ilkKare = true;
       bildir("Meşale yakıldı.");
     } else {
-      elde = false; sonduruldu = sayac; dumanBonus = 1;
-      bildir("Meşale söndürüldü.");
+      sondur("Meşale söndürüldü.");
     }
+  }
+  function sondur(mesaj) {
+    elde = false; sonduruldu = sayac; dumanBonus = 1;
+    bildir(mesaj);
   }
 
   function dugmeYap(yazi, sag, alt, boy, f) {
@@ -324,6 +348,15 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null })
     const dt = Math.min(gecen || 0.016, 0.1);
     sayac += dt;
     if (ozelHavuz) ozelHavuz.guncelle(kam.position, dt);   // yalniz kendi havuzunu kuran kullanimda; ana.js ortak havuzu kendisi gunceller
+    // 1.9.5.4: yagmur/kar basi islatir (yalniz elde yanarken); ates kurutur; islaklik 1'e varinca mesale soner
+    const yagmurEtki = adim(a.yagmurEsigi, 0.8, Math.min(1, Math.max(0, yagmur())));
+    const karEtki = adim(a.yagmurEsigi, 0.8, Math.min(1, Math.max(0, kar())));
+    if (elde) {
+      const nem = yagmurEtki + a.karIslatma * karEtki;
+      if (nem > 0) islak = Math.min(1, islak + dt * nem / a.islanmaSuresi * (1 - a.alevDirenci * guc));
+      else islak = Math.max(0, islak - dt / a.kurumaSuresi * (1 + 1.5 * guc));
+      if (islak >= 1) sondur(yagmurEtki > 0 ? "Yağmur meşaleyi söndürdü." : "Kar meşaleyi söndürdü.");
+    }
     const sonuyor = !elde && sonduruldu >= 0;
     if (!elde && !sonuyor && guc <= 0.001 && dumanBonus <= 0.001) {
       if (tutamak.visible || alev.visible) { tutamak.visible = false; alev.visible = kivilcim.visible = duman.visible = false; }
@@ -382,28 +415,43 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null })
 
     // Ruzgar (ates.js ile ayni yontem)
     const h = hamle(kam.position.x, kam.position.z, simdi);
+    const firtinaS = firtinaSeviye(), firtinaH = firtinaS * h;
+    // 1.9.5.4: hava alev carpani (kuru ve sakin havada tam 1): islak bas, yagmur, kar, firtinada hamle comelmesi ve hizli titreme
+    const alevK = (1 - a.alevKaybi * adim(0.1, 1, islak)) * (1 - a.yagmurAlevKaybi * yagmurEtki) * (1 - a.karAlevKaybi * karEtki)
+      * (1 - a.hamleCokme * firtinaH * (0.6 + 0.4 * Math.sin(simdi * 7 + tohum)))
+      * (1 - a.titreme * firtinaS * (0.5 + 0.5 * Math.sin(simdi * 23 + tohum * 3)));
     const e = (0.12 + 0.55 * h) * Math.min(2.2, ruzgarCarpani());
     uniform.uRuzgar.value.set(YON.x * e * 0.5, YON.y * e * 0.5);   // mesale alevi kucuk: ruzgar etkisi yariya iner
+    uniform.uKRuzgar.value.copy(uniform.uRuzgar.value).multiplyScalar(1 + a.kivilcimRuzgar * firtinaH);
     uniform.uHiz.value.set(ucHizi.x, ucHizi.z);
     uniform.uZaman.value = simdi;
     uniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
     uniform.uIsik.value = Math.max(0, isikGucu());
     uniform.uMerkez.value.copy(uc);
-    uniform.uGuc.value = guc;
-    const dumanHedef = (0.22 * guc + 0.9 * dumanBonus);
+    const gucH = guc * alevK;
+    uniform.uGuc.value = gucH;
+    uniform.uKiv.value = (1 - 0.85 * yagmurEtki) * (1 - 0.5 * karEtki) * (1 - 0.7 * adim(0.1, 0.9, islak));
+    const dumanHedef = (0.22 * guc + 0.9 * dumanBonus + 0.5 * adim(0.1, 0.9, islak) * guc);   // islak keçe cok tuter
     uniform.uDuman.value = dumanHedef;
-    alev.visible = guc > 0.01;
-    kivilcim.visible = guc > 0.35;
+    alev.visible = gucH > 0.01;
+    kivilcim.visible = gucH > 0.35 && uniform.uKiv.value > 0.05;
     duman.visible = dumanHedef > 0.02;
 
     // Isik: ucun biraz ustunde, titrer
-    const pf = pur(simdi, tohum);
+    const pf = Math.max(0.3, 1 + (pur(simdi, tohum) - 1) * (1 + a.isikTitreme * firtinaH));   // firtinali hamlede isik daha cok titrer (sakinde eskisiyle ayni)
     kaynak.konum.set(uc.x, uc.y + a.isikYukseklik, uc.z);
-    kaynak.siddet = a.isikGucu * guc * pf;
-    kaynak.renk.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - guc), 0.2 + 0.05 * pf - 0.1 * (1 - guc));
+    kaynak.siddet = a.isikGucu * gucH * pf;
+    kaynak.renk.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - gucH), 0.2 + 0.05 * pf - 0.1 * (1 - gucH));
+
+    // Islak gorunum: keçe kararir ve yagli/islak parlar, sap hafif kararir (yalniz islaklik degisince)
+    if (Math.abs(islak - gorunumIslak) > 0.01) {
+      gorunumIslak = islak;
+      basMalzeme.color.setScalar(1 - 0.38 * islak); basMalzeme.roughness = 0.9 - 0.38 * islak;
+      sapMalzeme.color.setScalar(1 - 0.2 * islak); sapMalzeme.roughness = 0.95 - 0.3 * islak;
+    }
 
     // Bas ici korlu: alevle kizarir
-    const kz = guc * (0.5 + 0.25 * pf);
+    const kz = gucH * (0.5 + 0.25 * pf);
     basMalzeme.emissive.setRGB(kz * 0.05, kz * 0.01, 0);   // yalniz ust (komurlesmis) kisim kizarmis gibi: keçe fazla parlamaz
   }
 
