@@ -178,7 +178,12 @@ ${kosul}
 		mat2 karD2 = mat2(0.36, 0.93, -0.93, 0.36);
 		mat2 karD3 = mat2(-0.6, -0.8, 0.8, -0.6);
 		float karGur = 0.45 * karGurultu(karD1 * karKonum.xz * 0.35) + 0.30 * karGurultu(karD2 * karKonum.xz * 1.7 + 3.0)
-			+ (0.15 + 0.10 * karIncelik) * karGurultu(karD3 * karKonum.xz * 7.0 - 9.0) + 0.10 * karIncelik * karGurultu(karD1 * karKonum.xz * 23.0 + 5.0);
+			+ (0.15 + 0.10 * karIncelik) * karGurultu(karD3 * karKonum.xz * 7.0 - 9.0);
+		// Performans (fps-6): bu terimin agirligi karIncelik ile carpilir; 36 m'den uzakta katkisi zaten 0,
+		// o yuzden gurultu COZELEMESI de uzakta atlanir (sonuc matematiksel olarak birebir ayni, gorsel fark yok).
+		if (karIncelik > 0.001) {
+			karGur += 0.10 * karIncelik * karGurultu(karD1 * karKonum.xz * 23.0 + 5.0);
+		}
 		float karTutma = smoothstep(0.35, 0.85, karYuz);
 		// 1.9.5.3: atesin erittigi zemin (karEriyik: 1 = tamamen acik) ve erime kenarinda islak/sulu kar halkasi (karKenar)
 		float karEriyik = 0.0, karKenar = 0.0;
@@ -202,8 +207,13 @@ ${kosul}
 		float karYama = smoothstep(0.13, 0.21, karDerin);
 		// Baslangic: yagan tanelerin yuvarlak kucuk lekeleri (7 cm ve 18 cm), seviye ve cukurlukla artar; uzakta ortalama kapsama
 		float karYog = clamp((karSeviye * 2.6 + max(karCukur, 0.0) * 0.12) * (0.35 + 0.65 * karTutma), 0.0, 1.0);
-		float karLeke = max(karTane(karD1 * karKonum.xz * 14.0, karYog), 0.8 * karTane(karD3 * karKonum.xz * 5.5 + 7.0, karYog));
-		karLeke = mix(karYog * 0.30, karLeke, karIncelik);
+		// Performans (fps-6): karIncelik=0 oldugunda mix() zaten karYog*0.30'a esitleniyordu, karTane()
+		// cagrilari (2 x ~4 hash) bosa hesaplaniyordu. Uzakta (36 m+) atlanir, sonuc matematiksel olarak ayni.
+		float karLeke = karYog * 0.30;
+		if (karIncelik > 0.001) {
+			float karLekeYakin = max(karTane(karD1 * karKonum.xz * 14.0, karYog), 0.8 * karTane(karD3 * karKonum.xz * 5.5 + 7.0, karYog));
+			karLeke = mix(karYog * 0.30, karLekeYakin, karIncelik);
+		}
 		karKatsayi = max(karYama, karLeke) * smoothstep(0.1, 0.4, karYuz) * (1.0 - karKazmaMaske) * (1.0 - karEriyik);
 		#ifdef ISLAK_YEREL
 		// kar-6: kazilmis cukurun tabanina, kazidan sonra yagan yeni kar (kalinlik m); yalniz yukari bakan yuzeyde
