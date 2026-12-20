@@ -129,6 +129,9 @@ function yatakKur(su, tohum, sapma, enAz) {
     dilimler.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, dx: sx / len, dz: sz / len, len, ilen2: 1 / (len * len), s0: i * ADIM, kv: kivrim[i], y: yatak });
   }
   yatak.dilimler = dilimler;
+  let kx0 = Infinity, kz0 = Infinity, kx1 = -Infinity, kz1 = -Infinity;
+  for (const p of iz) { kx0 = Math.min(kx0, p.x); kx1 = Math.max(kx1, p.x); kz0 = Math.min(kz0, p.z); kz1 = Math.max(kz1, p.z); }
+  yatak.kutu = { x0: kx0 - 12, z0: kz0 - 12, x1: kx1 + 12, z1: kz1 + 12 };   // ETKI payi ile
   return yatak;
 }
 
@@ -252,6 +255,32 @@ export function dereDeger(x, z, hedef) {
   hedef.agirlik = profil * koruma * duzgun(0, 0.25 * y.derinlik, derinlik);
   hedef.dis = profil > 0 ? Math.max(0, dis) : 0;
   return hedef;
+}
+
+// Verilen kare pencereden (x0, z0, boy) geçen yatak tabanı boyunca daireler: çim yatak tabanında ve alt yamaçta kalkar (harita.js yolDaireleri okur).
+export function dereDaireleri(x0, z0, boy) {
+  hazirla(x0 + boy / 2, z0 + boy / 2);
+  const daireler = [];
+  for (const y of tumYataklar) {
+    const k = y.kutu;
+    if (k.x1 < x0 || k.x0 > x0 + boy || k.z1 < z0 || k.z0 > z0 + boy) continue;
+    for (const d of y.dilimler) {
+      const kalan = y.L - (d.s0 + 0.5 * d.len);
+      const olcek = duzgun(0.04 * y.L, 0.3 * y.L, kalan);               // baş yakınında yatak sığ: çim geri gelir
+      if (olcek <= 0.05) continue;
+      const s = d.s0 + 0.5 * d.len;
+      const genislik = y.genAgiz + (y.genBas - y.genAgiz) * (s / y.L);
+      const yaricap = Math.max(1.0, genislik * 0.62 * olcek);
+      for (let t = 0; t < d.len; t += 1.5) {
+        const x = d.ax + d.dx * t, z = d.az + d.dz * t;
+        if (x < x0 - 4 || x > x0 + boy + 4 || z < z0 - 4 || z > z0 + boy + 4) continue;
+        const o = Math.sqrt(x * x + z * z);
+        if (o < OBA_KORUMA_SON) continue;
+        daireler.push({ x, z, yaricap });
+      }
+    }
+  }
+  return daireler;
 }
 
 export function dereOyugu(x, z) {

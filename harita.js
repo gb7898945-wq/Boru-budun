@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { yolAgirligi as planYolAgirligi, yolDaireleri as planYolDaireleri } from "./patika.js";
 import { yasamAgirligi, yasamDaireleri } from "./yasam.js";
 import { tesviyeYukseklik, tesviyeAgirligi, tesviyeAltToprak, tesviyeDaireleri } from "./tesviye.js";
-import { dereOyugu } from "./dere.js"; // 1.10.2.1: kurumuş dere yatağı oyuğu
+import { dereOyugu, dereDeger, dereDaireleri } from "./dere.js"; // 1.10.2.1: kurumuş dere yatağı oyuğu; 1.10.2.2: yatak zemini (kum/çakıl) ve çimsiz taban
 
 function tohumluRastgele(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -85,11 +85,13 @@ const RENK_CIPLAK = renkOlustur(124, 94, 64);
 const RENK_CAKIL = renkOlustur(136, 130, 120);
 const RENK_CIGNENMIS = renkOlustur(112, 92, 62); // oba çevresinde ezilmiş, sertleşmiş, tezekli toprak (1.6.7)
 const RENK_TESVIYE = renkOlustur(126, 100, 70);  // yapı altında düzlenmiş, çimi kaldırılmış, sıkışmış çıplak toprak (1.6.8)
+const RENK_KUM = renkOlustur(190, 164, 118);     // kurumuş dere yatağı tabanında açık, ince kum (1.10.2.2)
 const RENK_ALT_TOPRAK = renkOlustur(176, 146, 104); // yapı tabanının kazı duvarında açığa çıkan açık alt toprak (1.6.8)
 // Zemin dokusu nötr (ortalama ~0.69 doğrusal parlaklık) olduğu için köşe rengi bununla bölünür.
 const DOKU_DUZELTME = 1 / 0.69;
 
-const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0 };
+const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0, kum: 0 };
+const dereGecici = { oyuk: 0, agirlik: 0, dis: 0 };
 
 // ---- Patikalar: obada kesişen iki eski ana yol + 1.6.6'da plana (su/otlak/uzak yerler) bağlanan yeni ağ ----
 const RENK_YOL = renkOlustur(146, 116, 80);
@@ -129,7 +131,7 @@ export function yolDaireleri(x0, z0, boy) {
     daireler.push({ x: x0 + t, z: kivrim1(x0 + t), yaricap: 1.3 });
     daireler.push({ x: kivrim2(z0 + t), z: z0 + t, yaricap: 1.3 });
   }
-  return [...daireler, ...planYolDaireleri(x0, z0, boy), ...yasamDaireleri(x0, z0, boy), ...tesviyeDaireleri(x0, z0, boy)];
+  return [...daireler, ...planYolDaireleri(x0, z0, boy), ...yasamDaireleri(x0, z0, boy), ...tesviyeDaireleri(x0, z0, boy), ...dereDaireleri(x0, z0, boy)];
 }
 
 // (x,z) için kuru bozkır / çıplak toprak / çakıl ağırlıkları (0-1). Kalan yer çayırdır.
@@ -142,6 +144,19 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
   hedef.kuru = duzgun(0.44, 0.57, 1 - kurakGurultu) * (1 - 0.85 * obaYakini);
   hedef.ciplak = duzgun(0.55, 0.67, toprakGurultu) * (1 - 0.9 * obaYakini);
   hedef.cakil = duzgun(0.56, 0.68, cakilGurultu) * (1 - 0.9 * obaYakini);
+  hedef.kum = 0;
+  // Kurumuş dere yatağı (1.10.2.2): tabanda ince kum, dış kıvrımda ve lekeler halinde çakıl; açılmış yamaçta çıplak toprak.
+  const d = dereDeger(x, z, dereGecici);
+  if (d.oyuk > 0.002) {
+    const yamac = duzgun(0.03, 0.4, d.oyuk);
+    const leke = 0.5 + 0.5 * Math.sin(x * 0.21 + z * 0.17) * Math.sin(x * 0.13 - z * 0.29);
+    const cakilPay = Math.min(1, 0.05 + 0.5 * d.dis + 0.35 * leke);
+    const taban = d.agirlik, dereCakil = taban * cakilPay;
+    hedef.kum = taban * (1 - cakilPay);
+    hedef.cakil = hedef.cakil * (1 - dereCakil) + 0.92 * dereCakil;
+    hedef.kuru *= 1 - 0.9 * yamac;
+    hedef.ciplak = Math.max(hedef.ciplak, 0.75 * yamac) * Math.max(0, 1 - 0.9 * hedef.kum - 0.9 * dereCakil);
+  }
   return hedef;
 }
 
@@ -149,7 +164,7 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
 // yeri ve yapı tabanı çamurlaşır; kuru bozkır az, çayır hiç; çakıl su süzdüğü için çok az. Girdiler bölge/yol/yaşam/tesviye ağırlıklarıdır.
 export function camurYatkinligi(bolge, yol, yasam, tesviye) {
   const y = 0.95 * bolge.ciplak + 0.25 * bolge.kuru + 0.9 * yol + 0.6 * yasam + 0.9 * tesviye;
-  return Math.min(1, y) * (1 - 0.7 * bolge.cakil);
+  return Math.min(1, y) * (1 - 0.7 * bolge.cakil) * (1 - 0.85 * (bolge.kum || 0)); // kum su süzer, çamur olmaz (1.10.2.2)
 }
 
 // (x,z) için köşe/zemin rengi (doğrusal renk uzayı, doku düzeltmesi dahil). hedef: THREE.Color
@@ -170,7 +185,7 @@ export function suCukurlugu(x, z, hedef) {
 export function bolgeRengi(x, z, hedef, camurHedef) {
   const a = bolgeAgirliklari(x, z, bolgeGecici);
   const yasam = yasamAgirligi(x, z), yol = yolAgirligi(x, z), tesviye = tesviyeAgirligi(x, z);
-  hedef.copy(RENK_CAYIR).lerp(RENK_KURU, a.kuru).lerp(RENK_CIPLAK, a.ciplak).lerp(RENK_CAKIL, a.cakil);
+  hedef.copy(RENK_CAYIR).lerp(RENK_KURU, a.kuru).lerp(RENK_CIPLAK, a.ciplak).lerp(RENK_CAKIL, a.cakil).lerp(RENK_KUM, 0.92 * a.kum);
   const degisim = 0.88 + 0.24 * katmanliGurultu(x * 0.05 + 5.5, z * 0.05 - 8.2, 2);
   hedef.lerp(RENK_CIGNENMIS, 0.8 * yasam);
   hedef.lerp(RENK_YOL, 0.92 * yol);

@@ -18,9 +18,9 @@ import { camurOrani, CAMUR_AYAR } from "./camur.js";
 import { karKalinligi } from "./karortusu.js";
 
 // Hız çarpanları (1 = normal). Rahatça ayarlanabilir.
-const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, yol: 1.1 };
+const HIZ = { cayir: 0.96, kuru: 1.0, ciplak: 1.04, cakil: 0.88, kum: 0.91, yol: 1.1 };   // kum (1.10.2.2): dere yatağı tabanı, ayak batar
 // Tam ıslakken bu yüzeyin hız çarpanının ne ile çarpılacağı (1 = değişmez). Rahatça ayarlanabilir.
-const ISLAK_HIZ = { cayir: 0.94, kuru: 0.93, ciplak: 0.8, cakil: 0.97, yol: 0.82 };
+const ISLAK_HIZ = { cayir: 0.94, kuru: 0.93, ciplak: 0.8, cakil: 0.97, kum: 0.97, yol: 0.82 };   // ıslak kum sıkışır, daha az yavaşlatır
 const CAMUR_HIZ = 0.15; // tam çamurda hızın ek olarak ne kadar düşeceği (oran)
 const KAR_HIZ = 0.28; // (1.8.4.3) tam karda (14 cm) hızın ek olarak ne kadar düşeceği (oran); kalınlıkla orantılı, ince karda neredeyse hiç
 
@@ -79,8 +79,8 @@ export function yuzeyOlustur({ islak = () => 0, kar = () => 0 } = {}) {
     if (Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) > 0.5) return "yol";
     const a = bolgeAgirliklari(x, z, gecici);
     let secilen = "cayir", en = 0.5;
-    for (const ad of ["kuru", "ciplak", "cakil"]) if (a[ad] > en) { secilen = ad; en = a[ad]; }
-    return secilen;
+    for (const ad of ["kuru", "ciplak", "cakil", "kum"]) if (a[ad] > en) { secilen = ad; en = a[ad]; }
+    return secilen === "kum" ? "ciplak" : secilen;   // kum için ayrı ses yok (sesler dosya gelince topluca yapılacak): yumuşak toprak sesi
   }
 
   // Yumuşak geçişli hız çarpanı (zemin rengi karışımıyla aynı sırada karışır).
@@ -94,6 +94,7 @@ export function yuzeyOlustur({ islak = () => 0, kar = () => 0 } = {}) {
       c += (t.kuru - c) * a.kuru;
       c += (t.ciplak - c) * a.ciplak;
       c += (t.cakil - c) * a.cakil;
+      c += (t.kum - c) * a.kum;
       c += (t.yol - c) * yol;
       return c;
     };

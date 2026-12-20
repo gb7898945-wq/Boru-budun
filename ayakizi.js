@@ -117,7 +117,7 @@ export function ayakIziOlustur({ islak = () => 0, kar = () => 0, isik = () => 1 
       karKalinligi(x, z, seviye, suCukurlugu(x, z, cukurDurumu).cukur, karDurumu);
       if (karDurumu.kapsama > KAR_IZ.esik) { karIz = karDurumu.kapsama; karOrani = Math.min(1, 0.25 + karDurumu.kalinlik / 0.05); }
     }
-    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + ISLAK_IZ.guc * nem + CAMUR_IZ.guc * camurEtki + 0.8 * karIz);
+    const guc = Math.min(1, 0.12 + 1.0 * bolge.ciplak + 0.55 * bolge.kuru + 0.9 * Math.max(yolAgirligi(x, z), tesviyeAgirligi(x, z)) - 0.35 * bolge.cakil + 0.7 * bolge.kum + ISLAK_IZ.guc * nem + CAMUR_IZ.guc * camurEtki + 0.8 * karIz);
     if (guc < 0.15) return;
     const yan = sagAyak ? 1 : -1;
     sagAyak = !sagAyak;
