@@ -38,6 +38,7 @@ import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
 import { karKur, karOrtusuOlustur } from "./karortusu.js";
 import { atesOlustur } from "./ates.js"; // 1.9.2: ateş (taş halkalı ocak, alev, kıvılcım, duman, ışık)
+import { isikHavuzuOlustur } from "./isikhavuzu.js"; // 1.9.4: sabit sayida nokta isik, ates ve mesale kaynaklari bunlara dagitilir
 import { mesaleOlustur } from "./mesale.js"; // 1.9.3: elde taşınan meşale (alev, ışık, sallanma)
 import { karYiginOlustur } from "./karyigin.js"; // kar-11 (1.8.4.5e): kazılan kar çukurun yanında yığın olur
 import { camurBagla } from "./camur.js";
@@ -161,14 +162,18 @@ const karYigin = karYiginOlustur({ zemin: (x, z) => kazma.zemin(x, z), erime: ()
 sahne.add(karYigin.mesh);
 
 // Ateş (1.9.2): düğme/T ile kurulur; çim ve döküntü ateşin altından kalkar. kazma aşağıda kurulur, zemin çağrısı kareler sırasında yapılır.
+// Işık havuzu (1.9.4): ateş ve meşale ışıkları (ve ileride yapı ışıkları) bu sabit sayıdaki noktasal ışığa dağıtılır; sayı değişmez (shader yeniden derlenmez).
+const isikHavuzu = isikHavuzuOlustur();
+sahne.add(isikHavuzu.mesh);
+
 const ates = atesOlustur({
-  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu,
+  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu, isikHavuzu,
   degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]),
 });
 sahne.add(ates.mesh);
 
 // Meşale (1.9.3): Meşale düğmesi / R tuşu; elde yanar, yürürken sallanır. Işığı açılışta kurulur (ışık sayısı sonradan değişmez).
-const mesale = mesaleOlustur({ kamera, isikGucu: gokyuzu.isikGucu });
+const mesale = mesaleOlustur({ kamera, isikGucu: gokyuzu.isikGucu, isikHavuzu });
 sahne.add(mesale.mesh);
 
 const kazma = kazmaOlustur({
@@ -218,6 +223,10 @@ const ao = aoOlustur({
 // Işıma (1.7.5): ekran görüntüsündeki çok parlak yerlere (güneş, ay) yumuşak ışıma; sol üstte "Işıma" düğmesi / B tuşu (bloom.js).
 const bloom = bloomOlustur({ olusturucu });
 
+// Önısıtma (1.9.4): ateş ve meşale shader/dokuları yükleme ekranı açıkken derlenir; ilk kuruşta/yakışta takılma olmasın.
+ates.isit(olusturucu, sahne, kamera);
+mesale.isit(olusturucu, sahne, kamera);
+
 document.getElementById("yukleniyor").remove();
 
 addEventListener("resize", () => {
@@ -259,7 +268,7 @@ function dongu() {
   islak.guncelle(gecen);
   karOrtusu.guncelle(gecen);
   ates.guncelle(kamera, saat.elapsedTime, gecen); // 1.9.2: alev, ışık, duman; ateşin içinden geçilmez
-  mesale.guncelle(kamera, saat.elapsedTime, gecen); fps.isaret("mesale"); // 1.9.3: ateş.guncelle çarpışmayı bitirdikten SONRA (kamera konumu kesinleşmiş olmalı)
+  mesale.guncelle(kamera, saat.elapsedTime, gecen); isikHavuzu.guncelle(kamera.position, gecen); fps.isaret("mesale"); // kaynaklar (ateş, meşale) yazıldıktan SONRA: en önemli kaynaklar sabit ışıklara dağıtılır; // 1.9.3: ateş.guncelle çarpışmayı bitirdikten SONRA (kamera konumu kesinleşmiş olmalı)
   karYigin.guncelle(gecen); // kar-11: eriyen kar yığını küçülür
   birikinti.guncelle(gecen); fps.isaret("hava-seviyeleri");
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)

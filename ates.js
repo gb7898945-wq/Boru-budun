@@ -13,6 +13,7 @@
 
 import * as THREE from "three";
 import { YON, hamle, ruzgarCarpani } from "./ruzgar.js";
+import { isikHavuzuOlustur } from "./isikhavuzu.js";
 
 export const ATES_AYAR = {
   enCok: 3,              // aynı anda en çok ateş (dokunmatikte 2)
@@ -32,12 +33,16 @@ const ALEV_N = 34, KIVILCIM_N = 14, DUMAN_N = 16;
 const rastgele = (a, b) => a + Math.random() * (b - a);
 const pur = (t, s) => 0.78 + 0.14 * Math.sin(t * 13 + s) + 0.08 * Math.sin(t * 29 + s * 2.3) + 0.06 * Math.sin(t * 47.3 + s * 5.1);
 
-export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1 }) {
+export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, isikHavuzu = null }) {
   const a = ATES_AYAR;
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   const N = dokunmatik ? Math.min(2, a.enCok) : a.enCok;
   const grup = new THREE.Group();
   grup.userData.tip = "ates";
+  // Isik (1.9.4): ortak havuzdan kaynak alinir (ana.js verir). Verilmezse ates kendi kucuk havuzunu kurar (eski davranisa yakin, tek basina calisir).
+  const ozelHavuz = isikHavuzu ? null : isikHavuzuOlustur({ adet: N });
+  const isikH = isikHavuzu || ozelHavuz;
+  if (ozelHavuz) grup.add(ozelHavuz.mesh);
   const daireler = [];
 
   // ---------- Parçacık havuzları (hepsi gölgelendiricide hesaplanır; CPU yalnız merkez ve güç yazar) ----------
@@ -172,11 +177,10 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1 })
     const kul = new THREE.Mesh(kulGeo, kulMalzeme);
     kul.receiveShadow = false;
     g.add(tas, kul);
-    const isik = new THREE.PointLight(0xff8a3a, 0, a.isikMenzil, 2);   // castShadow KAPALI (altı yüzlü gölge haritası mobilde ağır)
-    isik.castShadow = false;
-    grup.add(isik);
+    const kaynak = isikH.kaynakEkle();   // 1.9.4: nokta isik havuzdan gelir (gölgesiz; sayi sabit, shader yeniden derlenmez)
+    kaynak.menzil = a.isikMenzil;
     grup.add(g);
-    yuvalar.push({ g, tas, oduns, odunMalzeme, kul, kulMalzeme, isik, kullanimda: false, x: 0, z: 0, y: 0, durum: "yok", yas: 0, guc: 0, koz: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: 0 });
+    yuvalar.push({ g, tas, oduns, odunMalzeme, kul, kulMalzeme, kaynak, kullanimda: false, x: 0, z: 0, y: 0, durum: "yok", yas: 0, guc: 0, koz: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: 0 });
   }
 
   let sirayaz = 0;
@@ -289,6 +293,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1 })
   let ruzgarVek = new THREE.Vector2();
   function guncelle(kamera, simdi, gecen) {
     sonKamera = kamera;
+    if (ozelHavuz) ozelHavuz.guncelle(kamera.position, gecen);   // 1.9.4: yalniz kendi havuzunu kuran kullanimda; ana.js ortak havuzu kendisi gunceller
     const dt = Math.min(gecen || 0.016, 0.1);
     ortakUniform.uZaman.value = simdi;
     ortakUniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
@@ -338,9 +343,9 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1 })
 
       // Işık: titreyen turuncu; köz zayıf kırmızı ışık verir
       const pf = pur(simdi, y.tohum);
-      y.isik.position.set(y.x + Math.sin(simdi * 5 + y.tohum) * 0.03, y.y + 0.55 + 0.1 * y.guc, y.z + Math.cos(simdi * 4.3 + y.tohum) * 0.03);
-      y.isik.intensity = (a.isikGucu * y.guc * pf + a.isikGucu * 0.14 * y.koz * (0.9 + 0.1 * pf)) * (uzak < 70 ? 1 : 0);
-      y.isik.color.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - y.guc), 0.2 + 0.05 * pf - 0.1 * (1 - y.guc));
+      y.kaynak.konum.set(y.x + Math.sin(simdi * 5 + y.tohum) * 0.03, y.y + 0.55 + 0.1 * y.guc, y.z + Math.cos(simdi * 4.3 + y.tohum) * 0.03);
+      y.kaynak.siddet = a.isikGucu * y.guc * pf + a.isikGucu * 0.14 * y.koz * (0.9 + 0.1 * pf);   // uzaklik sonumu ve secim havuzda (isikhavuzu.js)
+      y.kaynak.renk.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - y.guc), 0.2 + 0.05 * pf - 0.1 * (1 - y.guc));
 
       // Odun ve köz görünümü
       const kizar = y.koz * 0.3 + y.guc * 0.04;   // odun yalnız köz ışığıyla içten hafif kızarır
@@ -364,5 +369,13 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1 })
     }
   }
 
-  return { mesh: grup, daireler, yak, guncelle, sayi: () => yuvalar.filter((y) => y.kullanimda).length, yuvalar: () => yuvalar };
+  // Onisitma (1.9.4): ilk atesin tas/odun/kul malzemeleri yukleme ekraninda derlensin (ilk kurulusta takilma olmasin).
+  function isit(olusturucu, sahne, kam) {
+    const y = yuvalar[0], onceki = y.g.visible;
+    y.g.visible = true;
+    try { olusturucu.compile(sahne, kam); } catch (e) { /* onisitma basarisiz olsa da oyun calisir */ }
+    y.g.visible = onceki;
+  }
+
+  return { mesh: grup, daireler, yak, guncelle, sayi: () => yuvalar.filter((y) => y.kullanimda).length, yuvalar: () => yuvalar, isit };
 }

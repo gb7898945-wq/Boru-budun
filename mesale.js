@@ -1,12 +1,12 @@
 // mesale.js — MESALE (1.9.3)
 // Elde tasinan ates. "Mesale" dugmesi (ya da R tusu): elde mesale yoksa mesaleyi alip yakar; mesale elde yaniyorsa sondurup birakir.
 // Gorunum (hepsi koddan, dis resim yok):
-//   - Sap: Canvas dokulu, kabartmali, hafif egri-eski odun; ucunda kati yaga sarili basi (komurlesmis, ici korlu), iki bag halkasi.
+//   - Sap: islenmemis, egri, dugumlu bozkir agaci dali (kabuklu doku, kesilmis dal koku). Bas: yag emdirilmis keçe/yun sargi (lifli,
+//     yag lekeli; ust ucu alevden komurlesmis, hafif kizarir), iki deri serit bag (dugumden sarkan uc). Zift/katran varsayilmaz (mesale-2).
 //   - Alev: ates.js ile ayni aile (yukari kivrilan, renk gecisli, "en buyuk deger" karisimi), ama kucuk; rüzgarla yatar,
 //     yururken / donerken ucun hizina gore arkaya yatar (alev yürüyüsü geriden izler).
 //   - Kivilcim (8) ve duman (8): kucuk havuzlar, sonduruldugunda duman bir an artar.
-//   - Isik: onceden kurulmus TEK nokta isik (acilista; isik sayisi degisince tum golgelendiriciler yeniden derlenirdi), titreyen turuncu,
-//     golgesiz; ucun biraz ustunde durur, yurudukce sallanir.
+//   - Isik: ortak isik havuzundan (isikhavuzu.js, 1.9.4) oncelikli kaynak; titreyen turuncu, golgesiz; ucun ustunde durur, yurudukce sallanir.
 //   - Duruş: kameranin sag-alt onunda; yururken hafif sallanir (adim hizina gore), donerken kamerayi geriden izler (eylemsizlik).
 // Kullanim: const mesale = mesaleOlustur({ kamera, isikGucu }); sahne.add(mesale.mesh);
 //           her karede: mesale.guncelle(kamera, saniye, gecenSure);  dugme/tus kendiliginden baglanir.
@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 import { YON, hamle, ruzgarCarpani } from "./ruzgar.js";
+import { isikHavuzuOlustur } from "./isikhavuzu.js";
 
 export const MESALE_AYAR = {
   konum: [0.31, -0.47, -0.80],   // kamera uzayinda sapin dibi (sag, asagi, ileri) (m)
@@ -55,7 +56,7 @@ function dokuYap(w, h, taban, damar, benek, damarYonu) {
   return t;
 }
 
-export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
+export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null }) {
   const a = MESALE_AYAR;
   const grup = new THREE.Group();        // sahneye eklenen: sap + parcaciklar + isik
   grup.userData.tip = "mesale";
@@ -64,54 +65,88 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
   tutamak.scale.setScalar(a.olcek);
   grup.add(tutamak);
 
-  // ---------- Sap ve bas ----------
-  const sapDoku = dokuYap(64, 256, "#5a4129", "30,20,10", "20,14,8", "dikey");
+  // ---------- Sap ve bas (Goktürk bozkiri: islenmemis agac sap, keçe/yun + hayvan yagi basi, deri serit bag) ----------
+  const sapDoku = dokuYap(64, 256, "#6a5640", "34,24,14", "24,18,10", "dikey");
   const sapKabartma = dokuYap(64, 256, "#808080", "0,0,0", "255,255,255", "dikey");
   sapKabartma.colorSpace = THREE.NoColorSpace;
-  const sapMalzeme = new THREE.MeshStandardMaterial({ map: sapDoku, bumpMap: sapKabartma, bumpScale: 1.6, roughness: 0.92, metalness: 0.0 });
+  const sapMalzeme = new THREE.MeshStandardMaterial({ map: sapDoku, bumpMap: sapKabartma, bumpScale: 2.4, roughness: 0.95, metalness: 0.0 });
   sapMalzeme.defines = { KAR_YOK: 1 };   // kar orti mesaleyi boyamasin (karortusu.js)
-  const sapGeo = new THREE.CylinderGeometry(0.019, 0.026, 0.56, 10, 6);
+  const sapGeo = new THREE.CylinderGeometry(0.017, 0.024, 0.58, 10, 8);
   {
-    // hafif egri / dugumlu: dikey konuma gore yanal kayma ve yaricap oynamasi
+    // islenmemis dal: belirgin egri, dugumlu, kalinligi duzensiz
     const p = sapGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i) + 0.28;
-      p.setX(i, p.getX(i) * (1 + 0.1 * Math.sin(y * 21) + 0.06 * Math.sin(y * 53)) + 0.006 * Math.sin(y * 9));
-      p.setZ(i, p.getZ(i) * (1 + 0.1 * Math.cos(y * 17)) + 0.004 * Math.cos(y * 11));
+      const y = p.getY(i) + 0.29;
+      p.setX(i, p.getX(i) * (1 + 0.14 * Math.sin(y * 19) + 0.08 * Math.sin(y * 47) + (Math.abs(y - 0.2) < 0.03 ? 0.25 : 0)) + 0.012 * Math.sin(y * 7));
+      p.setZ(i, p.getZ(i) * (1 + 0.12 * Math.cos(y * 15)) + 0.008 * Math.cos(y * 9.5));
     }
     sapGeo.computeVertexNormals();
   }
   const sap = new THREE.Mesh(sapGeo, sapMalzeme);
-  sap.position.y = 0.28;
+  sap.position.y = 0.29;
   tutamak.add(sap);
+  {
+    // kesilmis dal kokunun kisa cikintisi
+    const dal = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.05, 6), sapMalzeme);
+    dal.position.set(0.016, 0.2, 0.004); dal.rotation.z = -1.1;
+    tutamak.add(dal);
+  }
 
-  const basDoku = dokuYap(64, 64, "#1b130d", "70,40,15", "0,0,0", "yatay");
+  // Keçe/yun sargi + yag: alt kisim acik ten-gri yagli keçe, ust kisim alevden kararmis/komurlesmis
+  const kece = (() => {
+    const w = 128, h = 128, c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.fillStyle = "#7a6b55"; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1400; i++) {        // yun lifleri
+      g.strokeStyle = Math.random() < 0.5 ? `rgba(150,135,110,${0.1 + Math.random() * 0.22})` : `rgba(48,38,28,${0.08 + Math.random() * 0.18})`;
+      g.lineWidth = 1;
+      const x = Math.random() * w, y = Math.random() * h, l = 3 + Math.random() * 9, a2 = Math.random() * Math.PI;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a2) * l, y + Math.sin(a2) * l); g.stroke();
+    }
+    for (let i = 0; i < 9; i++) {           // yag lekeleri (koyu, parlak)
+      g.fillStyle = `rgba(52,36,20,${0.18 + Math.random() * 0.2})`;
+      g.beginPath(); g.ellipse(Math.random() * w, 30 + Math.random() * (h - 30), 8 + Math.random() * 18, 5 + Math.random() * 12, Math.random() * 3, 0, 6.3); g.fill();
+    }
+    const gr = g.createLinearGradient(0, 0, 0, h * 0.62);   // ust (tuvalin ustu = basin ucu) komurlesmis
+    gr.addColorStop(0, "rgba(10,7,5,0.95)"); gr.addColorStop(0.55, "rgba(22,15,9,0.7)"); gr.addColorStop(1, "rgba(22,15,9,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  })();
   const basKabartma = dokuYap(64, 64, "#707070", "255,255,255", "0,0,0", "yatay");
   basKabartma.colorSpace = THREE.NoColorSpace;
-  const basMalzeme = new THREE.MeshStandardMaterial({ map: basDoku, bumpMap: basKabartma, bumpScale: 2.4, roughness: 0.97, emissive: new THREE.Color(0, 0, 0) });
+  const basMalzeme = new THREE.MeshStandardMaterial({ map: kece, bumpMap: basKabartma, bumpScale: 3.0, roughness: 0.9, emissive: new THREE.Color(0, 0, 0) });
   basMalzeme.defines = { KAR_YOK: 1 };
-  const basGeo = new THREE.CylinderGeometry(0.047, 0.03, 0.17, 14, 5);
+  const basGeo = new THREE.CylinderGeometry(0.052, 0.033, 0.19, 16, 6);
   {
-    // yaga sarili bas: duzensiz, sarginin kivrimlari
+    // sarilmis keçe topagi: dolgun, duzensiz kivrimli; ust kenar kabarik/havli
     const p = basGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), x = p.getX(i), z = p.getZ(i);
-      const n = 1 + 0.16 * Math.sin(y * 70 + x * 90) + 0.09 * Math.sin(y * 31 + z * 120) + 0.06 * Math.sin(Math.atan2(z, x) * 5 + y * 40);
+      const y = p.getY(i), x = p.getX(i), z = p.getZ(i), ac = Math.atan2(z, x);
+      const ust = Math.max(0, (y + 0.095) / 0.19 - 0.7) / 0.3;
+      const n = 1 + 0.13 * Math.sin(y * 60 + ac * 3) + 0.09 * Math.sin(y * 29 + ac * 7) + 0.07 * Math.sin(ac * 5 + y * 40) + ust * (0.12 + 0.08 * Math.sin(ac * 9));
       p.setX(i, x * n); p.setZ(i, z * n);
     }
     basGeo.computeVertexNormals();
   }
   const bas = new THREE.Mesh(basGeo, basMalzeme);
-  bas.position.y = 0.59;
+  bas.position.y = 0.60;
   tutamak.add(bas);
-  const bagMalzeme = new THREE.MeshStandardMaterial({ color: 0x4a3a24, roughness: 1.0 });
+  const bagMalzeme = new THREE.MeshStandardMaterial({ color: 0x3b2818, roughness: 0.78, side: THREE.DoubleSide });   // deri serit
   bagMalzeme.defines = { KAR_YOK: 1 };
-  for (const y of [0.52, 0.64]) {
-    const bag = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.007, 6, 14), bagMalzeme);
-    bag.rotation.x = Math.PI / 2; bag.position.y = y; bag.scale.set(1, 1, 1);
-    tutamak.add(bag);
+  for (const [y, r] of [[0.525, 0.042], [0.585, 0.047]]) {
+    const serit = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.97, 0.024, 16, 1, true), bagMalzeme);
+    serit.position.y = y; serit.rotation.y = y * 40;
+    tutamak.add(serit);
   }
-  const ALEV_TABANI = 0.66;   // sap yerelinde alevin basladigi yukseklik
+  {
+    const uc2 = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.07, 0.003), bagMalzeme);   // dugumden sarkan deri ucu
+    uc2.position.set(0.045, 0.5, 0.012); uc2.rotation.z = 0.12; uc2.rotation.y = 0.35;
+    tutamak.add(uc2);
+  }
+  const ALEV_TABANI = 0.70;   // sap yerelinde alevin basladigi yukseklik
 
   // ---------- Parcaciklar (tek merkez; hepsi golgelendiricide) ----------
   const uniform = {
@@ -130,8 +165,12 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
     g.setAttribute("aTohum", new THREE.BufferAttribute(tohum, 1));
     const m = new THREE.ShaderMaterial({
       uniforms: uniform, transparent: true, depthWrite: false,
-      blending: harman === "max" ? THREE.CustomBlending : harman, vertexShader: vertOrtak + vert, fragmentShader: frag,
+      blending: (harman === "max" || harman === "onc") ? THREE.CustomBlending : harman, vertexShader: vertOrtak + vert, fragmentShader: frag,
     });
+    if (harman === "onc") {   // on-carpimli normal karisim: parlak gokte bile renk kanallari karismaz (max karisimi gunduz gokte pembe cikiyordu)
+      m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendEquationAlpha = THREE.AddEquation;
+      m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    }
     if (harman === "max") { m.blendEquation = THREE.MaxEquation; m.blendEquationAlpha = THREE.MaxEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneFactor; }
     const p = new THREE.Points(g, m);
     p.frustumCulled = false; p.renderOrder = 4; p.visible = false;
@@ -164,7 +203,7 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
       vec3 renk = mix(mix(c0, c1, smoothstep(0.0, 0.35, vYas)), c2, smoothstep(0.35, 0.85, vYas));
       al *= smoothstep(0.0, 0.16, vYas) * (1.0 - smoothstep(0.55, 1.0, vYas)) * 0.95 * smoothstep(0.0, 0.2, uGuc);
       gl_FragColor = vec4(renk * al, al);
-    }`, "max");
+    }`, "onc");
 
   const kivilcim = havuz(KIVILCIM_N, `
     void main() {
@@ -218,9 +257,12 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
     }`, THREE.NormalBlending);
 
   // ---------- Isik (acilista kurulur; intensity 0 iken de sahnede sayilir, sahne yeniden derlenmez) ----------
-  const isik = new THREE.PointLight(0xff8a3a, 0, a.isikMenzil, 2);
-  isik.castShadow = false;
-  grup.add(isik);
+  // 1.9.4: isik ortak havuzdan gelir (ana.js verir); mesale oncelikli kaynaktir, havuzda her zaman bir isik alir. Havuz verilmezse
+  // mesale kendi tek isiklik havuzunu kurar (tek basina calisir).
+  const ozelHavuz = isikHavuzu ? null : isikHavuzuOlustur({ adet: 1 });
+  if (ozelHavuz) grup.add(ozelHavuz.mesh);
+  const kaynak = (isikHavuzu || ozelHavuz).kaynakEkle(1000);
+  kaynak.menzil = a.isikMenzil;
 
   // ---------- Bildirim ----------
   const bildirim = document.createElement("div");
@@ -281,9 +323,11 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
   function guncelle(kam, simdi, gecen) {
     const dt = Math.min(gecen || 0.016, 0.1);
     sayac += dt;
+    if (ozelHavuz) ozelHavuz.guncelle(kam.position, dt);   // yalniz kendi havuzunu kuran kullanimda; ana.js ortak havuzu kendisi gunceller
     const sonuyor = !elde && sonduruldu >= 0;
     if (!elde && !sonuyor && guc <= 0.001 && dumanBonus <= 0.001) {
-      if (tutamak.visible || alev.visible) { tutamak.visible = false; alev.visible = kivilcim.visible = duman.visible = false; isik.intensity = 0; }
+      if (tutamak.visible || alev.visible) { tutamak.visible = false; alev.visible = kivilcim.visible = duman.visible = false; }
+      kaynak.siddet = 0;
       return;
     }
 
@@ -354,14 +398,25 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1 }) {
 
     // Isik: ucun biraz ustunde, titrer
     const pf = pur(simdi, tohum);
-    isik.position.set(uc.x, uc.y + a.isikYukseklik, uc.z);
-    isik.intensity = a.isikGucu * guc * pf;
-    isik.color.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - guc), 0.2 + 0.05 * pf - 0.1 * (1 - guc));
+    kaynak.konum.set(uc.x, uc.y + a.isikYukseklik, uc.z);
+    kaynak.siddet = a.isikGucu * guc * pf;
+    kaynak.renk.setRGB(1.0, 0.5 + 0.12 * pf - 0.2 * (1 - guc), 0.2 + 0.05 * pf - 0.1 * (1 - guc));
 
     // Bas ici korlu: alevle kizarir
     const kz = guc * (0.5 + 0.25 * pf);
-    basMalzeme.emissive.setRGB(kz * 0.07, kz * 0.014, 0);
+    basMalzeme.emissive.setRGB(kz * 0.05, kz * 0.01, 0);   // yalniz ust (komurlesmis) kisim kizarmis gibi: keçe fazla parlamaz
   }
 
-  return { mesh: grup, guncelle, tikla, elde: () => elde, isikSayisi: () => 1 };
+  // Onisitma (1.9.4): ilk yakista shader derleme ve doku yukleme takilmasi olmasin. ana.js yukleme ekrani kapanmadan ONCE cagirir.
+  function isit(olusturucu, sahne, kam) {
+    const onceki = [tutamak.visible, alev.visible, kivilcim.visible, duman.visible];
+    tutamak.visible = alev.visible = kivilcim.visible = duman.visible = true;
+    try {
+      for (const t of [sapDoku, sapKabartma, kece, basKabartma]) olusturucu.initTexture(t);
+      olusturucu.compile(sahne, kam);
+    } catch (e) { /* onisitma basarisiz olsa da oyun calisir */ }
+    [tutamak.visible, alev.visible, kivilcim.visible, duman.visible] = onceki;
+  }
+
+  return { mesh: grup, guncelle, tikla, elde: () => elde, isikSayisi: () => 1, isit };
 }
