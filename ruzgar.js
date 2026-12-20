@@ -183,7 +183,8 @@ export function ruzgarOlustur() {
       // Toz: temel esinti + hamlede güçlü sürüklenme, hafif yükselme.
       for (let i = 0; i < tozSayisi; i++) {
         const x = tozKonum[i * 3], z = tozKonum[i * 3 + 2];
-        if (Math.hypot(x - oyuncu.x, z - oyuncu.z) > YARICAP) { tozDogur(i, oyuncu, false); continue; }
+        const tdx = x - oyuncu.x, tdz = z - oyuncu.z; // fps-6: Math.hypot yerine sqrt (aynı sonuç, her parçacık için çok daha hızlı)
+        if (Math.sqrt(tdx * tdx + tdz * tdz) > YARICAP) { tozDogur(i, oyuncu, false); continue; }
         const h = hamle(x, z, simdi);
         const hiz = (0.5 + h * 5.2) * ruzgarCarpani();
         tozKonum[i * 3] += (YON.x * hiz + tozHiz[i * 2]) * gecen;
@@ -201,7 +202,8 @@ export function ruzgarOlustur() {
       // Yapraklar: hamlede kalkar, takla atarak savrulur, sönünce konar.
       yapraklar.forEach((y, i) => {
         const p = y.konum;
-        if (Math.hypot(p.x - oyuncu.x, p.z - oyuncu.z) > YARICAP) {
+        const ydx = p.x - oyuncu.x, ydz = p.z - oyuncu.z;
+        if (Math.sqrt(ydx * ydx + ydz * ydz) > YARICAP) {
           yaprakDogur(y, oyuncu, false);
           yaprakMesh.instanceColor.needsUpdate = true;
         }

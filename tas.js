@@ -728,6 +728,12 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   const ADIM = 1 / 60;
   let birikim = 0;
   let maskeEskidi = false;
+  // fps-6: uyuyan taşlar fizik adımında hiçbir şey yapmaz; tüm taşlar uyurken ve hiçbir gövdeye dokunulmamışken
+  // `dunya.step()` atlanır (durağan karede ~1,2 ms, telefonda ~5 ms kazanç). Gövde eklenince/çıkarılınca/itilince bayrak kalkar.
+  // A/B: adrese ?fps=eski eklenirse her karede adım atılır (eski yol).
+  const HER_KARE_ADIM = new URLSearchParams(location.search).get("fps") === "eski";
+  let fizikUyanik = true; // true: bir sonraki karede adım atılır
+  let sonHareketli = 1;   // önceki karede uyanık (hareketli) taş sayısı
 
   const gorunenKonum = new THREE.Vector3();
   function esitle(tasi, degisen) {
@@ -866,6 +872,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       .setDensity(2600).setFriction(KAYA_SURTUNMESI).setRestitution(0.05), tasi.govde);
     tasi.oturuyor = tasi.yigin && !tasi.izVar; // uyuyana dek hareketi "oynatma" sayılmaz
     canlilar.add(tasi);
+    if (!tasi.uyuyor) fizikUyanik = true; // uyuyan olarak kurulan gövde adım gerektirmez (itilince/uyanınca bayrak kalkar)
   }
 
   function uyut(tasi) {
@@ -873,6 +880,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     dunya.removeRigidBody(tasi.govde);
     tasi.govde = null;
     canlilar.delete(tasi);
+    if (!tasi.uyuyor) fizikUyanik = true; // uyanık taş kalktıysa adım sürer; uyuyan taş kalkınca adım gerekmez
   }
 
   // Yalnız canlı taşlar çizilir.
@@ -1006,6 +1014,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     } else if (tasi.konum.y <= tasi.temasY + 0.05) izBirak(tasi);
     tasi.govde.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     tasi.govde.enableCcd(true);
+    fizikUyanik = true;
   }
 
   // Taş hareketi bitip çim maskesi yenilenmesi gerekiyorsa true döner.
@@ -1036,6 +1045,7 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
       const ek = hedefHiz - (hiz.x * nx + hiz.z * nz);
       if (ek <= 0) continue;
       const kutle = tasi.govde.mass();
+      fizikUyanik = true; // itme uyuyan taşı uyandırır
       // Tekme merkezin biraz üstünden gelir: taş hem gider hem döner.
       const p = tasi.govde.translation();
       tasi.govde.applyImpulseAtPoint(
@@ -1044,25 +1054,33 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     }
 
     birikim = Math.min(birikim + gecen, ADIM * 3);
-    while (birikim >= ADIM) {
-      dunya.step();
-      birikim -= ADIM;
-    }
+    const adimAtildi = HER_KARE_ADIM || fizikUyanik || sonHareketli > 0;
+    if (adimAtildi) {
+      while (birikim >= ADIM) {
+        dunya.step();
+        birikim -= ADIM;
+      }
+    } else birikim = 0; // her şey uyuyor: adım atlanır, birikim sıfırlanır (uyanınca ani çoklu adım olmasın)
 
+    // Adım atılmadıysa hiçbir taş değişmedi (hepsi uyuyor): taş başına yapılan fizik sorguları da atlanır (fps-6)
     const degisen = new Set();
     let hareketli = 0;
-    for (const tasi of canlilar) {
-      if (!tasi.govde.isDynamic() || tasi.govde.isSleeping()) { tasi.oturuyor = false; continue; }
-      hareketli++;
-      if (tasi.konum.distanceToSquared(tasi.govde.translation()) > 1e-6) {
-        if (!tasi.oturuyor) { // ilk oturuş iz bırakmaz
-          yerindenOynat(tasi);
-          maskeEskidi = true;
+    if (adimAtildi) {
+      for (const tasi of canlilar) {
+        if (!tasi.govde.isDynamic() || tasi.govde.isSleeping()) { tasi.oturuyor = false; continue; }
+        hareketli++;
+        if (tasi.konum.distanceToSquared(tasi.govde.translation()) > 1e-6) {
+          if (!tasi.oturuyor) { // ilk oturuş iz bırakmaz
+            yerindenOynat(tasi);
+            maskeEskidi = true;
+          }
         }
+        esitle(tasi, degisen);
       }
-      esitle(tasi, degisen);
+      for (const mesh of degisen) mesh.instanceMatrix.needsUpdate = true;
     }
-    for (const mesh of degisen) mesh.instanceMatrix.needsUpdate = true;
+    sonHareketli = hareketli;
+    fizikUyanik = false;
 
     if (maskeEskidi && hareketli === 0) {
       maskeEskidi = false;

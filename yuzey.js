@@ -123,6 +123,22 @@ export function yuzeyOlustur({ islak = () => 0, kar = () => 0 } = {}) {
     });
   }
 
+  // fps-6: AudioContext kurulumu (~20 ms) ve her yüzeyin ilk ses tamponu (~10 ms, ilk çalışmada soğuk kod) ilk adımda yapılınca
+  // yürürken ilk adımda ve ilk kez yeni bir zemine basınca küçük bir takılma oluyordu (telefonda katlanır).
+  // Oyun açıldıktan 4 sn sonra bağlam kurulur, yüzeylerin sesleri 0,4 sn arayla birer birer hazırlanır. Sesler aynı (aynı tarifler),
+  // yalnız zamanı değişti. Bağlam zaten kullanıcı hareketi olmadan kuruluyordu (adim() rAF'ten çağrılır); resume() yine adim()'de.
+  const hazirlanacak = Object.keys(SES_TARIFLERI);
+  function onHazirlik() {
+    try {
+      baglam = baglam || new (window.AudioContext || window.webkitAudioContext)();
+      const ad = hazirlanacak.find((a) => !tamponlar[a]);
+      if (!ad) return;
+      sesleriHazirla(ad);
+      setTimeout(onHazirlik, 400);
+    } catch (hata) { /* ses olmasa da oyun çalışır */ }
+  }
+  setTimeout(onHazirlik, 4000);
+
   // Bir adım sesi çal. kosuyor: koşarken biraz daha güçlü ve hızlı.
   function adim(x, z, kosuyor = false) {
     try {
