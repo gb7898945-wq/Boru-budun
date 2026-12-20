@@ -167,7 +167,7 @@ const isikHavuzu = isikHavuzuOlustur();
 sahne.add(isikHavuzu.mesh);
 
 const ates = atesOlustur({
-  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu, isikHavuzu,
+  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu, isikHavuzu, yagmur: hava.yagmur, // 1.9.5.1: yağmurda ateş (odun ıslanır, alev küçülür, söner)
   degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]),
 });
 sahne.add(ates.mesh);

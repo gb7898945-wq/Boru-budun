@@ -7,6 +7,8 @@
 //   - Duman: yumuşak gri bulut, yükselip genişler, rüzgârla eğilir; gece ateşle altı turuncu aydınlanır.
 //   - Taş halka, çapraz odunlar (yanarken kızaran), köz/kül zemini.
 //   - Işık: önceden kurulmuş sabit sayıda nokta ışık (açılışta; ışık sayısı değişince tüm gölgelendiriciler yeniden derlenirdi), titreşen turuncu ışık.
+// Yağmur (1.9.5.1): her ateşin kendi odun ıslaklığı var; yağmurda odun ıslanır, alev ve ışık küçülür, kıvılcım söner, duman artar, ateş çabuk tükenir;
+//   ıslaklık 1'e varınca ateş söner; yağmur dinince alevin ısısıyla kurur. `atesOlustur({ ..., yagmur })` (0-1) ile beslenir.
 // Ömür: tam alev `yanmaSuresi`, sonra alev `sonmeSuresi` içinde köze iner, köz `kozSuresi` içinde söner (taş, odun ve kül kalır).
 // Kullanım: const ates = atesOlustur({ zemin, degisince, isikGucu }); sahne.add(ates.mesh);
 //           her karede: ates.guncelle(kamera, saniye, gecenSure);  düğme/tuş kendiliğinden bağlanır (ates.yak(kamera) da çağrılabilir).
@@ -27,13 +29,23 @@ export const ATES_AYAR = {
   isikGucu: 8,           // nokta ışık şiddeti (tam alev)
   isikMenzil: 18,        // m
   alevBoy: 1.1,          // alev yüksekliği (m)
+  // Yağmur (1.9.5.1)
+  yagmurEsigi: 0.15,     // bu yağmur şiddetinin altında odun ıslanmaz
+  islanmaSuresi: 120,    // tam sağanakta, alevsiz odunun ıslanıp 1'e varma süresi (sn)
+  alevDirenci: 0.45,     // tam alev ıslanmayı bu oranda yavaşlatır
+  kurumaSuresi: 240,     // yağmur yokken yanan ateşin odunu kuruma süresi (sn, alev gücüne göre 2,5 kata kadar hızlanır)
+  alevKaybi: 0.6,        // odun tam ıslakken alev gücü kaybı
+  yagmurAlevKaybi: 0.25, // yağmurun doğrudan alev gücü kaybı
+  yagmurHizlanma: 1.2,   // sağanakta yanma süresi (1 + bu) kat hızlı ilerler
+  yakmaEsigi: 0.85,      // odun ıslaklığı bunun üstündeyse ateş yakılamaz
 };
 
 const ALEV_N = 34, KIVILCIM_N = 14, DUMAN_N = 16;
 const rastgele = (a, b) => a + Math.random() * (b - a);
+const adim = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const pur = (t, s) => 0.78 + 0.14 * Math.sin(t * 13 + s) + 0.08 * Math.sin(t * 29 + s * 2.3) + 0.06 * Math.sin(t * 47.3 + s * 5.1);
 
-export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, isikHavuzu = null }) {
+export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, isikHavuzu = null, yagmur = () => 0 }) {
   const a = ATES_AYAR;
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   const N = dokunmatik ? Math.min(2, a.enCok) : a.enCok;
@@ -180,13 +192,13 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     const kaynak = isikH.kaynakEkle();   // 1.9.4: nokta isik havuzdan gelir (gölgesiz; sayi sabit, shader yeniden derlenmez)
     kaynak.menzil = a.isikMenzil;
     grup.add(g);
-    yuvalar.push({ g, tas, oduns, odunMalzeme, kul, kulMalzeme, kaynak, kullanimda: false, x: 0, z: 0, y: 0, durum: "yok", yas: 0, guc: 0, koz: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: 0 });
+    yuvalar.push({ g, tas, oduns, odunMalzeme, kul, kulMalzeme, kaynak, kullanimda: false, x: 0, z: 0, y: 0, durum: "yok", yas: 0, guc: 0, koz: 0, islak: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: 0 });
   }
 
   let sirayaz = 0;
   function kur(y, x, z) {
     const gy = zemin(x, z);
-    Object.assign(y, { kullanimda: true, x, z, y: gy, durum: "yanar", yas: 0, guc: 0, koz: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: ++sirayaz });
+    Object.assign(y, { kullanimda: true, x, z, y: gy, durum: "yanar", yas: 0, guc: 0, koz: 0, islak: 0, dumanG: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: ++sirayaz });
     y.g.position.set(x, gy, z);
     y.g.visible = true;
     // Taş halka: 9 taş, eşit olmayan boy ve açı, yere gömülü
@@ -258,6 +270,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     const yakin = enYakin(kamera.position, a.yakinMenzil);
     if (yakin) {
       if (yakin.durum === "yanar") { yakin.durum = "soner"; yakin.yas = 0; yakin.dumanBonus = 1; bildir("Ateş söndürüldü."); }
+      else if (yakin.islak > a.yakmaEsigi) { bildir("Odun ıslak, yanmıyor."); }   // 1.9.5.1: ıslak odun yanmaz, kuruyunca yakılır
       else { yakin.durum = "yanar"; yakin.yas = 0; yakin.dumanBonus = 0; bildir("Ateş yeniden yakıldı."); }
       return;
     }
@@ -290,6 +303,8 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
   addEventListener("keydown", (o) => { if (o.code === "KeyT" && !o.repeat && sonKamera) yak(sonKamera); });
 
   // ---------- Her kare ----------
+  const tumHavuzlar = [alev, kivilcim, duman];   // her karede yeni dizi ayrılmasın
+  const yaz = (hv, i, deger) => { for (let k = 0; k < hv.adetBasina; k++) hv.guc[i * hv.adetBasina + k] = deger; };
   let ruzgarVek = new THREE.Vector2();
   function guncelle(kamera, simdi, gecen) {
     sonKamera = kamera;
@@ -299,6 +314,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     ortakUniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
     ortakUniform.uIsik.value = Math.max(0.0, isikGucu());
     // Rüzgâr: yatay eğim (m); hamlede çok, fırtınada daha çok
+    const yagmurEtki = adim(a.yagmurEsigi, 0.8, Math.min(1, Math.max(0, yagmur())));   // 1.9.5.1: 0 yok, 1 sağanak
     const h = hamle(kamera.position.x, kamera.position.z, simdi);
     const e = (0.12 + 0.55 * h) * Math.min(2.2, ruzgarCarpani());
     ruzgarVek.set(YON.x * e, YON.y * e);
@@ -308,16 +324,23 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     yuvalar.forEach((y, i) => {
       if (!y.kullanimda) return;
       hepsiBos = false;
-      // Zaman çizelgesi
-      y.yas += dt;
+      const uzak = Math.hypot(kamera.position.x - y.x, kamera.position.z - y.z);
+      // Yağmur (1.9.5.1): odun ıslanır (alev direnir), yağmur dinince alevin ısısıyla kurur
+      if (yagmurEtki > 0) y.islak = Math.min(1, y.islak + dt * yagmurEtki / a.islanmaSuresi * (1 - a.alevDirenci * y.guc));
+      else y.islak = Math.max(0, y.islak - dt / a.kurumaSuresi * (y.durum === "yanar" ? 1 + 1.5 * y.guc : 0.4));
+      // Zaman çizelgesi (yağmurda yanma ve köz daha çabuk ilerler)
+      y.yas += dt * (y.durum === "yanar" ? 1 + a.yagmurHizlanma * yagmurEtki : y.durum === "koz" ? 1 + 2 * yagmurEtki : 1);
       let alevHedef = 0, kozHedef = 0, dumanHedef = 0;
       if (y.durum === "yanar") {
         const yanis = Math.min(1, y.yas / 6);                       // yanma: 6 sn'de tam alev
         const sonu = y.yas > a.yanmaSuresi ? 1 - Math.min(1, (y.yas - a.yanmaSuresi) / a.sonmeSuresi) : 1;
-        alevHedef = yanis * sonu;
+        alevHedef = yanis * sonu * (1 - a.alevKaybi * adim(0.1, 1, y.islak)) * (1 - a.yagmurAlevKaybi * yagmurEtki);
         kozHedef = Math.max(0.35 * yanis, 0.35 + 0.65 * alevHedef);
-        dumanHedef = 0.45 + 0.4 * alevHedef;
-        if (y.yas > a.yanmaSuresi + a.sonmeSuresi) { y.durum = "koz"; y.yas = 0; }
+        dumanHedef = 0.45 + 0.4 * alevHedef + 0.6 * adim(0.1, 0.9, y.islak);   // ıslak odun çok tüter
+        if (y.islak >= 1) {   // yağmur ateşi söndürdü: alev ~3 sn'de biter, duman patlar
+          y.durum = "soner"; y.yas = 0; y.dumanBonus = 1.5;
+          if (uzak < 25) bildir("Yağmur ateşi söndürdü.");
+        } else if (y.yas > a.yanmaSuresi + a.sonmeSuresi) { y.durum = "koz"; y.yas = 0; }
       } else if (y.durum === "soner") {
         // elle söndürülünce alev ~3 sn'de biter, köz ~20 sn'de, duman kısa patlar
         alevHedef = Math.max(0, 1 - y.yas / 3);
@@ -332,14 +355,12 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
       y.guc += (alevHedef - y.guc) * Math.min(1, dt * 3);
       y.koz += (kozHedef - y.koz) * Math.min(1, dt * 2);
       y.dumanG = (y.dumanG || 0) + (dumanHedef - (y.dumanG || 0)) * Math.min(1, dt * 1.5);
-      const uzak = Math.hypot(kamera.position.x - y.x, kamera.position.z - y.z);
       const goster = uzak < 140 ? 1 : 0;
 
-      // Parçacık gücü
-      const yaz = (hv, deger) => { for (let k = 0; k < hv.adetBasina; k++) hv.guc[i * hv.adetBasina + k] = deger * goster; };
-      yaz(alev, y.guc);
-      yaz(kivilcim, y.guc > 0.4 ? y.guc : 0);
-      yaz(duman, y.dumanG);
+      // Parçacık gücü (kıvılcım yağmurda söner)
+      yaz(alev, i, y.guc * goster);
+      yaz(kivilcim, i, (y.guc > 0.4 ? y.guc * (1 - 0.85 * yagmurEtki) : 0) * goster);
+      yaz(duman, i, y.dumanG * goster);
 
       // Işık: titreyen turuncu; köz zayıf kırmızı ışık verir
       const pf = pur(simdi, y.tohum);
@@ -365,7 +386,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
       }
     });
     if (!hepsiBos) {
-      for (const h2 of [alev, kivilcim, duman]) h2.g.attributes.aGuc.needsUpdate = true;
+      for (let k = 0; k < tumHavuzlar.length; k++) tumHavuzlar[k].g.attributes.aGuc.needsUpdate = true;
     }
   }
 
