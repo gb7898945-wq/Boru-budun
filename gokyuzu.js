@@ -20,11 +20,16 @@ const ANAHTARLAR = [
 // hava: { bulut: () => 0-1, sis: () => 0-1, yagmur: () => 0-1, kar: () => 0-1 } (hava.js, 1.8.1-1.8.4); verilmezse hep açık hava.
 export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakligi, hava = { bulut: () => 0, sis: () => 0, yagmur: () => 0, kar: () => 0, firtina: () => 0 } }) {
   let saat = 10;
+  { const ad = parseFloat(new URLSearchParams(location.search).get("saat")); if (Number.isFinite(ad)) saat = ((ad % 24) + 24) % 24; } // deneme: ?saat=23 o saatte açılır (saat yine akar)
   const tepe = new THREE.Color(), ufuk = new THREE.Color(), gecici = new THREE.Color();
   const sisGoruntu = new THREE.Color(); // sis/ufuk rengi, ekranda görünen (sRGB) değerle; sis.js ile aynı hesap
   const isikYonu = new THREE.Vector3();
   const bulutIsik = new THREE.Color(), bulutGolge = new THREE.Color();
   let bulutZamani = 0;
+  // Ay (1.9.1): evre 0-1 (0 yeni ay, 0,5 dolunay); öğlen 12'yi her geçişte 1/8 ilerler (bir ay turu 8 oyun günü). ?ay=0.5 ile başlangıç evresi seçilir.
+  const ayAdres = parseFloat(new URLSearchParams(location.search).get("ay"));
+  let ayEvresi = Number.isFinite(ayAdres) ? ((ayAdres % 1) + 1) % 1 : 0.42;
+  let ayAydinlik = 1;                       // aydınlık oranı 0 (yeni ay) - 1 (dolunay)
   let parlama = 0;                          // 1.8.5.2: şimşek parlaması 0-1 (simsek.js `parlat` ile her karede yazar)
   const parlamaYonu = new THREE.Vector3(0, 0.3, -1);
   const u = {
@@ -33,6 +38,7 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     // Bulutlar (1.8.1): kaplama 0-1, rüzgârla kayma zamanı, aydınlık ve gölge tarafı rengi
     uSisHava: { value: 0 }, // hava pusu seviyesi 0-1 (1.8.2): ufuk bandı yoğun sisle sis rengine karışır, güneş parlaması söner
     uBulut: { value: 0 }, uZaman: { value: 0 }, uBulutIsik: { value: bulutIsik }, uBulutGolge: { value: bulutGolge },
+    uGece: { value: 0 }, uAyAci: { value: 0 }, uAyIsik: { value: 1 },   // ay diski (1.9.1): gece 0/1, evre açısı, aydınlık oranı
     uParlama: { value: 0 }, uParlamaYonu: { value: parlamaYonu }, // şimşek: bulutlar çakan yönde ve genelde aydınlanır
   };
   const mesh = new THREE.Mesh(
@@ -47,7 +53,7 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
         }`,
       fragmentShader: `
         uniform vec3 uTepe, uUfuk, uDisk, uYon, uSis, uBulutIsik, uBulutGolge;
-        uniform float uYildiz, uBulut, uZaman, uSisHava, uParlama;
+        uniform float uYildiz, uBulut, uZaman, uSisHava, uParlama, uGece, uAyAci, uAyIsik;
         uniform vec3 uParlamaYonu;
         varying vec3 vYon;
         ${SIS_ISLEVI}
@@ -95,7 +101,26 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
           renk = mix(renk, bulutRenk, bulutAlfa);
           renk += vec3(0.35, 0.42, 0.7) * uParlama * (0.2 + 0.8 * pow(max(dot(d, normalize(uParlamaYonu)), 0.0), 6.0)) * (1.0 - bulutAlfa);
           // Gunes diski ve hale bulutun arkasinda kalir; kapali havada hale sonuk
-          renk += uDisk * (smoothstep(0.9994, 0.9997, a) * 3.0 * (1.0 - bulutAlfa * 0.97) + pow(a, 64.0) * 0.25 * (1.0 - 0.8 * uBulut));
+          renk += uDisk * (1.0 - uGece) * (smoothstep(0.9994, 0.9997, a) * 3.0 * (1.0 - bulutAlfa * 0.97) + pow(a, 64.0) * 0.25 * (1.0 - 0.8 * uBulut));
+          // Ay (1.9.1): evreli disk (kenarda terminator), koyu denizler, dolunayda geniş hale; bulut arkasında soluk
+          if (uGece > 0.5 && a > 0.0) {
+            const float R = 0.03;
+            vec3 sag = normalize(cross(uYon, vec3(0.0, 1.0, 0.0)));
+            vec3 ust = cross(sag, uYon);
+            renk += vec3(0.16, 0.21, 0.36) * pow(a, 90.0) * (0.15 + 0.85 * uAyIsik) * (1.0 - 0.7 * uBulut);   // hale (diskin altında kalır)
+            vec2 q = vec2(dot(d, sag), dot(d, ust)) / R;
+            float r2 = dot(q, q);
+            if (r2 < 1.0) {
+              vec3 n = vec3(q, sqrt(1.0 - r2));
+              vec3 L = vec3(-sin(uAyAci), 0.0, cos(uAyAci));
+              float aydin = smoothstep(-0.04, 0.04, dot(n, L));
+              float deniz = smoothstep(0.35, 0.62, bFbm(q * 2.4 + 5.0));
+              vec3 yuz = vec3(0.92, 0.94, 1.0) * mix(0.62, 1.0, deniz) * (0.85 + 0.15 * n.z);
+              vec3 ayRenk = mix(vec3(0.035, 0.045, 0.07), yuz * 0.8, aydin);
+              float kenar = 1.0 - smoothstep(0.9, 1.0, sqrt(r2));
+              renk = mix(renk, ayRenk, kenar * (1.0 - bulutAlfa * 0.9));
+            }
+          }
           vec3 h = floor(d * 220.0);
           float r = fract(sin(dot(h, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
           renk += vec3(step(0.997, r) * uYildiz * smoothstep(0.02, 0.25, d.y) * (1.0 - bulutAlfa));
@@ -117,11 +142,13 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
   const dugme = document.createElement("button");
   dugme.style.cssText = "position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:12;" +
     "padding:8px 12px;border:0;border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font:14px system-ui,sans-serif";
-  dugme.addEventListener("click", () => { saat = (saat + 3) % 24; });
+  dugme.addEventListener("click", () => { const onceki = saat; saat = (saat + 3) % 24; if (onceki < 12 && saat >= 12) ayEvresi = (ayEvresi + 1 / 8) % 1; });
   document.body.appendChild(dugme);
 
   function guncelle(konum, gecen) {
+    const oncekiSaat = saat;
     saat = (saat + Math.min(gecen, 0.1) * 24 / GUN_SURESI) % 24;
+    if (oncekiSaat < 12 && saat >= 12) ayEvresi = (ayEvresi + 1 / 8) % 1;   // ay her oyun günü ilerler
     let i = 0;
     while (saat >= ANAHTARLAR[i + 1][0]) i++;
     const a = ANAHTARLAR[i], b = ANAHTARLAR[i + 1];
@@ -134,6 +161,11 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     renk(gunes.color, 3);
     gunes.intensity = sayi(4);
     dolguIsik.intensity = sayi(5);
+    // Ay ışığı (1.9.1): gece ışığı ay evresine bağlı (yeni ay çok karanlık ama seçilir, dolunay belirgin mavi gümüş); gündüzde etkisiz
+    const geceW = THREE.MathUtils.clamp((0.9 - gunes.intensity) / 0.55, 0, 1);
+    ayAydinlik = (1 - Math.cos(ayEvresi * Math.PI * 2)) / 2;
+    gunes.intensity *= 1 + geceW * (-0.15 + 1.4 * ayAydinlik);
+    dolguIsik.intensity *= 1 + geceW * (0.05 + 0.6 * ayAydinlik);
 
     // Hava (1.8.1): bulutluluk arttıkça gök griye ve biraz koyuya döner, doğrudan güneş azalır, gökyüzü ışığı yayılır.
     // Bu, sis rengi hesaplanmadan ÖNCE yapılır; uzak arazi de aynı gri ufuğa karışır.
@@ -188,6 +220,9 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
     gunes.intensity += 3.2 * parlama;
     dolguIsik.intensity += 1.3 * parlama;
     u.uParlama.value = parlama;
+    u.uGece.value = gunduz ? 0 : 1;
+    u.uAyAci.value = (ayEvresi - 0.5) * Math.PI * 2;
+    u.uAyIsik.value = ayAydinlik;
     mesh.position.copy(konum);
     dugme.textContent = "🕒 " + String(Math.floor(saat)).padStart(2, "0") + ":" +
       String(Math.floor((saat % 1) * 60)).padStart(2, "0");
@@ -196,5 +231,5 @@ export function gokyuzuOlustur({ sahne, gunes, dolguIsik, gunesYonu, gunesUzakli
   // simsek.js her karede, guncelle'den ÖNCE çağırır: deger 0-1, yon çakan yönün birim vektörü
   function parlat(deger, yon) { parlama = deger; if (yon) parlamaYonu.copy(yon); }
 
-  return { mesh, guncelle, parlat, isikGucu: () => (saat >= 5.5 && saat < 19.5 ? Math.min(1, gunes.intensity / 2) : 0) };
+  return { mesh, guncelle, parlat, ay: () => ({ evre: ayEvresi, aydinlik: ayAydinlik }), isikGucu: () => (saat >= 5.5 && saat < 19.5 ? Math.min(1, gunes.intensity / 2) : 0) };
 }

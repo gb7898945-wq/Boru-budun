@@ -22,7 +22,7 @@ export const RENK_AYAR = {
   isikTonu: [1.03, 1.0, 0.95], // aydınlık bölgelerin çarpanı: hafif sıcak
   kontrast: 0.08, // yumuşak S eğrisi gücü (0 = kapalı)
   // Pozlama (three.js varsayılanı 1.0). ogle: güneş yüksekken; alacak: doğuş/batış; gece
-  pozlama: { ogle: 0.97, alacak: 1.08, gece: 1.0 },
+  pozlama: { ogle: 0.97, alacak: 1.08, gece: 1.3 }, // gece 1,3: göz karanlığa alışır (1.9.1); pozlamaHizi ile yumuşak geçer
   pozlamaHizi: 0.8, // yumuşak izleme hızı (1/sn)
   // Vinyet: alfa = kenardaki karanlık (0-1), ic = merkezden bu orandan sonra başlar
   vinyet: {
