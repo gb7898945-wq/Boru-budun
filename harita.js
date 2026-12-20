@@ -90,7 +90,8 @@ const RENK_ALT_TOPRAK = renkOlustur(176, 146, 104); // yapı tabanının kazı d
 // Zemin dokusu nötr (ortalama ~0.69 doğrusal parlaklık) olduğu için köşe rengi bununla bölünür.
 const DOKU_DUZELTME = 1 / 0.69;
 
-const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0, kum: 0 };
+const bolgeGecici = { kuru: 0, ciplak: 0, cakil: 0, kum: 0, dereKilli: 0 };
+const DERE_KILLI_PAY = 0.65; // 1.10.2.3: yatağın kum payının ne kadarı aslında ince/killi (kuruyunca çatlar)
 const dereGecici = { oyuk: 0, agirlik: 0, dis: 0 };
 
 // ---- Patikalar: obada kesişen iki eski ana yol + 1.6.6'da plana (su/otlak/uzak yerler) bağlanan yeni ağ ----
@@ -145,6 +146,7 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
   hedef.ciplak = duzgun(0.55, 0.67, toprakGurultu) * (1 - 0.9 * obaYakini);
   hedef.cakil = duzgun(0.56, 0.68, cakilGurultu) * (1 - 0.9 * obaYakini);
   hedef.kum = 0;
+  hedef.dereKilli = 0;
   // Kurumuş dere yatağı (1.10.2.2): tabanda ince kum, dış kıvrımda ve lekeler halinde çakıl; açılmış yamaçta çıplak toprak.
   const d = dereDeger(x, z, dereGecici);
   if (d.oyuk > 0.002) {
@@ -156,6 +158,9 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
     hedef.cakil = hedef.cakil * (1 - dereCakil) + 0.92 * dereCakil;
     hedef.kuru *= 1 - 0.9 * yamac;
     hedef.ciplak = Math.max(hedef.ciplak, 0.75 * yamac) * Math.max(0, 1 - 0.9 * hedef.kum - 0.9 * dereCakil);
+    // 1.10.2.3: ic kivrim ve tabanda (dis ~ 0, yani disi kum sayilan payin icinde) kumun bir kismi aslinda ince silt/kil;
+    // dis kivrimda (cakil agir basar) killi pay dusuk kalir. Bu, camurYatkinligi'nde kumun catlagi bastirmasini oranla azaltir.
+    hedef.dereKilli = hedef.kum * DERE_KILLI_PAY;
   }
   return hedef;
 }
@@ -163,8 +168,12 @@ export function bolgeAgirliklari(x, z, hedef = {}) {
 // Çamura yatkınlık (0-1; 1.8.3.4): yağmurdan bağımsız, zeminin ne kadar killi/çiğnenmiş olduğu. Çıplak toprak, patika, oba çevresinin çiğnenmiş
 // yeri ve yapı tabanı çamurlaşır; kuru bozkır az, çayır hiç; çakıl su süzdüğü için çok az. Girdiler bölge/yol/yaşam/tesviye ağırlıklarıdır.
 export function camurYatkinligi(bolge, yol, yasam, tesviye) {
-  const y = 0.95 * bolge.ciplak + 0.25 * bolge.kuru + 0.9 * yol + 0.6 * yasam + 0.9 * tesviye;
-  return Math.min(1, y) * (1 - 0.7 * bolge.cakil) * (1 - 0.85 * (bolge.kum || 0)); // kum su süzer, çamur olmaz (1.10.2.2)
+  // 1.10.2.3: dere yatağının iç kıvrımı ve tabanındaki kumun bir kısmı killi (dereKilli); o pay kumun çamuru/çatlağı
+  // bastırmasından MUAF tutulur (saf kum/çakıl su süzer, killi kısım kuruyunca çatlar) ve doğrudan eğilime eklenir.
+  const dereKilli = bolge.dereKilli || 0;
+  const y = 0.95 * bolge.ciplak + 0.25 * bolge.kuru + 0.9 * yol + 0.6 * yasam + 0.9 * tesviye + 0.9 * dereKilli;
+  const kumBaskisi = Math.max(0, (bolge.kum || 0) - dereKilli);
+  return Math.min(1, y) * (1 - 0.7 * bolge.cakil) * (1 - 0.85 * kumBaskisi); // kum su süzer, çamur olmaz (1.10.2.2)
 }
 
 // (x,z) için köşe/zemin rengi (doğrusal renk uzayı, doku düzeltmesi dahil). hedef: THREE.Color
