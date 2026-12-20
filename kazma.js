@@ -126,7 +126,7 @@ vec3 kToprakRengi(vec3 yer, float uzaklik, float derinlik, vec4 sinir, float kir
 `;
 
 // islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
-export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, kazildiginda = () => {}, islak = () => 0, kar = () => 0 }) {
+export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, kazildiginda = () => {}, islak = () => 0, kar = () => 0, karKazildi = () => {} }) {
   const derinlikler = new Map();   // ince kose -> kazilan derinlik (m)
   const kareler = new Map();       // arazi karesi -> ince ag
   const daireler = [];             // cim maskesi icin
@@ -259,9 +259,10 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
     ag.geometry.setIndex(indisler);
   }
 
-  function kaz(x, z) {
+  function kaz(x, z, dx = 0, dz = -1) {
     if (Math.hypot(x, z) > 140) return;
     const degisen = new Set();
+    let karHacim = 0;   // kar-11 (1.8.4.5e): bu vurusta ilk kez kazilan koselerdeki kar hacmi (m3)
     const nem = islak();
     const karSeviye = kar();
     const bas = (deger) => Math.ceil((deger - YARICAP + BOY / 2) / ADIM);
@@ -276,6 +277,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
           karKalinligi(vx, vz, karSeviye, suCukurlugu(vx, vz, cukurGecici).cukur, karGecici);
           karKalinlik.set(anahtar, karGecici.kapsama > 0.3 ? karGecici.kalinlik : 0);
           karIlkKayit.set(anahtar, karSeviye);   // kar-10: duvar katmani erimesi bu seviyeye oranlanir
+          karHacim += karKalinlik.get(anahtar) * ADIM * ADIM;   // kar-11: kose basina kar hacmi; karyigin.js cukurun yaninda yigin yapar
         }
         karSevKayit.set(anahtar, karSeviye);   // bu vurustan sonra yagan kar yeni sayilir (onceden yagan kar kazilip gider)
         const artis = VURUS * sertlikCarpani(mevcut, profil(i, j), nem, karKalinlik.get(anahtar) || 0) * (1 - uzaklik * uzaklik);
@@ -287,6 +289,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
       }
     }
     for (const anahtar of degisen) kareKur(anahtar % BOLME, Math.floor(anahtar / BOLME));
+    karKazildi(x, z, karHacim, dx, dz, YARICAP);   // kar-11: cim.engelAyarla (degisince) yigin dairelerini gorsun diye ondan ONCE
     daireler.push({ x, z, yaricap: YARICAP * 0.95 });
     degisince();
     kazildiginda(x, z);
@@ -298,7 +301,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
     kamera.getWorldDirection(bakis);
     bakis.y = 0;
     bakis.normalize();
-    kaz(kamera.position.x + bakis.x * 1.4, kamera.position.z + bakis.z * 1.4);
+    kaz(kamera.position.x + bakis.x * 1.4, kamera.position.z + bakis.z * 1.4, bakis.x, bakis.z);
   }
 
   const dugme = document.createElement("button");
