@@ -465,6 +465,13 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 - **Bulundu ve yapıldı:** `ates.js` `guncelle` her karede, her ateş için yeni bir `yaz` kapanışı ve her karede yeni `[alev, kivilcim, duman]` dizisi ayırıyordu. Kapanış modül düzeyine (`yaz(hv, i, deger)`), dizi bir kez kurulan `tumHavuzlar` listesine alındı. Davranış ve görüntü birebir aynı (Node testinde aynı güç değerleri). `Math.hypot` ateş başına karede 2 kez çağrılıyor, ihmal edilebilir, dokunulmadı.
 - **Bilerek yapılmadı:** kalite düşüren hiçbir şey (kural 8). Telefon FPS'i ölçülemedi; fps-5 sonrası telefonda ölçüm hâlâ bekliyor.
 
+### fps-6 — 20.12.2026: kar örtüsü shader'ında uzakta boşa hesaplanan gürültü (`karortusu.js`; telefonda onaylandı)
+- **Teşhis (telefon, gösterge + A/B):** Aynı yerde (187 m, hava Karlı, erime sürerken, 10-11h) kare süresi 44-53 ms (FPS 19-23) idi; `?karortusu=0` ile aynı anda 36.2 ms (FPS 28) ölçüldü — AO/Işıma'dan bağımsız, tek başına ~8-17 ms'lik fark. Ateş/meşale yanmıyorken de aynı fark gözlendi, yani sorun ateş/meşale değil, kar örtüsü shader'ıydı.
+- **Kök neden:** `alphamap_fragment`'taki `karGur` hesabının 4. gürültü terimi ve `karLeke` (2 `karTane` çağrısı, ~8 hash) `karIncelik` (36 m ötesinde 0'a inen yakınlık faktörü) ile çarpılıp `mix(...,karIncelik)` ile karıştırılıyordu; yani uzakta katkıları zaten 0 olduğu hâlde gürültü fonksiyonları yine de çağrılıyordu. Bu shader zemin, taş ve döküntü gibi TÜM standart malzemelere yamalı olduğu için (çok sayıda küçük nesne dahil) maliyet katlanıyordu.
+- **Yapılan (görüntü aynı):** Her iki yer `if (karIncelik > 0.001)` koşuluna alındı; `mix(a,b,0)=a` olduğu için sonuç matematiksel olarak birebir aynı, yalnız 36 m'den uzaktaki pikseller için gürültü çağrıları atlanıyor.
+- **Ölçüm (telefon):** Onaylandı, görüntüde fark yok, FPS iyileşti.
+- **Kalan (bilerek bırakıldı, gerekirse sıradaki):** `camur.js`/`birikinti.js` henüz ayrı profillenmedi; gerekirse aynı yöntemle (A/B + izole test) ele alınır.
+
 ### fps-5 — 20.12.2026: GPU turu, çim köşe gölgelendiricisi (`cim.js`; `index.html` yalnız sürüm etiketi)
 - **Teşhis:** fps-4 sonrası JS sıçraması yok (en kötü kare JS 7.6 ms); kalan ~38 ms kare süresi GPU. Yazılım çizicide özellik kapatma ölçümü: çim gizli -%34, gölge -%18, AO -%7, ışıma/gökyüzü ~0. En büyük kalem çim.
 - **Yapılan (görüntü aynı):** çim köşe gölgelendiricisinde (`yaprakHesapla`) görünmeyecek yapraklar gürültü/rüzgâr/doku hesaplarına girmeden erken atılır: (1) kaybolma mesafesi dışındaki (ölçeği zaten 0 olan, yapraklarin yarısından fazlası) ve (2) kamera görüş piramidinin dışındaki (arkada/yanda, 1 m paylı) yapraklar; hepsinin köşeleri aynı noktaya gider (alan 0). `zemin` hesabı öne alındı. Program anahtarı `bozkir-cim-v9`.
