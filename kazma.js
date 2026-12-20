@@ -4,6 +4,7 @@ import { bolgeRengi, bolgeAgirliklari, suCukurlugu } from "./harita.js";
 import { karKalinligi } from "./karortusu.js"; // kar-6 (1.8.4.4): kazilan yerdeki kar katmaninin kalinligi, zemindeki kar ile ayni formul
 import { ISLAK_CEPHE, islakCepheDerinligi, ISLAK_KADEME_SAYISI, KAR_KADEME } from "./islak.js"; // kar-10: kademe sabitleri (kar seviyesi fogFar icinden cozulur)
 import { birikintiBagla } from "./birikinti.js"; // yagmur-12 (1.8.3.5): kazma karesi de cevresiyle ayni birikinti kuralini gorsun
+import { catlakBagla } from "./catlak.js"; // 1.10.1: kazma karesinin kazılmamış kısmı da çevresiyle aynı çatlağı görsün
 import { camurBagla } from "./camur.js"; // yagmur-10: kazilan kare de cevresiyle ayni camuru gorsun
 
 const BOY = 300, BOLME = 160, INCE = 20;          // harita.js ile ayni boy ve bolme
@@ -177,6 +178,7 @@ export function kazmaOlustur({ arazi, kamera, yukseklik, degisince = () => {}, k
   malzeme.customProgramCacheKey = () => "kazma-toprak-15";
   birikintiBagla(malzeme);   // zincirlenir (sirasi onemsiz); kazma karesine `birik` kose niteligi kareKur'da yazilir
   camurBagla(malzeme);   // onBeforeCompile ve onbellek anahtari yazildiktan SONRA (onlari zincirler); kazma karesine `camur` kose niteligi kareKur'da yazilir
+  catlakBagla(malzeme);   // 1.10.1: kazma karesinin kazilmamis kismi cevresiyle ayni catlagi gorur; kazilmis yerde `camur` 0 oldugu icin catlak yok
   const kose = arazi.geometry.attributes.position, yon = arazi.geometry.attributes.normal;
   const dizin = arazi.geometry.index;
   const birikKaba = arazi.geometry.attributes.birik;   // harita.js: kaba kose basina (cukurluk, egim)

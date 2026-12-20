@@ -3,6 +3,7 @@
 // merkez araziyle ayni oldugu icin ek yerinde yarik ya da kayma olmaz.
 import * as THREE from "three";
 import { yukseklik, bolgeRengi, suCukurlugu } from "./harita.js";
+import { catlakBagla } from "./catlak.js"; // 1.10.1: çatlak toprak
 import { camurBagla } from "./camur.js"; // 1.8.3.4: ıslak killi zeminde çamur (köşe niteliği `camur` + ekran kartı kodu)
 import { birikintiBagla } from "./birikinti.js"; // 1.8.3.5: alçak düz yerlerde su birikintisi (köşe niteliği `birik`)
 
@@ -94,6 +95,7 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
     map: arazi.material.map, vertexColors: true, roughness: 0.95, metalness: 0.02,
   });
   camurBagla(malzeme);
+  catlakBagla(malzeme);   // 1.10.1: camurBagla'nın değişkenlerini kullanır (sıra önemsiz, ikisi de bağlı olmalı)
   birikintiBagla(malzeme);   // camurBagla'dan SONRA
   const parcalar = new Map();   // "sutun,satir" -> ag
   const isler = new Map();      // "sutun,satir" -> kurulmakta olan parça işi (fps-3); her karede yalnız ilki ilerler

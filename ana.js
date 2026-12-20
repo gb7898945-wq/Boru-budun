@@ -42,6 +42,7 @@ import { isikHavuzuOlustur } from "./isikhavuzu.js"; // 1.9.4: sabit sayida nokt
 import { mesaleOlustur } from "./mesale.js"; // 1.9.3: elde taşınan meşale (alev, ışık, sallanma)
 import { karYiginOlustur } from "./karyigin.js"; // kar-11 (1.8.4.5e): kazılan kar çukurun yanında yığın olur
 import { camurBagla } from "./camur.js";
+import { catlakBagla } from "./catlak.js"; // 1.10.1: kuruyan killi zeminde çatlak toprak (camurBagla'dan SONRA bağlanır)
 import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
 import { fpsOlustur } from "./fps.js";
 
@@ -145,6 +146,7 @@ const tesviyeDokusu = tesviyeDokusuOlustur(); // yapı zeminlerinin ince ayrınt
 tesviyeDokusu.baglan(arazi);
 birikintiBagla(arazi.material); // su birikintisi (1.8.3.5): camurBagla'dan sonra çağrılır (aynı malzemede `vCamur` kullanır, uzak parçalar için dunya.js, kazma kareleri için kazma.js kendi malzemesine bağlar)
 camurBagla(arazi.material); // ıslak killi zeminde çamur (1.8.3.4): tas.araziyeBagla ve tesviyeDokusu.baglan'dan SONRA (onların kodunu zincirler); uzak parçalar için dunya.js kendi malzemesine bağlar
+catlakBagla(arazi.material); // 1.10.1: çatlak toprak (camurBagla'nın köşe niteliğini ve değişkenlerini kullanır)
 
 // İşaret koyma (1.6.9): kazık / taş yığını; çim, bitki ve döküntü bu işaretlerin altından kalkar.
 const isaret = isaretOlustur({ degisince: () => cim.engelAyarla([...tas.daireler, ...kalinti.daireler, ...isaret.daireler]) });
