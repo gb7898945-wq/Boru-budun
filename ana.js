@@ -222,7 +222,7 @@ function dongu() {
   tesviyeDokusu.guncelle(kamera.position); fps.isaret("tesviyedoku");
   cim.guncelle(kamera.position, saat.elapsedTime, karOrtusu.seviye()); fps.isaret("cim");
   bocek.guncelle(kamera.position, saat.elapsedTime); fps.isaret("bocek");
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler)); fps.isaret("dokuntu");
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler), karOrtusu.seviye()); fps.isaret("dokuntu"); // kar-9: kar örtüsü döküntüyü gömer (1.8.4.5c)
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime); fps.isaret("ayakizi");
   yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu()); fps.isaret("yasamizi");
   bolgeler.guncelle(kamera.position, gecen);

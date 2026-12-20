@@ -2,12 +2,15 @@
 // Çakıl, taş, dal, saman, kuru yaprak, ot öbekleri (kılaç, yavşan, diken), tezek, kemik.
 // Dış model/resim yok: geometri ve renkler koddan üretilir (köşe renkleri).
 // Kullanım: const dokuntu = dokuntuOlustur(); sahne.add(dokuntu.mesh);
-//           her karede: dokuntu.guncelle(kamera.position, kazma.daireler);
+//           her karede: dokuntu.guncelle(kamera.position, kazma.daireler, karOrtusu.seviye());
+// kar-9 (1.8.4.5c): kar örtüsü olan yerde döküntü kar kalınlığı kadar gömülür (karortusu.js `karKalinligiG`, zemindeki kar ile aynı gürültü): küçükler tamamen kaybolur,
+//   büyükler kısmen görünür; temas gölgesi solar. Kar çekilince geri çıkar. Seviye 1/50 adımla değişince hücreler yeniden doldurulur (gölgelendirici değişmedi).
 // İki katman: YAKIN (ufak kırıntı, sık, kısa menzil) ve UZAK (iri parça, uzun menzil).
 // Menzil sonunda parçalar küçülerek kaybolur (aniden belirme olmaz). Çarpışma yok.
 
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
+import { karGurultuDegeri, karKalinligiG } from "./karortusu.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const YUKARI = new THREE.Vector3(0, 1, 0);
@@ -316,6 +319,9 @@ function solmaEkle(malzeme, menzil, puruz = false) {
   return malzeme;
 }
 
+const KAR_GOM_ADIM = 50; // kar seviyesi bu kadar kademeye bölünür; kademe değişince döküntü matrisleri yenilenir
+const gecMatris = new THREE.Matrix4(), gecGolge = new THREE.Matrix4(), karSonuc = {};
+
 export function dokuntuOlustur() {
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   const oran = dokunmatik ? 0.75 : 1;
@@ -609,8 +615,10 @@ export function dokuntuOlustur() {
       return kirdi;
     }
 
+    let karKademe = 0; // kar-9: güncel kar kademesi (0 = kar yok)
     function doldur(kazilan) {
       let golgeSayisi = 0;
+      const karVar = karKademe > 0, karSeviye = karKademe / KAR_GOM_ADIM;
       turler.forEach((tur, sira) => {
         const { mesh } = tur;
         let sayi = 0;
@@ -620,10 +628,29 @@ export function dokuntuOlustur() {
             if (oge.anahtar && kirikSeti.has(oge.anahtar)) continue; // kırılmış
             // Kazılan yerde döküntü kalmaz.
             if (kazilan.some((d) => (d.x - oge.x) ** 2 + (d.z - oge.z) ** 2 < d.yaricap ** 2)) continue;
-            mesh.setMatrixAt(sayi, oge.matris);
+            // kar-9: kar örtüsü kalınlığı kadar göm (dünya y'sinde aşağı); gölge kar kalınlaştıkça solar
+            let kalin = 0;
+            if (karVar) {
+              if (oge.karG === undefined) oge.karG = karGurultuDegeri(oge.x, oge.z);
+              kalin = karKalinligiG(oge.karG, karSeviye, 0, karSonuc).kalinlik;
+            }
+            if (kalin > 0.002) {
+              gecMatris.copy(oge.matris);
+              gecMatris.elements[13] -= kalin;
+              mesh.setMatrixAt(sayi, gecMatris);
+            } else mesh.setMatrixAt(sayi, oge.matris);
             mesh.setColorAt(sayi, oge.renk);
             sayi++;
-            if (oge.golge) golge.setMatrixAt(golgeSayisi++, oge.golge);
+            if (oge.golge) {
+              const sol = kalin > 0.002 ? 1 - Math.min(1, kalin / 0.03) : 1;
+              if (sol >= 0.999) golge.setMatrixAt(golgeSayisi++, oge.golge);
+              else if (sol > 0.05) {
+                gecGolge.copy(oge.golge);
+                const e = gecGolge.elements;
+                e[0] *= sol; e[1] *= sol; e[2] *= sol; e[8] *= sol; e[9] *= sol; e[10] *= sol; // yalnız yatay eksenler küçülür
+                golge.setMatrixAt(golgeSayisi++, gecGolge);
+              }
+            }
           }
         }
         mesh.count = sayi;
@@ -637,10 +664,12 @@ export function dokuntuOlustur() {
     let sonAnahtar = "", sonKazi = 0, eksik = [];
     let ilk = true;
 
-    const katman = (oyuncu, kazilan, hareket) => {
+    const katman = (oyuncu, kazilan, hareket, kar = 0) => {
+      const kademe = kar > 0.02 ? Math.round(Math.min(1, kar) * KAR_GOM_ADIM) : 0;
       const anahtar = Math.floor(oyuncu.x / hucre) + "," + Math.floor(oyuncu.z / hucre);
       let degisti = kazilan.length !== sonKazi;
       sonKazi = kazilan.length;
+      if (kademe !== karKademe) { karKademe = kademe; degisti = true; } // kar-9
       if (anahtar !== sonAnahtar) {
         sonAnahtar = anahtar;
         const ortaI = Math.floor(oyuncu.x / hucre), ortaJ = Math.floor(oyuncu.z / hucre);
@@ -677,11 +706,11 @@ export function dokuntuOlustur() {
 
   return {
     mesh: grup,
-    guncelle(oyuncu, kazilan = []) {
+    guncelle(oyuncu, kazilan = [], kar = 0) {
       // Yerinde dururken dal kırılmaz; yürüyünce kırılır.
       const hareket = sonOyuncu.x < 1e8 && Math.hypot(oyuncu.x - sonOyuncu.x, oyuncu.z - sonOyuncu.z) > 0.005;
       sonOyuncu.copy(oyuncu);
-      for (const katman of katmanlar) katman(oyuncu, kazilan, hareket);
+      for (const katman of katmanlar) katman(oyuncu, kazilan, hareket, kar);
     },
     kirikSayisi: () => kirikSayaci / 2,
     dallar: () => katmanlar.flatMap((k) => k.dallar()),
