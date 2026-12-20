@@ -38,6 +38,7 @@ import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
 import { karKur, karOrtusuOlustur } from "./karortusu.js";
 import { atesOlustur } from "./ates.js"; // 1.9.2: ateş (taş halkalı ocak, alev, kıvılcım, duman, ışık)
+import { mesaleOlustur } from "./mesale.js"; // 1.9.3: elde taşınan meşale (alev, ışık, sallanma)
 import { karYiginOlustur } from "./karyigin.js"; // kar-11 (1.8.4.5e): kazılan kar çukurun yanında yığın olur
 import { camurBagla } from "./camur.js";
 import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
@@ -166,6 +167,10 @@ const ates = atesOlustur({
 });
 sahne.add(ates.mesh);
 
+// Meşale (1.9.3): Meşale düğmesi / R tuşu; elde yanar, yürürken sallanır. Işığı açılışta kurulur (ışık sayısı sonradan değişmez).
+const mesale = mesaleOlustur({ kamera, isikGucu: gokyuzu.isikGucu });
+sahne.add(mesale.mesh);
+
 const kazma = kazmaOlustur({
   arazi, kamera, yukseklik, karKazildi: karYigin.ekle, islak: islak.seviye, kar: karOrtusu.seviye, // kar katmani: kazilan yerde altindan toprak cikar (1.8.4.4);  ıslak toprakta ıslanma cephesi ve kazı zorluğu (1.8.3.3b.3)
   degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]),
@@ -207,7 +212,7 @@ const kontrol = kontrolOlustur(kamera, olusturucu.domElement, kazma.zemin, { har
 // Derinlik geçişinde çizilmeyecekler: ince/dalgalı şeyler (çim, bitki, böcek, rüzgâr tozu, ayak izi, gökyüzü).
 const ao = aoOlustur({
   olusturucu, sahne, kamera, arazi,
-  gizle: () => [cim.mesh, bitki.mesh, bocek.mesh, ruzgar.mesh, ayakIzleri.mesh, gokyuzu.mesh],
+  gizle: () => [cim.mesh, bitki.mesh, bocek.mesh, ruzgar.mesh, ayakIzleri.mesh, gokyuzu.mesh, mesale.mesh],
 });
 
 // Işıma (1.7.5): ekran görüntüsündeki çok parlak yerlere (güneş, ay) yumuşak ışıma; sol üstte "Işıma" düğmesi / B tuşu (bloom.js).
@@ -254,6 +259,7 @@ function dongu() {
   islak.guncelle(gecen);
   karOrtusu.guncelle(gecen);
   ates.guncelle(kamera, saat.elapsedTime, gecen); // 1.9.2: alev, ışık, duman; ateşin içinden geçilmez
+  mesale.guncelle(kamera, saat.elapsedTime, gecen); fps.isaret("mesale"); // 1.9.3: ateş.guncelle çarpışmayı bitirdikten SONRA (kamera konumu kesinleşmiş olmalı)
   karYigin.guncelle(gecen); // kar-11: eriyen kar yığını küçülür
   birikinti.guncelle(gecen); fps.isaret("hava-seviyeleri");
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
