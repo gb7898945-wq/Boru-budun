@@ -13,6 +13,8 @@
 // Dışa açık:
 //   dereOyugu(x, z)            -> bu noktada zeminin kaç metre oyulduğu (0 = yatak yok)
 //   dereDeger(x, z, hedef)     -> hedef.oyuk (m), hedef.agirlik (0-1: yatak tabanında 1, üst kenarda 0), hedef.dis (0-1: dış kıvrım yamacı)
+//                                 1.10.2.4: + hedef.kenar (0-1: üst yamaçtan kenarın ~3,5 m ötesine uzanan bant; kurumuş ot burada biter),
+//                                 hedef.yonx / hedef.yonz (en yakın yatak diliminin ağızdan başa doğru birim yönü; sürüklenmiş dal ve kütük buna paralel yatar)
 //   dereler()                  -> şimdiye dek kurulmuş yatakların özeti (ağız, baş, uzunluk)
 //
 // Döngü uyarısı: bu dosya yükseklik için harita.js'in planYuksekligi()'ni (yatak oyulmamış zemin) kullanır, yukseklik()'i DEĞİL;
@@ -207,7 +209,7 @@ function hazirla(x, z) {
 const gecici = { oyuk: 0, agirlik: 0, dis: 0 };
 
 export function dereDeger(x, z, hedef) {
-  hedef.oyuk = 0; hedef.agirlik = 0; hedef.dis = 0;
+  hedef.oyuk = 0; hedef.agirlik = 0; hedef.dis = 0; hedef.kenar = 0; hedef.yonx = 0; hedef.yonz = 0;
   hazirla(x, z);
   if (!kabaHucreler.has(anahtar(Math.floor(x / KABA), Math.floor(z / KABA)))) return hedef;
 
@@ -254,6 +256,12 @@ export function dereDeger(x, z, hedef) {
   hedef.oyuk = derinlik * profil * koruma;
   hedef.agirlik = profil * koruma * duzgun(0, 0.25 * y.derinlik, derinlik);
   hedef.dis = profil > 0 ? Math.max(0, dis) : 0;
+
+  // 1.10.2.4: kenar bandı (üst yamacın yarısından kenarın 3,5 m ötesine) ve yatak yönü. Oyuk yok sayılacak kadar sığ yerde (baş) bant da kapanır.
+  const ustKenar = tabanYari + yamacBoyu;
+  hedef.kenar = duzgun(tabanYari + 0.45 * yamacBoyu, ustKenar, yanalYumusak) * (1 - duzgun(ustKenar, ustKenar + 3.5, yanalYumusak))
+    * koruma * duzgun(0, 0.25 * y.derinlik, derinlik);
+  hedef.yonx = en.dx; hedef.yonz = en.dz;
   return hedef;
 }
 

@@ -5,12 +5,16 @@
 //           her karede: dokuntu.guncelle(kamera.position, kazma.daireler, karOrtusu.seviye());
 // kar-9 (1.8.4.5c): kar örtüsü olan yerde döküntü kar kalınlığı kadar gömülür (karortusu.js `karKalinligiG`, zemindeki kar ile aynı gürültü): küçükler tamamen kaybolur,
 //   büyükler kısmen görünür; temas gölgesi solar. Kar çekilince geri çıkar. Seviye 1/50 adımla değişince hücreler yeniden doldurulur (gölgelendirici değişmedi).
+// dere-4 (1.10.2.4): kurumuş dere yatağında sürüklenmiş döküntü (`dere.js` `dereDeger`'i okur): suyun getirip bıraktığı kütükler ve kuru dallar
+//   yatak yönüne paralel yatar (dış kıvrımda ve kenarda daha çok), yuvarlak çakıl öbekleri çakıllı tabanda toplanır, yatağın üst kenarında kurumuş ot öbekleri biter.
+//   Yeni türler listelerin SONUNA eklendi (eski türlerin sırası ve rastgele dizileri değişmez); `dere: true` olan türler yatak dışında hiç aday üretmez.
 // İki katman: YAKIN (ufak kırıntı, sık, kısa menzil) ve UZAK (iri parça, uzun menzil).
 // Menzil sonunda parçalar küçülerek kaybolur (aniden belirme olmaz). Çarpışma yok.
 
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
 import { karGurultuDegeri, karKalinligiG, karEriyik, karSicakKademe } from "./karortusu.js";
+import { dereDeger } from "./dere.js"; // 1.10.2.4: yatak ağırlığı, kenar bandı ve yön
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const YUKARI = new THREE.Vector3(0, 1, 0);
@@ -67,7 +71,8 @@ export function orgu() {
 }
 
 // Taş: gürültüyle bozulmuş küre, düz kırık yüzler, damarlı renk, altı koyu, üstünde yer yer liken.
-export function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 0 }) {
+// yuvarlak (0-1, 1.10.2.4): dere çakılı gibi suyla aşınmış taş için yüzey tümsekliğini azaltır; 0 = eski davranış (birebir aynı).
+export function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 0, yuvarlak = 0 }) {
   const rastgele = tohumluUretec(tohum);
   const kaynak = new THREE.IcosahedronGeometry(1, ayrinti).attributes.position;
   const kesikler = Array.from({ length: koseli }, () => ({
@@ -76,7 +81,8 @@ export function tasGeometrisi({ tohum, ayrinti, yassi, koseli, anaRenk, liken = 
   const ana = renk(anaRenk), likenRengi = renk(0xa3a266), koyu = renk(0x3d372e);
   const nokta = (i) => {
     const p = v3().fromBufferAttribute(kaynak, i);
-    p.multiplyScalar(0.72 + 0.55 * gurultu(p.x * 1.6 + tohum, p.y * 1.6, p.z * 1.6) + 0.14 * gurultu(p.x * 5, p.y * 5 + tohum, p.z * 5));
+    const olcek = 0.72 + 0.55 * gurultu(p.x * 1.6 + tohum, p.y * 1.6, p.z * 1.6) + 0.14 * gurultu(p.x * 5, p.y * 5 + tohum, p.z * 5);
+    p.multiplyScalar(yuvarlak ? 1.065 + (1 - 0.6 * yuvarlak) * (olcek - 1.065) : olcek);
     for (const { yon, sinir } of kesikler) {
       const tasan = p.dot(yon) - sinir;
       if (tasan > 0) p.addScaledVector(yon, -tasan);
@@ -141,6 +147,31 @@ function dalGeometrisi(tohum, catal, anaRenk) {
     const orta = bas.clone().add(v3(Math.cos(aci) * boy * 0.5, 0.025 * rastgele(), Math.sin(aci) * boy * 0.5));
     const uc = orta.clone().add(v3(Math.cos(aci * 0.6) * boy * 0.5, 0.05 * rastgele(), Math.sin(aci * 0.6) * boy * 0.5));
     cubuk(o, [bas, orta, uc], [0.016, 0.01, 0.003], boya, 4);
+  }
+  return o.bitir();
+}
+
+// Sürüklenmiş kütük (1.10.2.4): suyun getirip bıraktığı, kabuğu soyulmuş, güneşte ağarmış kalın gövde parçası.
+// Yaklaşık 1 birim boy, x ekseninde (-0.5 .. 0.5); kalın uçta (x < 0) birkaç kök kütüğü, gövdede iki kırık dal kökü.
+function kutukGeometrisi(tohum, yuz) {
+  const rastgele = tohumluUretec(tohum);
+  const o = orgu();
+  const ana = renk(0x8b8373);
+  const boya = (i, k) => ana.clone().multiplyScalar(0.6 + 0.5 * gurultu(i * 1.3 + tohum, k * 2.1, 1.7) + 0.22 * gurultu(i * 4.1, k * 5.3 + tohum, 0.3));
+  const kap = [renk(0x9a8d73), renk(0x8a7d64), renk(0x7a6d56)]; // kırık uç: yıllanmış odun, taze dal kadar açık değil
+  const halka = 7;
+  const govde = Array.from({ length: halka }, (_, i) => v3(-0.5 + i / (halka - 1), 0.01 * Math.sin(i * 1.9 + tohum), (rastgele() - 0.5) * 0.05));
+  const yaricap = govde.map((_, i) => 0.088 * (1 - 0.3 * i / (halka - 1)) * (0.9 + 0.2 * rastgele()));
+  cubuk(o, govde, yaricap, boya, yuz, kap);
+  for (let c = 0; c < 2; c++) { // kırık dal kökleri
+    const bas = govde[1 + Math.floor(rastgele() * 4)].clone();
+    const yon = v3((rastgele() - 0.5) * 0.5, 0.8, (rastgele() - 0.5) * 0.9).normalize();
+    cubuk(o, [bas, bas.clone().addScaledVector(yon, 0.1 + 0.08 * rastgele())], [0.028, 0.018], boya, 4, kap);
+  }
+  for (let k = 0; k < 3; k++) { // kalın uçta kök kütükleri
+    const a = (k / 3) * Math.PI * 2 + rastgele();
+    const bas = v3(-0.46, 0, 0), son = v3(-0.62 - 0.12 * rastgele(), Math.cos(a) * 0.13, Math.sin(a) * 0.13);
+    cubuk(o, [bas, bas.clone().lerp(son, 0.55).add(v3(0, 0.015, 0)), son], [0.045, 0.03, 0.012], boya, 4, kap);
   }
   return o.bitir();
 }
@@ -348,6 +379,22 @@ export function dokuntuOlustur() {
       geo: dalGeometrisi(91, 2, 0x9c8260), sert: 0.5, kirilir: true, taban: 0x9c8260, adet: 36, olcek: [0.18, 0.45], gom: 0.028, golge: 0.3, kume: 3, yay: 0.5,
       sans: (b, yol, cayir) => (0.5 * cayir + 0.7 * b.kuru + 0.4 * b.ciplak) * (1 - 0.8 * yol),
     },
+    // ---- 1.10.2.4: kurumuş dere yatağı (yalnız yatakta ya da kenarında aday üretir; sans'ın 4. girdisi dereDeger sonucudur) ----
+    { // yuvarlak çakıl öbekleri: çakıllı tabanda toplanır, suyla aşınmış (yuvarlak) taşlar
+      geo: tasGeometrisi({ tohum: 131, ayrinti: 1, yassi: 0.55, koseli: 0, anaRenk: 0x9a9384, yuvarlak: 1 }),
+      dere: true, sert: 0.9, adet: 70, olcek: [0.022, 0.085], gom: 0.25, golge: 1.5, kume: 9, yay: 0.8,
+      sans: (b, yol, cayir, d) => d.agirlik * (0.1 + 0.9 * b.cakil) * (1 - yol),
+    },
+    { // sürüklenmiş kuru dal: ağarmış, yatak yönüne paralel
+      geo: dalGeometrisi(137, 3, 0x8d8574), dere: true, yonlu: 0.7, sert: 0.5, kirilir: true, taban: 0x8d8574,
+      adet: 30, olcek: [0.25, 0.6], gom: 0.028, golge: 0.3, kume: 3, yay: 0.9,
+      sans: (b, yol, cayir, d) => Math.min(1, d.agirlik * (0.5 + 0.4 * d.dis) + 0.15 * d.kenar) * (1 - 0.8 * yol),
+    },
+    { // yatak kenarında kurumuş, ağarmış ot öbeği
+      geo: obekGeometrisi({ tohum: 139, yaprak: dokunmatik ? 10 : 18, boy: 0.55, yatma: 0.85, en: 0.022, dip: 0x78683c, uc: 0xe6d7a0 }),
+      dere: true, adet: 45, olcek: [0.22, 0.5], gom: 0, golge: 0.4, kume: 4, yay: 0.7, cift: true,
+      sans: (b, yol, cayir, d) => 0.9 * d.kenar * (1 - yol),
+    },
   ];
   const uzak = [
     ...[[41, 0.55, 6, 0x8d877b, 1], [53, 0.75, 9, 0x796d5c, 0.6], [67, 0.38, 4, 0x8a8071, 0.9]].map(([tohum, yassi, koseli, anaRenk, liken]) => ({
@@ -383,6 +430,21 @@ export function dokuntuOlustur() {
       sert: 0.9, adet: 1.2, olcek: [0.07, 0.13], gom: 0.15, golge: 1.5, kume: 4, yay: 0.6, sans: (b) => 0.6 - 0.3 * b.cakil,
     },
     { geo: kemikGeometrisi(), sert: 0.5, adet: 0.12, olcek: [0.25, 0.5], gom: 0.04, golge: 0.35, kume: 1, yay: 0, sans: () => sert.kuru },
+    // ---- 1.10.2.4: kurumuş dere yatağı ----
+    { // sürüklenmiş kütük: dış kıvrımda ve kenarda takılı kalır, yatak yönüne paralel
+      geo: kutukGeometrisi(151, dokunmatik ? 6 : 8), dere: true, yonlu: 0.6, sert: 0.6, adet: 1.5, olcek: [0.6, 1.6], gom: 0.05, golge: 0.4, kume: 2, yay: 1.2,
+      sans: (b, yol, cayir, d) => Math.min(1, d.agirlik * (0.25 + 0.75 * d.dis) + 0.1 * d.kenar) * (1 - yol),
+    },
+    { // iri yuvarlak taşlar (nehir taşı)
+      geo: tasGeometrisi({ tohum: 157, ayrinti: dokunmatik ? 1 : 2, yassi: 0.6, koseli: 0, anaRenk: 0x948b7c, yuvarlak: 1 }),
+      dere: true, sert: 0.9, adet: 5, olcek: [0.08, 0.24], gom: 0.22, golge: 1.5, kume: 4, yay: 1.1,
+      sans: (b, yol, cayir, d) => d.agirlik * (0.15 + 0.85 * b.cakil) * (1 - yol),
+    },
+    { // yatak kenarında iri, kurumuş, başaklı ot
+      geo: obekGeometrisi({ tohum: 163, yaprak: dokunmatik ? 22 : 40, boy: 0.9, yatma: 0.6, en: 0.02, dip: 0x6b5f36, uc: 0xe2d09a, basak: dokunmatik ? 4 : 6 }),
+      dere: true, adet: 14, olcek: [0.3, 0.7], gom: 0, golge: 0.5, kume: 4, yay: 1.1, cift: true,
+      sans: (b, yol, cayir, d) => 0.9 * d.kenar * (1 - yol),
+    },
   ];
 
   const grup = new THREE.Group();
@@ -506,7 +568,7 @@ export function dokuntuOlustur() {
 
     const hucreler = new Map(); // "i,j" -> tür başına öğe listesi
     const yedek = new Map(); // öteki katmanın sorguları için geçici hücreler
-    const normal = v3(), donus = new THREE.Quaternion(), egim = new THREE.Quaternion(), bolge = {};
+    const normal = v3(), donus = new THREE.Quaternion(), egim = new THREE.Quaternion(), bolge = {}, dereO = {};
 
     function hucreKur(i, j) {
       const sertler = []; // bu hücrede yer kaplayan taş/dal/tezek/kemik: birbirine girmesin
@@ -517,15 +579,24 @@ export function dokuntuOlustur() {
         const kumeSayisi = Math.floor(beklenen / tur.kume + rastgele());
         for (let k = 0; k < kumeSayisi; k++) {
           const kx = (i + rastgele()) * hucre, kz = (j + rastgele()) * hucre;
+          // 1.10.2.4: yatak türleri önce ucuz süzgeçten geçer (yatağı olmayan yerde dereDeger tek aramayla çıkar); bolgeAgirliklari yalnız yatakta çağrılır.
+          let yonAcisi = 0;
+          if (tur.dere) {
+            dereDeger(kx, kz, dereO);
+            if (dereO.agirlik < 0.02 && dereO.kenar < 0.02) continue;
+            yonAcisi = Math.atan2(-dereO.yonz, dereO.yonx); // x ekseni (geometrinin uzun ekseni) yatak yönüne döner
+          }
           bolgeAgirliklari(kx, kz, bolge);
           const cayir = Math.max(0, 1 - bolge.kuru - bolge.ciplak - bolge.cakil);
-          const sans = tur.sans(bolge, yolAgirligi(kx, kz), cayir);
+          const sans = tur.sans(bolge, yolAgirligi(kx, kz), cayir, dereO);
           if (rastgele() >= sans) continue;
           const kumeTonu = 0.85 + rastgele() * 0.3;
           for (let n = 0; n < tur.kume; n++) {
             const a = rastgele() * Math.PI * 2, r = tur.yay * rastgele() * rastgele() * 1.6;
             const x = kx + Math.cos(a) * r, z = kz + Math.sin(a) * r;
-            const don = rastgele() * Math.PI * 2, t = rastgele(), ton = kumeTonu * (0.82 + rastgele() * 0.36);
+            // yonlu türler (sürüklenmiş dal, kütük): yatak yönüne paralel, iki uçtan biri rastgele, en çok `yonlu` radyan sapma
+            const don = tur.yonlu ? yonAcisi + (rastgele() < 0.5 ? 0 : Math.PI) + (rastgele() - 0.5) * tur.yonlu : rastgele() * Math.PI * 2;
+            const t = rastgele(), ton = kumeTonu * (0.82 + rastgele() * 0.36);
             const sicak = (rastgele() - 0.5) * 0.14;
             // Çoğu ufak, arada irisi.
             const olcek = tur.olcek[0] + (tur.olcek[1] - tur.olcek[0]) * t * t;
