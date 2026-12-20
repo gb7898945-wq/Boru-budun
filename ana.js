@@ -36,7 +36,7 @@ import { yagmurOlustur } from "./yagmur.js";
 import { karOlustur } from "./kar.js";
 import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
-import { karKur, karOrtusuOlustur } from "./karortusu.js";
+import { karKur, karOrtusuOlustur, karSicakAyarla } from "./karortusu.js";
 import { atesOlustur } from "./ates.js"; // 1.9.2: ateş (taş halkalı ocak, alev, kıvılcım, duman, ışık)
 import { isikHavuzuOlustur } from "./isikhavuzu.js"; // 1.9.4: sabit sayida nokta isik, ates ve mesale kaynaklari bunlara dagitilir
 import { mesaleOlustur } from "./mesale.js"; // 1.9.3: elde taşınan meşale (alev, ışık, sallanma)
@@ -167,7 +167,7 @@ const isikHavuzu = isikHavuzuOlustur();
 sahne.add(isikHavuzu.mesh);
 
 const ates = atesOlustur({
-  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu, isikHavuzu, yagmur: hava.yagmur, // 1.9.5.1: yağmurda ateş (odun ıslanır, alev küçülür, söner)
+  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu, isikHavuzu, yagmur: hava.yagmur, kar: hava.kar, // 1.9.5.3: kar yağarken eriyen zemin yeniden kapanır; 1.9.5.1: yağmurda ateş (odun ıslanır, alev küçülür, söner)
   degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]),
 });
 sahne.add(ates.mesh);
@@ -267,7 +267,7 @@ function dongu() {
   cimIsigi.guc = gokyuzu.isikGucu();
   islak.guncelle(gecen);
   karOrtusu.guncelle(gecen);
-  ates.guncelle(kamera, saat.elapsedTime, gecen); // 1.9.2: alev, ışık, duman; ateşin içinden geçilmez
+  ates.guncelle(kamera, saat.elapsedTime, gecen); karSicakAyarla(ates.sicaklar()); // 1.9.5.3: ateşin çevresinde kar erir (karortusu.js) // 1.9.2: alev, ışık, duman; ateşin içinden geçilmez
   mesale.guncelle(kamera, saat.elapsedTime, gecen); isikHavuzu.guncelle(kamera.position, gecen); fps.isaret("mesale"); // kaynaklar (ateş, meşale) yazıldıktan SONRA: en önemli kaynaklar sabit ışıklara dağıtılır; // 1.9.3: ateş.guncelle çarpışmayı bitirdikten SONRA (kamera konumu kesinleşmiş olmalı)
   karYigin.guncelle(gecen); // kar-11: eriyen kar yığını küçülür
   birikinti.guncelle(gecen); fps.isaret("hava-seviyeleri");

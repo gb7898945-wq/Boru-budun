@@ -45,6 +45,10 @@ export const ATES_AYAR = {
   isikTitreme: 1.8,      // fırtınada ışık titreşim genliği çarpanı (1 + bu x fırtına x hamle)
   kivilcimRuzgar: 1.6,   // fırtınada kıvılcım savrulması (1 + bu x fırtına x hamle) kat
   ruzgarHizlanma: 0.6,   // fırtınalı hamlede yanma süresi (1 + bu) kata kadar hızlı ilerler
+  // Kar (1.9.5.3): ateşin çevresinde kar erir (karortusu.js `karSicakAyarla`)
+  eriyikYaricap: 2.6,    // tam ısınmış ateşin eritip açtığı zemin yarıçapı (m)
+  isinmaHizi: 0.12,      // zemin ısınma hızı (1/sn; ~25 sn'de neredeyse tam)
+  karKapamaHizi: 0.012,  // kar YAĞARKEN açılan zemin yeniden kapanma hızı (1/sn x kar şiddeti; yağış yokken açık kalır)
 };
 
 const ALEV_N = 34, KIVILCIM_N = 14, DUMAN_N = 16;
@@ -52,7 +56,7 @@ const rastgele = (a, b) => a + Math.random() * (b - a);
 const adim = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const pur = (t, s) => 0.78 + 0.14 * Math.sin(t * 13 + s) + 0.08 * Math.sin(t * 29 + s * 2.3) + 0.06 * Math.sin(t * 47.3 + s * 5.1);
 
-export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, isikHavuzu = null, yagmur = () => 0 }) {
+export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, isikHavuzu = null, yagmur = () => 0, kar = () => 0 }) {
   const a = ATES_AYAR;
   const dokunmatik = matchMedia("(pointer: coarse)").matches;
   const N = dokunmatik ? Math.min(2, a.enCok) : a.enCok;
@@ -199,13 +203,13 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     const kaynak = isikH.kaynakEkle();   // 1.9.4: nokta isik havuzdan gelir (gölgesiz; sayi sabit, shader yeniden derlenmez)
     kaynak.menzil = a.isikMenzil;
     grup.add(g);
-    yuvalar.push({ g, tas, oduns, odunMalzeme, kul, kulMalzeme, kaynak, kullanimda: false, x: 0, z: 0, y: 0, durum: "yok", yas: 0, guc: 0, koz: 0, islak: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: 0 });
+    yuvalar.push({ g, tas, oduns, odunMalzeme, kul, kulMalzeme, kaynak, kullanimda: false, x: 0, z: 0, y: 0, durum: "yok", yas: 0, guc: 0, koz: 0, islak: 0, sicak: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: 0 });
   }
 
   let sirayaz = 0;
   function kur(y, x, z) {
     const gy = zemin(x, z);
-    Object.assign(y, { kullanimda: true, x, z, y: gy, durum: "yanar", yas: 0, guc: 0, koz: 0, islak: 0, dumanG: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: ++sirayaz });
+    Object.assign(y, { kullanimda: true, x, z, y: gy, durum: "yanar", yas: 0, guc: 0, koz: 0, islak: 0, sicak: 0, dumanG: 0, dumanBonus: 0, tohum: Math.random() * 100, sira: ++sirayaz });
     y.g.position.set(x, gy, z);
     y.g.visible = true;
     // Taş halka: 9 taş, eşit olmayan boy ve açı, yere gömülü
@@ -370,6 +374,10 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
       y.koz += (kozHedef - y.koz) * Math.min(1, dt * 2);
       y.dumanG = (y.dumanG || 0) + (dumanHedef - (y.dumanG || 0)) * Math.min(1, dt * 1.5);
       const goster = uzak < 140 ? 1 : 0;
+      // 1.9.5.3: zemin ısınır (ateş yanarken), eriyen yer açık kalır; yalnız kar yağarken yeniden kapanır
+      const isiHedef = Math.min(1, y.guc + 0.5 * y.koz);
+      if (isiHedef > y.sicak) y.sicak += (isiHedef - y.sicak) * Math.min(1, dt * a.isinmaHizi);
+      else y.sicak = Math.max(0, y.sicak - dt * a.karKapamaHizi * Math.min(1, Math.max(0, kar())));
 
       // Parçacık gücü (kıvılcım yağmurda söner)
       yaz(alev, i, y.guc * goster);
@@ -412,5 +420,17 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     y.g.visible = onceki;
   }
 
-  return { mesh: grup, daireler, yak, guncelle, sayi: () => yuvalar.filter((y) => y.kullanimda).length, yuvalar: () => yuvalar, isit };
+  // 1.9.5.3: kar için sıcak kaynaklar (ana.js her karede karortusu.karSicakAyarla'ya verir); dizi ve nesneler yeniden kullanılır
+  const sicakListe = yuvalar.map(() => ({ x: 0, z: 0, yaricap: a.eriyikYaricap, guc: 0 }));
+  function sicaklar() {
+    yuvalar.forEach((y, i) => {
+      const s = sicakListe[i];
+      s.x = y.x; s.z = y.z;
+      s.guc = y.kullanimda ? adim(0.02, 0.4, y.sicak) : 0;
+      s.yaricap = a.eriyikYaricap * (0.35 + 0.65 * y.sicak);
+    });
+    return sicakListe;
+  }
+
+  return { mesh: grup, daireler, yak, guncelle, sicaklar, sayi: () => yuvalar.filter((y) => y.kullanimda).length, yuvalar: () => yuvalar, isit };
 }

@@ -10,7 +10,7 @@
 
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
-import { karGurultuDegeri, karKalinligiG } from "./karortusu.js";
+import { karGurultuDegeri, karKalinligiG, karEriyik, karSicakKademe } from "./karortusu.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı
 const YUKARI = new THREE.Vector3(0, 1, 0);
@@ -616,6 +616,7 @@ export function dokuntuOlustur() {
     }
 
     let karKademe = 0; // kar-9: güncel kar kademesi (0 = kar yok)
+    let sonSicakKademe = 0; // 1.9.5.3: ateşin eriyik alanı değişince (karda) döküntü yeniden gömülür
     function doldur(kazilan) {
       let golgeSayisi = 0;
       const karVar = karKademe > 0, karSeviye = karKademe / KAR_GOM_ADIM;
@@ -632,7 +633,7 @@ export function dokuntuOlustur() {
             let kalin = 0;
             if (karVar) {
               if (oge.karG === undefined) oge.karG = karGurultuDegeri(oge.x, oge.z);
-              kalin = karKalinligiG(oge.karG, karSeviye, 0, karSonuc).kalinlik;
+              kalin = karKalinligiG(oge.karG, karSeviye, 0, karSonuc, karEriyik(oge.x, oge.z)).kalinlik; // 1.9.5.3: ateşin erittiği yerde gömülmez
             }
             if (kalin > 0.002) {
               gecMatris.copy(oge.matris);
@@ -670,6 +671,8 @@ export function dokuntuOlustur() {
       let degisti = kazilan.length !== sonKazi;
       sonKazi = kazilan.length;
       if (kademe !== karKademe) { karKademe = kademe; degisti = true; } // kar-9
+      const sicakK = karSicakKademe();
+      if (sicakK !== sonSicakKademe) { sonSicakKademe = sicakK; if (karKademe > 0) degisti = true; } // 1.9.5.3
       if (anahtar !== sonAnahtar) {
         sonAnahtar = anahtar;
         const ortaI = Math.floor(oyuncu.x / hucre), ortaJ = Math.floor(oyuncu.z / hucre);
