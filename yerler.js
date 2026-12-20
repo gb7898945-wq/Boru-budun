@@ -10,13 +10,16 @@
 //   - Konumlar sabit tohumludur: her oyunda aynı yerdedir. Dünya sonsuzdur, plan hücre hücre üretilir.
 //
 // Dışa açık:
+//   suYerleriHucre(i, j)         -> plan hücresindeki su yerleri (dere.js için)
 //   OBA                          -> { x, z, yaricap, ad }
 //   yerleriBul(x0, z0, x1, z1)   -> dikdörtgenle kesişen yerler
 //   yerBul(x, z)                 -> noktanın içinde bulunduğu yer (su > oba > otlak) ya da null
 //   enYakinYer(tur, x, z, enFazla) -> en yakın "su" | "otlak" | "oba" yeri ya da null
 // Her yer: { tur: "oba"|"otlak"|"su", cesit?: "pinar"|"gol", ad, x, z, yaricap }
 
-import { yukseklik } from "./harita.js";
+// Su/otlak yeri dere yatağından (dere.js) ÖNCE belirlenir; bu yüzden yatak oyulmamış zemin yüksekliği (planYuksekligi) kullanılır.
+// (Yatak yokken yukseklik() ile aynı değeri verir; döngüye girmemek için ayrı tutulur.)
+import { planYuksekligi as yukseklik } from "./harita.js";
 
 const HUCRE = 600;           // plan hücresi (m)
 const OBA_YARICAPI = 80;     // obanın kapladığı alan (zemin 60 m'ye kadar düzleştirilmiş, bkz. harita.js)
@@ -143,6 +146,14 @@ function hucreYerleri(i, j) {
     if (en) liste.push({ tur: "otlak", ad: adSec(OTLAK_ADLARI, r), x: en.x, z: en.z, yaricap: 150 + r() * 130 });
   }
   hucreler.set(anahtar, liste);
+  return liste;
+}
+
+// Verilen plan hücresindeki su yerleri (pınar/göl); obanın kendi suyu, bulunduğu hücreye eklenir. (dere.js okur, 1.10.2)
+export function suYerleriHucre(i, j) {
+  const liste = hucreYerleri(i, j).filter((y) => y.tur === "su");
+  const obaSu = obaYakiniGetir()[0];
+  if (Math.floor(obaSu.x / HUCRE) === i && Math.floor(obaSu.z / HUCRE) === j) liste.push(obaSu);
   return liste;
 }
 

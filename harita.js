@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { yolAgirligi as planYolAgirligi, yolDaireleri as planYolDaireleri } from "./patika.js";
 import { yasamAgirligi, yasamDaireleri } from "./yasam.js";
 import { tesviyeYukseklik, tesviyeAgirligi, tesviyeAltToprak, tesviyeDaireleri } from "./tesviye.js";
+import { dereOyugu } from "./dere.js"; // 1.10.2.1: kurumuş dere yatağı oyuğu
 
 function tohumluRastgele(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -40,7 +41,7 @@ function katmanliGurultu(x, y, katmanSayisi = 4) {
 // Dünya koordinatında (x,z) için zemin yüksekliği.
 // Geniş düzlükler ile engebeli tepelik alanlar, ufak tümsekler; obası düzce, patikalar hafif çökük.
 // Yapı altları (tesviye.js, 1.6.8) bu doğal yükseklikten sonra düzlenir: bkz. aşağıdaki yukseklik().
-function dogalYukseklik(x, z) {
+function tabanYukseklik(x, z) {
   const genis = katmanliGurultu(x * 0.012, z * 0.012, 4);
   const ince = katmanliGurultu(x * 0.08, z * 0.08, 2);
   const obaUzagi = duzgun(15, 60, Math.sqrt(x * x + z * z)); // fps-3: hypot yerine sqrt
@@ -51,6 +52,16 @@ function dogalYukseklik(x, z) {
     + (genis - 0.5) * (4.5 + 4.5 * engebe)
     + ((ince - 0.5) * (0.3 + 0.7 * engebe) + tumsek * 0.45 * obaUzagi) * (1 - yol)
     - 0.15 * yol;
+}
+
+// Dere yatağı oyulmamış zemin (1.10.2.1): yerler.js su yerlerini ve dere.js yatak izini bunun üstünde arar (döngüye girmemek için).
+export function planYuksekligi(x, z) {
+  return tabanYukseklik(x, z);
+}
+
+// Doğal yükseklik = taban yükseklik - kurumuş dere yatağı oyuğu (dere.js; yatak yoksa 0, değer eskisiyle birebir aynı).
+function dogalYukseklik(x, z) {
+  return tabanYukseklik(x, z) - dereOyugu(x, z);
 }
 
 // Oyunun gördüğü zemin yüksekliği: doğal yükseklik + yapı altlarının düzlenmesi (tesviye.js).
