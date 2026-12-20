@@ -314,6 +314,12 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### fps-5 — 20.12.2026: GPU turu, çim köşe gölgelendiricisi (`cim.js`; `index.html` yalnız sürüm etiketi)
+- **Teşhis:** fps-4 sonrası JS sıçraması yok (en kötü kare JS 7.6 ms); kalan ~38 ms kare süresi GPU. Yazılım çizicide özellik kapatma ölçümü: çim gizli -%34, gölge -%18, AO -%7, ışıma/gökyüzü ~0. En büyük kalem çim.
+- **Yapılan (görüntü aynı):** çim köşe gölgelendiricisinde (`yaprakHesapla`) görünmeyecek yapraklar gürültü/rüzgâr/doku hesaplarına girmeden erken atılır: (1) kaybolma mesafesi dışındaki (ölçeği zaten 0 olan, yapraklarin yarısından fazlası) ve (2) kamera görüş piramidinin dışındaki (arkada/yanda, 1 m paylı) yapraklar; hepsinin köşeleri aynı noktaya gider (alan 0). `zemin` hesabı öne alındı. Program anahtarı `bozkir-cim-v9`.
+- **Ölçüm (yazılım çizici, durağan, AO+ışıma açık):** kare süresi ~606 -> ~507 ms (-%16). Eski/yeni ekran görüntüsü farkı, eski/eski tekrarının farkıyla aynı düzeyde (zamanla değişen bulut/toz kaynaklı); konsolda hata yok. Telefon ölçülmedi.
+- **Yapılmadı (kalite düşürür, onay ister):** piksel oranı, yaprak sayısı, gölge haritası boyutu, AO/ışıma kalitesi.
+
 ### fps-4 — 20.12.2026: kalan JS sıçramaları + "en uzun iş" göstergesi (`fps.js`, `ana.js`, `cim.js`, `tas.js`; `index.html` yalnız sürüm etiketi)
 
 - **Telefon ölçümü (fps-3 yayındayken):** en kötü kare 109 ms (JS 101), takılma 35, ortalama JS 4,4 ms; yani sıçrama sürüyordu ama dunya.js düzeltmesi 143 -> 109 ms indirmişti. AO ve Işıma hâlâ açıktı (sürekli ~39 ms kare = ekran kartı yükü).

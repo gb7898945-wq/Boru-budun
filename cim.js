@@ -429,6 +429,24 @@ export function cimOlustur({
           // Her yapragin kaybolma mesafesi farkli: toplu buyume/kuculme dalgasi olusmaz.
           float esik = kare * mix(0.26, 0.49, fract(iFaz * 0.159155));
           float yakinlik = 1.0 - smoothstep(esik - 1.5, esik, uzaklik);
+          // GPU tasarrufu (fps-5): gorunmeyecek yaprak (tamamen kaybolmus ya da kamera gorusunun disinda) hesaplanmadan atilir.
+          // Cikti ayni: bu yapraklarin olcegi zaten 0 ya da ekran disinda. Tum kose noktalari ayni yere gider = alani 0.
+          float zemin = zeminYuksekligi(dunyaXZ) - 0.03; // hafif gom: arazi ucgenlerinden tasma olmasin
+          bool at = yakinlik <= 0.0;
+          if (!at) {
+            vec4 gv = modelViewMatrix * vec4(dunyaXZ.x, zemin + 0.15, dunyaXZ.y, 1.0);
+            float r = 1.0; // yaprak boyu + ruzgar yatmasi + ezilme payi (yaprak en cok ~0.3 m)
+            float p00 = projectionMatrix[0][0];
+            float p11 = projectionMatrix[1][1];
+            at = (gv.z > r) || (abs(gv.x) * p00 - r * p00 > -gv.z + r) || (abs(gv.y) * p11 - r * p11 > -gv.z + r);
+          }
+          if (at) {
+            gKonum = vec3(dunyaXZ.x, zemin, dunyaXZ.y);
+            gNormal = vec3(0.0, 1.0, 0.0);
+            vKarYuk = 0.0; vKarKap = 0.0; vYerYuk = 0.0; vT = 0.0; vRenk = 0.0; vHamle = 0.0;
+            vCimDunya = gKonum;
+            return;
+          }
 
           // Orttu maskesi: yamalar halinde buyuyen cim.
           float n = katmanliGurultu(dunyaXZ * uMaskeOlcek + vec2(3.7, 9.1));
@@ -493,7 +511,6 @@ export function cimOlustur({
           pD.y *= 1.0 - 0.38 * min(yatma * yatma, 1.0) * t; // yatan yaprak uzamasin
           vHamle = hamle;
 
-          float zemin = zeminYuksekligi(dunyaXZ) - 0.03; // hafif gom: arazi ucgenlerinden tasma olmasin
           gKonum = vec3(dunyaXZ.x + pD.x + ruzgarKaymasi.x,
                         zemin + pD.y,
                         dunyaXZ.y + pD.z + ruzgarKaymasi.y);
@@ -577,7 +594,7 @@ export function cimOlustur({
         `
       );
   };
-  malzeme.customProgramCacheKey = () => "bozkir-cim-v8";
+  malzeme.customProgramCacheKey = () => "bozkir-cim-v9";
 
   const mesh = new THREE.Mesh(geometri, malzeme);
   mesh.frustumCulled = false; // yapraklar gölgelendiricide yerleştiriliyor
