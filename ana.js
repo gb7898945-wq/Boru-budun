@@ -37,6 +37,7 @@ import { karOlustur } from "./kar.js";
 import { sicramaOlustur } from "./sicrama.js";
 import { islakKur, islakOlustur, islakKodla } from "./islak.js";
 import { karKur, karOrtusuOlustur } from "./karortusu.js";
+import { atesOlustur } from "./ates.js"; // 1.9.2: ateş (taş halkalı ocak, alev, kıvılcım, duman, ışık)
 import { karYiginOlustur } from "./karyigin.js"; // kar-11 (1.8.4.5e): kazılan kar çukurun yanında yığın olur
 import { camurBagla } from "./camur.js";
 import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
@@ -158,9 +159,16 @@ sahne.add(bocek.mesh);
 const karYigin = karYiginOlustur({ zemin: (x, z) => kazma.zemin(x, z), erime: () => karOrtusu.erimeHizi() });
 sahne.add(karYigin.mesh);
 
+// Ateş (1.9.2): düğme/T ile kurulur; çim ve döküntü ateşin altından kalkar. kazma aşağıda kurulur, zemin çağrısı kareler sırasında yapılır.
+const ates = atesOlustur({
+  zemin: (x, z) => kazma.zemin(x, z), isikGucu: gokyuzu.isikGucu,
+  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]),
+});
+sahne.add(ates.mesh);
+
 const kazma = kazmaOlustur({
   arazi, kamera, yukseklik, karKazildi: karYigin.ekle, islak: islak.seviye, kar: karOrtusu.seviye, // kar katmani: kazilan yerde altindan toprak cikar (1.8.4.4);  ıslak toprakta ıslanma cephesi ve kazı zorluğu (1.8.3.3b.3)
-  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...kalinti.daireler, ...isaret.daireler]),
+  degisince: () => cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]),
   kazildiginda: (x, z) => buluntu.kazildi(x, z),
 });
 sahne.add(kazma.mesh);
@@ -226,12 +234,12 @@ function dongu() {
   isaret.guncelle(kamera); fps.isaret("isaret");
   dunya.guncelle(kamera.position); fps.isaret("dunya");
   bitki.engelle(kamera.position, oncekiKonum); fps.isaret("bitki-engel");
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...kalinti.daireler, ...isaret.daireler]); fps.isaret("tas");
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]); fps.isaret("tas");
   bitki.guncelle(kamera.position); fps.isaret("bitki");
   tesviyeDokusu.guncelle(kamera.position); fps.isaret("tesviyedoku");
   cim.guncelle(kamera.position, saat.elapsedTime, karOrtusu.seviye()); fps.isaret("cim");
   bocek.guncelle(kamera.position, saat.elapsedTime); fps.isaret("bocek");
-  dokuntu.guncelle(kamera.position, kazma.daireler.concat(karYigin.daireler, kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler), karOrtusu.seviye()); fps.isaret("dokuntu"); // kar-9: kar örtüsü döküntüyü gömer (1.8.4.5c)
+  dokuntu.guncelle(kamera.position, kazma.daireler.concat(karYigin.daireler, ates.daireler, kalinti.yakin(kamera.position, 70), yasamIzi.yakin(kamera.position, 70), tesviyeYakinDaireleri(kamera.position.x, kamera.position.z, 70), isaret.daireler), karOrtusu.seviye()); fps.isaret("dokuntu"); // kar-9: kar örtüsü döküntüyü gömer (1.8.4.5c)
   ayakIzleri.guncelle(kamera.position, saat.elapsedTime); fps.isaret("ayakizi");
   yasamIzi.guncelle(kamera.position, gecen, saat.elapsedTime, gokyuzu.isikGucu()); fps.isaret("yasamizi");
   bolgeler.guncelle(kamera.position, gecen);
@@ -245,6 +253,7 @@ function dongu() {
   cimIsigi.guc = gokyuzu.isikGucu();
   islak.guncelle(gecen);
   karOrtusu.guncelle(gecen);
+  ates.guncelle(kamera, saat.elapsedTime, gecen); // 1.9.2: alev, ışık, duman; ateşin içinden geçilmez
   karYigin.guncelle(gecen); // kar-11: eriyen kar yığını küçülür
   birikinti.guncelle(gecen); fps.isaret("hava-seviyeleri");
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
