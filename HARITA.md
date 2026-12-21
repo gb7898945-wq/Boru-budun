@@ -528,6 +528,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### yurume-1 — 21.12.2026: yürürken zıplama hissi (`kontrol.js`): göz yüksekliği 0,7 m çevreden ortalanıp kritik sönümlü yayla izlenir. Telefonda onay bekliyor.
+
 ### piksel-4 — 21.12.2026: piksel-3 hatası düzeltildi (`enCok`/`adim` yorum satırına karışmıştı, çözünürlük NaN olup sahne çizilmiyordu; o sırada görülen 60 FPS geçersiz).
 
 ### doku-3 / catlak-2 — 21.12.2026: gerçekçilik (telefonda onay BEKLİYOR)

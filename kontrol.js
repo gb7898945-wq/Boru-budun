@@ -147,6 +147,8 @@ export function kontrolOlustur(kamera, dokunmaAlani, yukseklikFonksiyonu, ayarla
   // ---- Başlangıç konumu: haritanın ortası, zemine oturmuş ----
   kamera.position.set(0, yukseklikFonksiyonu(0, 0) + gozYuksekligi, 0);
 
+  let dikeyHiz = 0; // gözün düşey hızı (yurume-1)
+
   // ---- Her karede çağrılır ----
   function guncelle(gecenSure) {
     // Çok uzun karelerde (sekme arka plana gidince) ani sıçramayı önle
@@ -179,10 +181,18 @@ export function kontrolOlustur(kamera, dokunmaAlani, yukseklikFonksiyonu, ayarla
       yeniZ *= haritaYaricapi / merkezdenUzaklik;
     }
 
-    // Zemine oturt: yumuşak geçişle, tümsek ve çukurlarda sarsıntı olmasın
-    const hedefY = yukseklikFonksiyonu(yeniX, yeniZ) + gozYuksekligi;
-    const yumusatma = 1 - Math.exp(-12 * dt);
-    const yeniY = kamera.position.y + (hedefY - kamera.position.y) * yumusatma;
+    // Zemine oturt (yurume-1): küçük tümsekler gözü oynatmasın diye yükseklik ayak çevresinden
+    // ortalanır ve kritik sönümlü yayla izlenir (ani başlama/durma olmaz)
+    const r = 0.7;
+    const hedefY = gozYuksekligi + (
+      yukseklikFonksiyonu(yeniX, yeniZ) * 2 +
+      yukseklikFonksiyonu(yeniX + r, yeniZ) + yukseklikFonksiyonu(yeniX - r, yeniZ) +
+      yukseklikFonksiyonu(yeniX, yeniZ + r) + yukseklikFonksiyonu(yeniX, yeniZ - r)) / 6;
+    const w = 8, fark = kamera.position.y - hedefY;
+    const gecici = (dikeyHiz + w * fark) * dt, sonum = Math.exp(-w * dt);
+    dikeyHiz = (dikeyHiz - w * gecici) * sonum;
+    // dik yamaçta göz zeminden fazla kopmasın
+    const yeniY = Math.max(hedefY - 0.4, Math.min(hedefY + 0.4, hedefY + (fark + gecici) * sonum));
 
     const yurunen = Math.hypot(yeniX - kamera.position.x, yeniZ - kamera.position.z);
     kamera.position.set(yeniX, yeniY, yeniZ);
