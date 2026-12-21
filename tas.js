@@ -787,7 +787,12 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
   const oturtmaIsleri = [];
   const OTURTMA_BUTCESI_MS = 3; // her karede yığın oturtmaya en çok bu kadar süre ayrılır
 
+  // Açılışta hepsi birden; oyun sırasında adım adım (tas-adim-1: tek karede kurulunca takılıyordu).
   function yiginIsiBaslat(taslar) {
+    for (const _ of yiginIsiAdimlari(taslar)) { /* bitene kadar */ }
+  }
+
+  function* yiginIsiAdimlari(taslar) {
     const kucuk = yerelFizikDunyasiKur(taslar[0].mx, taslar[0].mz, YIGIN_YAMA_YARIM, haritaBoyutu);
     for (const tasi of taslar) {
       tasi.x = tasi.daireX; tasi.z = tasi.daireZ;
@@ -808,7 +813,10 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
         }
       }
     }
-    const govdeler = taslar.map((tasi, sira) => {
+    yield; // küçük dünya kuruldu
+    const govdeler = [];
+    for (let sira = 0; sira < taslar.length; sira++) {
+      const tasi = taslar[sira];
       kararliDurusVer(tasi);
       let y = temasYHesapla(tasi);
       for (let k = 0; k < sira; k++) { // yalnız ALT katın taşlarının üstüne bırak (aynı kat yan yana kalır)
@@ -824,8 +832,9 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
         .setLinearDamping(0.15).setAngularDamping(ACISAL_SONUM).setCcdEnabled(true));
       kucuk.createCollider(RAPIER.ColliderDesc.convexHull(olceklenmisTepeler(kayaVerisi[tasi.c], tasi.olcek))
         .setDensity(2600).setFriction(KAYA_SURTUNMESI).setRestitution(0.05), govde);
-      return govde;
-    });
+      govdeler.push(govde);
+      yield; // her karede en çok birkaç taş
+    }
     oturtmaIsleri.push({ taslar, kucuk, govdeler, adim: 0, sakin: 0 });
   }
 
@@ -983,10 +992,12 @@ export function tasOlustur({ haritaBoyutu = 300 } = {}) {
     for (const taslar of yeniYiginlar.values()) {
       if (!kuyrukla) { yiginIsiBaslat(taslar); continue; }
       for (const tasi of taslar) tasi.kuyrukta = true;
-      kuyruk.push(() => {
-        yiginIsiBaslat(taslar);
-        for (const tasi of taslar) tasi.kuyrukta = false;
-      });
+      const adimlar = yiginIsiAdimlari(taslar);
+      const ilerlet = () => {
+        if (!adimlar.next().done) kuyruk.unshift(ilerlet); // bitmeden sıradaki işe geçilmez
+        else for (const tasi of taslar) tasi.kuyrukta = false;
+      };
+      kuyruk.push(ilerlet);
     }
     if (degisti) cizimEskidi = true;
   }

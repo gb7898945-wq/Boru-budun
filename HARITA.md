@@ -528,6 +528,8 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### tas-adim-1 — 21.12.2026: yürürken taş kaynaklı takılma (`tas.js`): yığın kurulumu tek kare yerine adım adım. Telefonda ölçülecek (`en uzun iş: tas`).
+
 ### yurume-1 — 21.12.2026: yürürken zıplama hissi (`kontrol.js`): göz yüksekliği 0,7 m çevreden ortalanıp kritik sönümlü yayla izlenir. Telefonda onay bekliyor.
 
 ### piksel-4 — 21.12.2026: piksel-3 hatası düzeltildi (`enCok`/`adim` yorum satırına karışmıştı, çözünürlük NaN olup sahne çizilmiyordu; o sırada görülen 60 FPS geçersiz).
