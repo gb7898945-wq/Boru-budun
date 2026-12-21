@@ -18,6 +18,7 @@
 import * as THREE from "three";
 import { YON, hamle, ruzgarCarpani, firtinaSeviye } from "./ruzgar.js";
 import { isikHavuzuOlustur } from "./isikhavuzu.js";
+import { pikselOrani } from "./piksel.js";
 
 export const MESALE_AYAR = {
   konum: [0.31, -0.47, -0.80],   // kamera uzayinda sapin dibi (sag, asagi, ileri) (m)
@@ -425,7 +426,7 @@ export function mesaleOlustur({ kamera, isikGucu = () => 1, isikHavuzu = null, y
     uniform.uKRuzgar.value.copy(uniform.uRuzgar.value).multiplyScalar(1 + a.kivilcimRuzgar * firtinaH);
     uniform.uHiz.value.set(ucHizi.x, ucHizi.z);
     uniform.uZaman.value = simdi;
-    uniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
+    uniform.uOlcek.value = innerHeight * pikselOrani() * 0.5;
     uniform.uIsik.value = Math.max(0, isikGucu());
     uniform.uMerkez.value.copy(uc);
     const gucH = guc * alevK;

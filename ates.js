@@ -17,6 +17,7 @@
 import * as THREE from "three";
 import { YON, hamle, ruzgarCarpani, firtinaSeviye } from "./ruzgar.js";
 import { isikHavuzuOlustur } from "./isikhavuzu.js";
+import { pikselOrani } from "./piksel.js";
 
 export const ATES_AYAR = {
   enCok: 3,              // aynı anda en çok ateş (dokunmatikte 2)
@@ -322,7 +323,7 @@ export function atesOlustur({ zemin, degisince = () => {}, isikGucu = () => 1, i
     if (ozelHavuz) ozelHavuz.guncelle(kamera.position, gecen);   // 1.9.4: yalniz kendi havuzunu kuran kullanimda; ana.js ortak havuzu kendisi gunceller
     const dt = Math.min(gecen || 0.016, 0.1);
     ortakUniform.uZaman.value = simdi;
-    ortakUniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
+    ortakUniform.uOlcek.value = innerHeight * pikselOrani() * 0.5;
     ortakUniform.uIsik.value = Math.max(0.0, isikGucu());
     // Rüzgâr: yatay eğim (m); hamlede çok, fırtınada daha çok
     const yagmurEtki = adim(a.yagmurEsigi, 0.8, Math.min(1, Math.max(0, yagmur())));   // 1.9.5.1: 0 yok, 1 sağanak

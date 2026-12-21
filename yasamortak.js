@@ -8,6 +8,7 @@
 
 import * as THREE from "three";
 import { yukseklik } from "./harita.js";
+import { pikselOrani } from "./piksel.js";
 import { hamle, YON, ruzgarCarpani } from "./ruzgar.js";
 
 const ARAZI_YARI = 150, KARE = 1.875; // harita.js / dunya.js köşe aralığı (kalinti.js ile aynı)
@@ -122,7 +123,7 @@ export function tozBulutuOlustur(kapasite = 200, gorusAcisi = 60) {
       boyutA[i] = 0; alfaA[i] = 0;
     },
     guncelle(gecen, simdi, isik = 1) {
-      uniformlar.uOlcek.value = innerHeight * Math.min(devicePixelRatio || 1, 2) * 0.5 / Math.tan((gorusAcisi * Math.PI) / 360);
+      uniformlar.uOlcek.value = innerHeight * pikselOrani() * 0.5 / Math.tan((gorusAcisi * Math.PI) / 360);
       uniformlar.uIsik.value = Math.max(0.2, isik);
       for (let i = 0; i < kapasite; i++) {
         if (omur[i] <= 0) continue;

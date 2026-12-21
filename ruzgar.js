@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { yukseklik, bolgeAgirliklari, yolAgirligi } from "./harita.js";
+import { pikselOrani } from "./piksel.js";
 
 export const YON = new THREE.Vector2(1, 0.35).normalize(); // cim.js uRuzgarYonu ile aynı (yasamortak.js de okur)
 const YARICAP = 28;                                 // oyuncunun çevresinde etkin alan (m)
@@ -176,7 +177,7 @@ export function ruzgarOlustur() {
         yaprakMesh.instanceColor.needsUpdate = true;
         hazir = true;
       }
-      tozUniform.uOlcek.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.5;
+      tozUniform.uOlcek.value = innerHeight * pikselOrani() * 0.5;
       tozUniform.uIsik.value = Math.max(0.2, isik);
       const kuruluk = 1 - adimli(0.08, 0.5, islak);
 

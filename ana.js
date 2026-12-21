@@ -3,6 +3,7 @@
 // burada sadece bir "import" ve bir "sahne.add(...)" satırı büyür.
 
 import * as THREE from "three";
+import { pikselOrani } from "./piksel.js";
 import { araziOlustur, yukseklik } from "./harita.js";
 import { kontrolOlustur } from "./kontrol.js";
 import { cimOlustur } from "./cim.js";
@@ -72,7 +73,7 @@ const kamera = new THREE.PerspectiveCamera(
 // Kameranın başlangıç konumunu ve bakışını kontrol.js belirler (zemine oturmuş birinci şahıs).
 
 const olusturucu = new THREE.WebGLRenderer({ antialias: true });
-olusturucu.setPixelRatio(Math.min(devicePixelRatio, 2));
+olusturucu.setPixelRatio(pikselOrani());
 olusturucu.setSize(innerWidth, innerHeight);
 olusturucu.shadowMap.enabled = true;
 olusturucu.shadowMap.type = THREE.PCFSoftShadowMap;
