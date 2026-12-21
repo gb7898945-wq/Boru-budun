@@ -25,7 +25,7 @@ export const CATLAK_AYAR = {
   solmaSonu: 45,      // bu uzaklıkta (m) çatlak yok
   ince: [8, 20],      // ikinci (küçük levhalara bölen) çatlak ağı: bu aralıkta (m) sönerek biter
   hucre: 1.0,         // levha yoğunluğu (hücre / m): ana levha ~1 m
-  derinlik: 0.04,     // çatlağın gerçek derinliği (m, yalnız normal eğimi için)
+  derinlik: 0.02,     // çatlağın gerçek derinliği (m, yalnız normal eğimi için)
 };
 
 const f = (sayi) => sayi.toFixed(5);
@@ -42,7 +42,7 @@ export function catlakBagla(malzeme) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + GLSL_PURUZ)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + GLSL_NORMAL);
   };
-  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-catlak1";
+  malzeme.customProgramCacheKey = () => (oncekiAnahtar ? oncekiAnahtar.call(malzeme) : "") + "-catlak2";
   malzeme.needsUpdate = true;
 }
 
@@ -105,11 +105,15 @@ float catH = 0.0;
     vec2 cxz = vCamurXZ;
     // levha cizgileri duz olmasin: kucuk bozulma
     vec2 cw = vec2(catGurultu(cxz * 0.7 + 3.1), catGurultu(cxz * 0.7 - 8.4)) - 0.5;
-    vec2 cp = cxz * ${f(CATLAK_AYAR.hucre)} + cw * 0.9;
+    vec2 ct = vec2(catGurultu(cxz * 6.0 + 1.7), catGurultu(cxz * 6.0 - 4.2)) - 0.5; // pürüzlü kenar
+    vec2 cp = cxz * ${f(CATLAK_AYAR.hucre)} + cw * 0.9 + ct * 0.14;
     // 1) ana catlaklar: buyuk levhalar (~1 m), genislik kuruluga gore buyur, yer yer daha dar/genis
     vec3 cv = catVoronoi(cp);
-    float catAcik = mix(0.012, 0.05, catS) * (0.5 + 1.0 * catGurultu(cp * 0.8 + 5.0));
-    float catlak = 1.0 - smoothstep(catAcik * 0.6, catAcik, cv.y);
+    float catAcik = mix(0.006, 0.024, catS) * (0.5 + 1.0 * catGurultu(cp * 0.8 + 5.0));
+    float catlak = 1.0 - smoothstep(catAcik * 0.2, catAcik * 1.3, cv.y);
+    float catKopuk = smoothstep(0.28, 0.55, catGurultu(cp * 2.3 - 6.0)); // yer yer kesilir
+    float catYer = smoothstep(0.30, 0.62, catGurultu(cxz * 0.16 + 21.0)); // yalnız bazı alanlarda belirgin
+    catlak *= catKopuk;
     float rim = smoothstep(catAcik, catAcik * 4.5, cv.y);
     float catSg = smoothstep(0.03, 0.35, catS);
     // 2) ikinci catlaklar: yalniz bazi levhalar (gurultu maskesi) daha kucuk parcalara boluenur; uzakta sonuyor
@@ -119,21 +123,21 @@ float catH = 0.0;
       float mask = smoothstep(0.42, 0.68, catGurultu(cp * 0.45 + 9.0));
       if (mask > 0.01) {
         vec3 cv2 = catVoronoi(cp * 2.6 + 19.0);
-        float acik2 = mix(0.008, 0.026, catS) * (0.6 + 0.8 * catGurultu(cp * 2.0 + 1.0));
+        float acik2 = mix(0.004, 0.013, catS) * (0.6 + 0.8 * catGurultu(cp * 2.0 + 1.0));
         catlak2 = (1.0 - smoothstep(acik2 * 0.6, acik2, cv2.y)) * catIkinci * mask;
         rim2 = mix(1.0, smoothstep(acik2, acik2 * 4.0, cv2.y), catIkinci * mask);
       }
     }
     // renk: levha tonu (ince), levha icinde lekeli kuru kil, kenar koyu, catlak ici cok koyu
-    vec3 catRenk = diffuseColor.rgb * (0.95 + 0.10 * cv.z) * (0.94 + 0.12 * catGurultu(cxz * 7.0 + 2.0));
+    vec3 catRenk = diffuseColor.rgb * (0.975 + 0.05 * cv.z) * (0.94 + 0.12 * catGurultu(cxz * 7.0 + 2.0));
     catRenk = mix(catRenk, catRenk * vec3(1.10, 1.05, 0.95), 0.5 * catS);
-    catRenk *= mix(0.80, 1.0, rim) * mix(0.88, 1.0, rim2);
-    catRenk = mix(catRenk, catRenk * 0.16, max(catlak, catlak2));
-    diffuseColor.rgb = mix(diffuseColor.rgb, catRenk, catSg);
-    catM = max(catlak, catlak2) * catSg;
+    catRenk *= mix(0.93, 1.0, rim) * mix(0.96, 1.0, rim2);
+    catRenk = mix(catRenk, catRenk * 0.45, max(catlak, catlak2 * 0.7));
+    diffuseColor.rgb = mix(diffuseColor.rgb, catRenk, catSg * catYer);
+    catM = max(catlak, catlak2) * catSg * catYer;
     // gercek cukurluk (m): catlak icinde -derinlik, levha ortasinda 0 (ikinci catlaklar daha sig)
     float catDerin = (smoothstep(0.0, catAcik * 3.5, cv.y) - 1.0);
-    catH = min(catDerin, (rim2 - 1.0) * 0.6) * ${f(CATLAK_AYAR.derinlik)} * catSg;
+    catH = min(catDerin, (rim2 - 1.0) * 0.6) * ${f(CATLAK_AYAR.derinlik)} * catSg * catYer * mix(0.3, 1.0, catKopuk);
   }
 }
 #endif

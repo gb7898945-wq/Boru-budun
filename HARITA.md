@@ -528,6 +528,12 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### doku-3 / catlak-2 — 21.12.2026: gerçekçilik (telefonda onay BEKLİYOR)
+- Ot çizgileri KAPALI kalır (kullanıcı istedi; aşağıdaki doku-2 geri dönüşü iptal). Zemin dokusuna çok ölçekli tane ve gölgeli küçük kesekler eklendi (`harita.js`). Çatlak (`catlak.js`): yarı genişlik, pürüzlü ve kesik kenar, daha açık iç renk, yalnız bazı alanlarda.
+
+### piksel-3 / doku-2 — 21.12.2026: eski görünüme dönüş (kullanıcı: görüntü çizgi film gibi)
+- Çözünürlük alt sınırı 1,25x -> 2x (ekranı daha düşükse kendi oranı): eskisinin altına inmez, yalnız güçlü cihazda yükselir. Zemindeki ot çizgileri yine varsayılan AÇIK (1.11.1a geri alındı; `?doku=duz` kapatır). Telefonda onay bekliyor.
+
 ### piksel-2 — 21.12.2026: otomatik çözünürlük (`piksel.js`, `ana.js`, `index.html` sürüm)
 - Kare süresine göre çizim çözünürlüğü 0,25 adımlarla ayarlanır: alt sınır 1,25x, üst sınır ekranın kendi oranı (en çok 3x); başlangıç eskisi gibi en çok 2x. 24 FPS altında düşer, 28 FPS üstünde yükselmeyi dener. `?piksel=` sabitler. Çatlak görünümüne dokunulmadı.
 - **Telefonda sınanacaklar:** netlik, adım değişirken takılma, ağır sahnede (kar/yağmur) alt sınır görüntüsü.

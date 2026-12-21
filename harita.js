@@ -220,7 +220,9 @@ function araziDokusuUret() {
     for (let x = 0; x < boyut; x++) {
       const i = (y * boyut + x) * 4;
       const t = Math.max(0, Math.min(1, katmanliGurultu(x * 0.08, y * 0.08, 3)));
-      const gri = 196 + 40 * t;
+      const kaba = tohumluRastgele((x >> 2) + (y >> 2) * 131, 21) - 0.5; // 4 px kesek lekesi
+      const ince = tohumluRastgele(i >> 2, 22) - 0.5;                     // piksel tanesi
+      const gri = 196 + 40 * t + 14 * kaba + 22 * ince;
       goruntu.data[i] = goruntu.data[i + 1] = goruntu.data[i + 2] = gri;
       goruntu.data[i + 3] = 255;
     }
@@ -240,12 +242,19 @@ function araziDokusuUret() {
     ctx.stroke();
   }
   // Ufak taneler (kum/çakıl kırıntısı): her bölgede hafif görünür.
-  for (let i = 0; i < 2500; i++) {
+  for (let i = 0; i < 3500; i++) {
     const x = tohumluRastgele(i, 11) * boyut, y = tohumluRastgele(i, 12) * boyut;
-    ctx.fillStyle = tohumluRastgele(i, 13) < 0.5 ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.22)";
-    ctx.beginPath();
-    ctx.ellipse(x, y, 0.8 + tohumluRastgele(i, 14) * 1.4, 0.6 + tohumluRastgele(i, 15) * 1.0, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const r = 0.6 + Math.pow(tohumluRastgele(i, 14), 3) * 2.4;           // cogu kum, azi kesek
+    const e = r * (0.6 + tohumluRastgele(i, 15) * 0.4), aci = tohumluRastgele(i, 16) * Math.PI;
+    const ton = tohumluRastgele(i, 13);
+    const parca = (kay, renk) => {
+      ctx.fillStyle = renk;
+      ctx.beginPath();
+      ctx.ellipse(x + kay, y + kay, r, e, aci, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    parca(r * 0.55, "rgba(0,0,0,0.22)");                                   // altindaki golge
+    parca(0, ton < 0.5 ? "rgba(235,232,225,0.28)" : "rgba(95,90,84,0.24)"); // tanenin kendisi
   }
   const doku = new THREE.CanvasTexture(tuval);
   doku.wrapS = doku.wrapT = THREE.RepeatWrapping;

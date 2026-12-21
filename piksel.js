@@ -1,12 +1,12 @@
 // Piksel orani (cizim cozunurlugu) - tek yerden okunur ve cihaza gore OTOMATIK ayarlanir (piksel-2).
 // Baslangic: Math.min(devicePixelRatio, 2) (eski gorunum). Kare suresi olculur:
 //   cihaz rahatsa cozunurluk adim adim yukselir (ekranin kendi cozunurlugune, en cok 3x),
-//   zorlanirsa adim adim duser, ama ALT SINIRIN (1.25x) altina asla inmez (goruntu bozulmasin).
+//   zorlanirsa adim adim duser, ama ALT SINIRIN (eski gorunum, 2x) altina asla inmez (goruntu bozulmasin).
 // ?piksel=1.5 (0.5-3) eklenirse o deger sabit kullanilir, otomatik ayar kapanir.
 // Parcacik boyutu hesaplari ayni degeri okur, boylece boyutlar ekranda ayni kalir.
 
 export const PIKSEL_AYAR = {
-  enAz: 1.25, enCok: 3, adim: 0.25,
+  enAz: 2,         // eski gorunum: bunun altina inilmez, enCok: 3, adim: 0.25,
   pikselButcesi: 8.3e6,   // bellek siniri (~4K)
   yavasMs: 42,            // ortalama kare bundan uzunsa (24 FPS alti) dusur
   hizliMs: 35,            // bundan kisaysa (28 FPS ustu) yukseltmeyi dene
