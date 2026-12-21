@@ -6,7 +6,9 @@
 // Parcacik boyutu hesaplari ayni degeri okur, boylece boyutlar ekranda ayni kalir.
 
 export const PIKSEL_AYAR = {
-  enAz: 2,         // eski gorunum: bunun altina inilmez, enCok: 3, adim: 0.25,
+  enAz: 2,        // eski gorunum: bunun altina inilmez
+  enCok: 3,
+  adim: 0.25,
   pikselButcesi: 8.3e6,   // bellek siniri (~4K)
   yavasMs: 42,            // ortalama kare bundan uzunsa (24 FPS alti) dusur
   hizliMs: 35,            // bundan kisaysa (28 FPS ustu) yukseltmeyi dene
@@ -34,6 +36,7 @@ let oran = 0;
 export function pikselOrani() {
   if (sabit) return adresDegeri;
   if (!oran) oran = Math.min(window.devicePixelRatio || 1, 2, sinirlar().ust);
+  if (!(oran > 0)) oran = Math.min(window.devicePixelRatio || 1, 2);
   return oran;
 }
 
