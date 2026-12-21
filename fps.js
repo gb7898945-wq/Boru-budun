@@ -17,6 +17,8 @@
 // Açma/kapama: P tuşu; adrese ?fps=kapali eklenirse hiç kurulmaz (varsayılan: açık).
 // Gösterge dokunmayı engellemez (pointer-events: none), alt ortadadır.
 
+import { pikselOrani } from "./piksel.js";
+
 const PENCERE_MS = 5000;     // en kötü kare ve takılma sayısı için pencere
 const YAZI_ARALIGI_MS = 500; // yazı bu aralıkla yenilenir (her karede DOM yazılmaz)
 const TAKILMA_MS = 50;       // bundan uzun kare "takılma" sayılır
@@ -77,7 +79,7 @@ export function fpsOlustur() {
     const ort = toplam / kare1sn;
     const fps = Math.round(1000 / Math.max(0.1, ort));
     kutu.textContent =
-      "FPS " + fps + "   kare " + ort.toFixed(1) + " ms\n" +
+      "FPS " + fps + "   çöz " + pikselOrani().toFixed(2) + "x   kare " + ort.toFixed(1) + " ms\n" +
       "en kötü " + enKotu.toFixed(0) + " ms (JS " + enKotuJs.toFixed(1) + ", çizim " + enKotuCizim.toFixed(1) + ")   takılma " + takilma + "\n" +
       "en uzun iş: " + adlar[enKotuAd] + " " + enKotuIs.toFixed(0) + " ms\n" +
       "JS " + sonJs.toFixed(1) + " ms   çizim " + sonCizim.toFixed(1) + " ms";

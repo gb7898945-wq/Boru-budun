@@ -528,6 +528,10 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### piksel-2 — 21.12.2026: otomatik çözünürlük (`piksel.js`, `ana.js`, `index.html` sürüm)
+- Kare süresine göre çizim çözünürlüğü 0,25 adımlarla ayarlanır: alt sınır 1,25x, üst sınır ekranın kendi oranı (en çok 3x); başlangıç eskisi gibi en çok 2x. 24 FPS altında düşer, 28 FPS üstünde yükselmeyi dener. `?piksel=` sabitler. Çatlak görünümüne dokunulmadı.
+- **Telefonda sınanacaklar:** netlik, adım değişirken takılma, ağır sahnede (kar/yağmur) alt sınır görüntüsü.
+
 ### fps-12 — 21.12.2026: ölçüm turu (bu ortamda gerçek Chromium) ve `?piksel=` A/B anahtarı (YENİ `piksel.js`; `ana.js`, `ates.js`, `mesale.js`, `ruzgar.js`, `yasamortak.js`, `index.html` küçük bağlantılar)
 - **Ölçüm düzeneği:** Bu ortamda gerçek Chromium (yazılım çizici, SwiftShader) ile oyun açılabiliyor: three.js ve Rapier npm'den yerele alınıp CDN istekleri yönlendirilir. Telefon modu (`pointer: coarse`) taklit edildi, 800x450. Mutlak FPS anlamsız (~3 FPS), yalnız oranlar bilgi verir; küçük farklar (%3-5) gürültü sayılır (kendi içinde ±%2-6). Telefon GPU'su (bellek bant genişliği, tile) farklı davranabilir.
 - **Telefon modu sayımı:** ~78 çizim çağrısı, ~0,95 M üçgen, kare başına 9 `render` geçişi.

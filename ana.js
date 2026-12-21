@@ -3,7 +3,7 @@
 // burada sadece bir "import" ve bir "sahne.add(...)" satırı büyür.
 
 import * as THREE from "three";
-import { pikselOrani } from "./piksel.js";
+import { pikselOrani, pikselAyarlayici } from "./piksel.js";
 import { araziOlustur, yukseklik } from "./harita.js";
 import { kontrolOlustur } from "./kontrol.js";
 import { cimOlustur } from "./cim.js";
@@ -235,7 +235,10 @@ mesale.isit(olusturucu, sahne, kamera);
 
 document.getElementById("yukleniyor").remove();
 
+const piksel = pikselAyarlayici(olusturucu);
+
 addEventListener("resize", () => {
+  piksel.boyut();
   kamera.aspect = innerWidth / innerHeight;
   kamera.updateProjectionMatrix();
   olusturucu.setSize(innerWidth, innerHeight);
@@ -248,6 +251,7 @@ const fps = fpsOlustur(); // FPS ve takılma göstergesi (fps-2): alt orta; P tu
 function dongu() {
   requestAnimationFrame(dongu);
   fps.kareBasla();
+  piksel.kare();
   const gecen = saat.getDelta();
   oncekiKonum.copy(kamera.position);
   kontrol.guncelle(gecen); fps.isaret("kontrol");
