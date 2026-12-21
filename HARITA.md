@@ -526,6 +526,13 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### fps-11 — 21.12.2026: açılış hızlandırma, uzak arazi parçaları kademeli yüklenir (`dunya.js`; `index.html` yalnız sürüm etiketi)
+- **Neden:** Kullanıcı yüklemenin uzun sürdüğünü ve parça parça yüklemenin işe yarayıp yaramayacağını sordu. Açılış adımları ölçüldü (headless Chromium, yalnız JS süresi): uzak arazi parçalarının hepsini tek seferde kurmak (`dunya.guncelle(..., Infinity)`) açılış işinin ~%45'iydi (2383 ms); sonra `tas` ~830 ms, `ates.isit` ~420 ms.
+- **Yapıldı:** `dunya.js`: açılışta yalnız oyuncuya 160 m içindeki uzak parçalar kurulur (16 parçadan 8'i); kalan 8 parça oyun başladıktan sonra en yakından uzağa, ilk 30 sn boyunca kare başına 6 ms, sonra normal 3 ms bütçeyle yüklenir. Parça kurma kodu, görüntü ve dışa açık adlar aynı. A/B: adrese `?acilis=tam` eklenirse eski davranış (hepsi açılışta).
+- **Ölçüm (bu ortamda, telefon ölçülmedi):** uzak arazi adımı 2383 -> 1314 ms (-%45), açılış betiği 5077 -> 4102 ms (-%19); parça sayısı açılışta 8, dolduktan sonra 16 (eskisiyle aynı); konsolda hata yok. Telefonda mutlak kazanç birkaç kat daha büyük olmalı.
+- **Bilerek yapılmadı:** FPS'e etkisi YOK (çizilen üçgen aynı); uzak arazi LOD'u veya menzil kısaltma (görüntüyü değiştirir, onay ister); `tas` ve `ates.isit` açılışı (ön ısıtma takılmayı önlediği için bırakıldı).
+- **Telefonda sınanacaklar:** açılış süresi eskiye göre kısaldı mı (`?acilis=tam` ile kıyasla); ilk saniyelerde 160 m ötesindeki uzak zemin eksik görünüp birkaç saniyede doluyor mu, bu belirme rahatsız edici mi; dolarken (ilk 30 sn) FPS/takılma artıyor mu (rahatsızsa `ACILIS_BUTCESI_MS` 6'dan 3-4'e indirilir); açılışta ilerlerken yeni parçalar eksik kalıyor mu.
+
 ### fps-10 — 21.12.2026: tam tur (kural 8), yalnız inceleme; kod değişmedi (`harita.js` yalnız 1.11.1 deneme anahtarı)
 - **Telefon ölçümü (kullanıcı ekran görüntüleri, AO ve Işıma AÇIK, hava açık):** FPS 24-29, kare 35-42 ms, JS 1,5-7,6 ms, çizim (CPU) 4,8-7,4 ms, takılma sayacı 19-43. Yani kare süresinin ~30 ms'si CPU'da değil, ekran kartında/bekleme: sorun JS değil GPU. Görüntülerde oyun bölünmüş ekranda (Claude uygulamasıyla yan yana) ve 16-17 sekme açıkken çalışıyordu; bu da bellek/ısı baskısı yapabilir.
 - **Sayım (headless Chromium, `renderer.info`; telefon modu = `pointer: coarse` taklidi):** Telefon: 75 çizim çağrısı, ~0,99 M üçgen (ana geçiş ~0,93 M: dunya 205k, dokuntu 167k, kalinti 128k, bitki 73k, arazi 51k, yasamizi 32k, tas 13k; gölge geçişi yalnız ~60k çünkü `dokuntu` ve `kalinti` telefonda gölge atmaz). Masaüstü: 109 çağrı, ~4,4 M üçgen; `dokuntu` tek başına ana geçişin %47'si (1,46 M) ve gölge geçişinin %74'ü (0,99 M).

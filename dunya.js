@@ -16,6 +16,13 @@ const MERKEZ_BOYU = 300;    // harita.js arazisinin boyu
 // Parça menzil kenarında (sis sonu) belirdiği için birkaç kare gecikme görüntüyü değiştirmez.
 const KARE_BUTCESI_MS = 3;
 
+// fps-11 (açılış hızlandırma): açılışta (yükleme ekranı) yalnız oyuncuya ACILIS_YAKIN m içindeki uzak parçalar kurulur; kalanı
+// oyun başladıktan sonra en yakından uzağa doğru, ilk ACILIS_SURESI_MS boyunca kare başına ACILIS_BUTCESI_MS ile (sonra normal bütçe) yüklenir.
+// Parça işi ve görüntüsü aynıdır; yalnız uzak parçalar açılıştan birkaç saniye sonra belirir. Adrese ?acilis=tam eklenirse eski davranış (hepsi açılışta).
+const ACILIS_YAKIN = 160;
+const ACILIS_BUTCESI_MS = 6;
+const ACILIS_SURESI_MS = 30000;
+
 function parcaIsiOlustur(sutun, satir, malzeme) {
   const merkezX = -MERKEZ_BOYU / 2 + (sutun + 0.5) * PARCA;
   const merkezZ = -MERKEZ_BOYU / 2 + (satir + 0.5) * PARCA;
@@ -99,6 +106,8 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
   birikintiBagla(malzeme);   // camurBagla'dan SONRA
   const parcalar = new Map();   // "sutun,satir" -> ag
   const isler = new Map();      // "sutun,satir" -> kurulmakta olan parça işi (fps-3); her karede yalnız ilki ilerler
+  const tamAcilis = new URLSearchParams(location.search).get("acilis") === "tam";   // fps-11 A/B: eski açılış
+  let doldurmaBitisi = 0;       // fps-11: bu zamana (performance.now) kadar kare bütçesi ACILIS_BUTCESI_MS
 
   // Parcanin en yakin noktasinin oyuncuya uzakligi.
   function uzaklik(sutun, satir, konum) {
@@ -136,8 +145,10 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
     }
     eksikler.sort((a, b) => a.mesafe - b.mesafe);
     if (enCok === Infinity) {
-      // Açılış: hepsi hemen gerekir
-      for (const { sutun, satir } of eksikler) {
+      // Açılış: yakın olanlar hemen gerekir (?acilis=tam: hepsi); kalanı oyun sırasında bütçeyle yüklenir (fps-11)
+      const hemen = tamAcilis ? eksikler : eksikler.filter((e) => e.mesafe <= ACILIS_YAKIN);
+      if (!tamAcilis) doldurmaBitisi = performance.now() + ACILIS_SURESI_MS;
+      for (const { sutun, satir } of hemen) {
         const ag = parcaOlustur(sutun, satir, malzeme);
         parcalar.set(sutun + "," + satir, ag);
         grup.add(ag);
@@ -149,8 +160,9 @@ export function dunyaOlustur({ arazi, menzil = 300 }) {
       const { sutun, satir } = eksikler[0];
       isler.set(sutun + "," + satir, parcaIsiOlustur(sutun, satir, malzeme));
     }
+    const butce = performance.now() < doldurmaBitisi ? ACILIS_BUTCESI_MS : KARE_BUTCESI_MS;
     for (const [anahtar, is] of isler) {
-      if (is.ilerle(KARE_BUTCESI_MS)) {
+      if (is.ilerle(butce)) {
         const ag = is.sonuc();
         parcalar.set(anahtar, ag);
         grup.add(ag);
