@@ -258,7 +258,7 @@ function dongu() {
   isaret.guncelle(kamera); fps.isaret("isaret");
   dunya.guncelle(kamera.position); fps.isaret("dunya");
   bitki.engelle(kamera.position, oncekiKonum); fps.isaret("bitki-engel");
-  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler]); fps.isaret("tas");
+  if (tas.guncelle(kamera.position, oncekiKonum, gecen)) cim.engelAyarla([...tas.daireler, ...tas.izler, ...kazma.daireler, ...karYigin.daireler, ...ates.daireler, ...kalinti.daireler, ...isaret.daireler], true); fps.isaret("tas"); // yurume-2: taş oturunca çim maskesi kareler boyunca yenilenir
   bitki.guncelle(kamera.position); fps.isaret("bitki");
   tesviyeDokusu.guncelle(kamera.position); fps.isaret("tesviyedoku");
   cim.guncelle(kamera.position, saat.elapsedTime, karOrtusu.seviye()); fps.isaret("cim");

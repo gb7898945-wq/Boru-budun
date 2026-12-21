@@ -526,6 +526,11 @@ export function dokuntuOlustur() {
   }
 
   // ---- Katman: hücre hücre üretim, ortak temas gölgesi ----
+  // yurume-2: yürürken yeni hücre kurma ve döküntüyü yeniden doldurma kare başına küçük bütçeyle yapılır (tek karede 40-50 ms'lik takılma oluyordu).
+  const SIFIR_MATRIS = new THREE.Matrix4().makeScale(0, 0, 0); // gizlenen örnek
+  const HUCRE_BUTCESI_MS = 2;     // kare başına hücre kurmaya en çok bu kadar (küme sınırında bırakılır)
+  const DOLDUR_BUTCESI_MS = 2;    // kare başına yeniden doldurmaya en çok bu kadar (tür sınırında bırakılır)
+  const DOLDUR_ARALIK_MS = 150;   // hücre kurulurken iki yeniden doldurma arası en az bu kadar süre
   function katmanKur(turler, hucre, menzil, tohumEki, digeri, hiz) {
     const alanOrani = (hucre * hucre) / 100;
     const gorunenAlan = Math.PI * (menzil + hucre * 0.7) ** 2 / 100;
@@ -570,9 +575,13 @@ export function dokuntuOlustur() {
     const yedek = new Map(); // öteki katmanın sorguları için geçici hücreler
     const normal = v3(), donus = new THREE.Quaternion(), egim = new THREE.Quaternion(), bolge = {}, dereO = {};
 
-    function hucreKur(i, j) {
+    // yurume-2: hücre artık kümelerle adım adım kurulabilir (generator); her küme sonrası `yield` ile kare bütçesine bölünür.
+    // Eşzamanlı kullanım (açılış, öteki katmanın `cakisiyor` sorgusu) `hucreKur` sarmalayıcısıdır: sonucu ve görüntüyü değiştirmez.
+    function* hucreKurAdimli(i, j) {
       const sertler = []; // bu hücrede yer kaplayan taş/dal/tezek/kemik: birbirine girmesin
-      const sonuc = turler.map((tur, sira) => {
+      const sonuc = [];
+      for (let sira = 0; sira < turler.length; sira++) {
+        const tur = turler[sira];
         const rastgele = tohumluUretec(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(sira + tohumEki, 83492791));
         const ogeler = [];
         const beklenen = tur.adet * alanOrani;
@@ -629,11 +638,19 @@ export function dokuntuOlustur() {
             }
             ogeler.push(oge);
           }
+          yield; // yurume-2: küme bitti, kare bütçesi dolduysa burada bırakılır
         }
-        return ogeler;
-      });
+        sonuc.push(ogeler);
+      }
       sonuc.sertler = sertler;
       return sonuc;
+    }
+
+    function hucreKur(i, j) {
+      const adimlar = hucreKurAdimli(i, j);
+      let sonuc;
+      while (!(sonuc = adimlar.next()).done) { /* bitene kadar */ }
+      return sonuc.value;
     }
 
     function hucreAl(i, j) {
@@ -677,6 +694,11 @@ export function dokuntuOlustur() {
               const t = Math.max(0, Math.min(1, ((oyuncu.x - p.ax) * dx + (oyuncu.z - p.az) * dz) / (dx * dx + dz * dz)));
               if (Math.hypot(oyuncu.x - (p.ax + dx * t), oyuncu.z - (p.az + dz * t)) < 0.3) {
                 dalKir(oge, tur);
+                // yurume-2: kırılan dal, tüm döküntüyü yeniden doldurmadan (ağır) anında gizlenir; asıl yenileme kare bütçesiyle arkadan gelir
+                if (oge.idx !== undefined && oge.idx < tur.mesh.count) {
+                  tur.mesh.setMatrixAt(oge.idx, SIFIR_MATRIS);
+                  tur.mesh.instanceMatrix.needsUpdate = true;
+                }
                 kirdi = true;
               }
             }
@@ -688,10 +710,13 @@ export function dokuntuOlustur() {
 
     let karKademe = 0; // kar-9: güncel kar kademesi (0 = kar yok)
     let sonSicakKademe = 0; // 1.9.5.3: ateşin eriyik alanı değişince (karda) döküntü yeniden gömülür
-    function doldur(kazilan) {
+    // yurume-2: gölge matrisleri önce ara belleğe yazılır (türler farklı karelerde işlense de sıra bozulmaz), iş bitince tek seferde kopyalanır.
+    const golgeAraBellek = new Float32Array(golgeKapasitesi * 16);
+    function* doldurAdimli(kazilan) {
       let golgeSayisi = 0;
       const karVar = karKademe > 0, karSeviye = karKademe / KAR_GOM_ADIM;
-      turler.forEach((tur, sira) => {
+      for (let sira = 0; sira < turler.length; sira++) {
+        const tur = turler[sira];
         const { mesh } = tur;
         let sayi = 0;
         for (const hucreVerisi of hucreler.values()) {
@@ -712,15 +737,17 @@ export function dokuntuOlustur() {
               mesh.setMatrixAt(sayi, gecMatris);
             } else mesh.setMatrixAt(sayi, oge.matris);
             mesh.setColorAt(sayi, oge.renk);
+            oge.idx = sayi; // yurume-2: kırılınca bu örnek anında gizlenebilsin
             sayi++;
             if (oge.golge) {
               const sol = kalin > 0.002 ? 1 - Math.min(1, kalin / 0.03) : 1;
-              if (sol >= 0.999) golge.setMatrixAt(golgeSayisi++, oge.golge);
+              if (golgeSayisi >= golgeKapasitesi) continue;
+              if (sol >= 0.999) oge.golge.toArray(golgeAraBellek, 16 * golgeSayisi++);
               else if (sol > 0.05) {
                 gecGolge.copy(oge.golge);
                 const e = gecGolge.elements;
                 e[0] *= sol; e[1] *= sol; e[2] *= sol; e[8] *= sol; e[9] *= sol; e[10] *= sol; // yalnız yatay eksenler küçülür
-                golge.setMatrixAt(golgeSayisi++, gecGolge);
+                gecGolge.toArray(golgeAraBellek, 16 * golgeSayisi++);
               }
             }
           }
@@ -728,19 +755,31 @@ export function dokuntuOlustur() {
         mesh.count = sayi;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor.needsUpdate = true;
-      });
+        yield; // yurume-2: bir tür bitti; kare bütçesi dolduysa sıradaki tür sonraki karede
+      }
+      golge.instanceMatrix.array.set(golgeAraBellek.subarray(0, golgeSayisi * 16));
       golge.count = golgeSayisi;
       golge.instanceMatrix.needsUpdate = true;
     }
 
+    function doldur(kazilan) {
+      isDoldur = null; // bekleyen adım adım iş varsa bu eşzamanlı çalışma onun yerine geçer
+      const adimlar = doldurAdimli(kazilan);
+      while (!adimlar.next().done) { /* bitene kadar */ }
+    }
+
     let sonAnahtar = "", sonKazi = 0, eksik = [];
     let ilk = true;
+    let suren = null;            // yurume-2: kurulmakta olan hücre { a, adimlar }
+    let isDoldur = null;         // yurume-2: adım adım süren yeniden doldurma işi
+    let doldurIstegi = false, sonDoldur = 0;
 
     const katman = (oyuncu, kazilan, hareket, kar = 0) => {
       const kademe = kar > 0.02 ? Math.round(Math.min(1, kar) * KAR_GOM_ADIM) : 0;
       const anahtar = Math.floor(oyuncu.x / hucre) + "," + Math.floor(oyuncu.z / hucre);
-      let degisti = kazilan.length !== sonKazi;
-      sonKazi = kazilan.length;
+      let degisti = false; // hücre/kar değişimi: yeniden doldurma kare bütçesiyle yayılır
+      let acil = ilk;      // kazı ve dal kırma: hemen yansımalı
+      if (kazilan.length !== sonKazi) { sonKazi = kazilan.length; acil = true; }
       if (kademe !== karKademe) { karKademe = kademe; degisti = true; } // kar-9
       const sicakK = karSicakKademe();
       if (sicakK !== sonSicakKademe) { sonSicakKademe = sicakK; if (karKademe > 0) degisti = true; } // 1.9.5.3
@@ -757,16 +796,51 @@ export function dokuntuOlustur() {
         }
         for (const a of hucreler.keys()) if (!gerekli.has(a)) { hucreler.delete(a); degisti = true; }
         eksik = [...gerekli].filter(([a]) => !hucreler.has(a)).sort((a, b) => a[1].mesafe - b[1].mesafe);
+        if (suren && !gerekli.has(suren.a)) suren = null; // menzilden çıktı: yarım kalan hücre bırakılır
       }
-      // Açılışta hepsi, sonra karede en çok 2 hücre: yürürken takılma olmasın.
-      for (const [a, { i, j }] of eksik.splice(0, ilk ? eksik.length : hiz)) {
-        hucreler.set(a, yedek.get(a) || hucreKur(i, j));
-        yedek.delete(a);
-        degisti = true;
+      if (ilk) {
+        // Açılışta hepsi hemen.
+        for (const [a, { i, j }] of eksik.splice(0)) {
+          hucreler.set(a, yedek.get(a) || hucreKur(i, j));
+          yedek.delete(a);
+        }
+      } else {
+        // Oyun sırasında: en yakın eksik hücre, kare başına HUCRE_BUTCESI_MS kadar kümeler halinde kurulur (yurume-2).
+        const bitis = performance.now() + HUCRE_BUTCESI_MS;
+        while (true) {
+          if (!suren) {
+            if (eksik.length === 0) break;
+            const [a, { i, j }] = eksik.shift();
+            if (hucreler.has(a)) continue;
+            const hazir = yedek.get(a);
+            if (hazir) { hucreler.set(a, hazir); yedek.delete(a); degisti = true; continue; }
+            suren = { a, adimlar: hucreKurAdimli(i, j) };
+          }
+          const r = suren.adimlar.next();
+          if (r.done) { hucreler.set(suren.a, r.value); yedek.delete(suren.a); suren = null; degisti = true; }
+          if (performance.now() > bitis) break;
+        }
       }
       ilk = false;
-      if (hareket && kirmaKontrol(oyuncu)) degisti = true;
-      if (degisti) doldur(kazilan);
+      if (hareket && kirmaKontrol(oyuncu)) { degisti = true; doldurIstegi = true; } // yurume-2: kırılan dal zaten gizlendi; yenileme bütçeyle
+      if (acil) {
+        doldur(kazilan);
+        doldurIstegi = false;
+        sonDoldur = performance.now();
+      } else {
+        if (degisti) doldurIstegi = true;
+        // Hücreler hâlâ kuruluyorsa yeniden doldurma seyrek yapılır; hepsi bitince hemen.
+        if (!isDoldur && doldurIstegi && ((eksik.length === 0 && !suren) || performance.now() - sonDoldur > DOLDUR_ARALIK_MS)) {
+          doldurIstegi = false;
+          isDoldur = doldurAdimli(kazilan);
+        }
+        if (isDoldur) {
+          const bitis = performance.now() + DOLDUR_BUTCESI_MS;
+          let r;
+          do { r = isDoldur.next(); } while (!r.done && performance.now() < bitis);
+          if (r.done) { isDoldur = null; sonDoldur = performance.now(); }
+        }
+      }
     };
     katman.cakisiyor = cakisiyor;
     katman.dallar = () => [...hucreler.values()].flatMap((v) => turler.flatMap((t, k) => (t.kirilir ? v[k] : []))).filter((o) => !kirikSeti.has(o.anahtar)).map((o) => [o.x, o.z]);

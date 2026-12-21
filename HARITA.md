@@ -528,6 +528,12 @@ Göktürk / bozkır-oba temalı, tarayıcıda (masaüstü + mobil) çalışan 3B
 
 > Her turdan sonra buraya tarih, sohbet/sürüm ve yapılanlar eklenir (en yeni üstte).
 
+### yurume-2 — 21.12.2026: yürürken görüntü atlaması (takılma) düzeltmesi (`dokuntu.js`, `cim.js`, `ana.js` bir satır; `index.html` yalnız sürüm etiketi). Telefonda onay BEKLİYOR.
+- **Ölçüm (bu ortamda gerçek Chromium, çizim kapalı, yalnız oyun mantığı; masaüstü hızı, telefonda yaklaşık 5-10 kat uzun):** 40 sn koşarak yürüyüşte en uzun iş 56 ms (`tas` satırı: taş oturunca çim maskesinin tek karede yeniden yazılması), döküntü hücre kurma 49 ms, döküntü yeniden doldurma 38-65 ms (kuru dala basınca da tetiklenirdi).
+- **Yapıldı:** (1) `dokuntu.js`: hücre kurma kümelerle adım adım (kare başına 2 ms), yeniden doldurma türlere bölünüp kare başına 2 ms (gölge matrisleri ara bellekte biriktirilir, iş bitince tek seferde yayına girer); hücreler kurulurken yeniden doldurma en çok 150 ms'de bir; açılış ve kazı eskisi gibi hemen. Basılıp kırılan kuru dal artık o anda `idx` ile gizlenir, tüm döküntü yenilemesi arkadan bütçeyle gelir. (2) `cim.js`: `engelAyarla(daireler, yavas)`; `yavas=true` iken maske yedek tamponda kare başına 2 ms yazılır, bitince tek seferde yayına alınır (pencere kayarsa iş düşer, kayan pencerenin maskesi zaten güncel). `ana.js`: yalnız taş yolu `true` gönderir; kazma, işaret, ateş eskisi gibi hemen.
+- **Sonuç (aynı koşul):** en uzun kare işi 56-62 ms -> 19-25 ms; yürüyüş sonunda sahnedeki örnek sayısı eskisiyle birebir aynı (26602). Kalan en büyük iş: taş yığını oturtmanın tek fizik adımı (`tas.js` `kucuk.step()`, masaüstünde 10-18 ms, bölünemez); sonraki adayı o.
+- **Telefonda sınanacaklar:** koşarken/yürürken atlama azaldı mı (FPS göstergesinde `en uzun iş` ve `takılma`); yürürken yeni dal/yaprak/çakıl menzil kenarında geç beliriyor mu; kuru dala basınca dal hemen kırılıp kayboluyor mu, kırık yarılar yerinde mi; taşlar oturunca çim bir an taşın altında kalıyor mu (maske birkaç kare gecikmeli); kazınca döküntü ve çim hemen siliniyor mu; kar yağarken döküntü gömülmesi kademe geçişlerinde takılıyor mu; kırmızı hata kutusu.
+
 ### tas-adim-1 — 21.12.2026: yürürken taş kaynaklı takılma (`tas.js`): yığın kurulumu tek kare yerine adım adım. Telefonda ölçülecek (`en uzun iş: tas`).
 
 ### yurume-1 — 21.12.2026: yürürken zıplama hissi (`kontrol.js`): göz yüksekliği 0,7 m çevreden ortalanıp kritik sönümlü yayla izlenir. Telefonda onay bekliyor.

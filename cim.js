@@ -267,10 +267,35 @@ export function cimOlustur({
   const engelYeni = new Uint8Array(engelBoyutu * engelBoyutu);
   let kayma = null;
 
-  function engelAyarla(daireler) {
+  // yurume-2: taslar oturunca (yurumeyken kendiliginden olur) maske tek karede yeniden yazilinca 45-55 ms takilma oluyordu.
+  // yavas=true: maske yedek tamponda kareler boyunca (ENGEL_BUTCESI_MS) yazilir, bitince tek seferde yayina alinir
+  // (gorunum ayni, yalniz birkac kare gecikmeli). Kazi/isaret/ates gibi oyuncu eylemleri hemen (yavas=false) yansir.
+  const ENGEL_BUTCESI_MS = 2;
+  const engelIsVeri = new Uint8Array(engelBoyutu * engelBoyutu);
+  let engelIs = null; // { liste, no } yedek tamponda suren maske isi (yoksa null)
+
+  function engelAyarla(daireler, yavas = false) {
     engelDaireleri = daireler.slice(); // pencere kayinca yeniden cizmek icin saklanir
-    engelDoldur();
     if (kayma) kayma.engelHazir = false; // kayan pencerenin maskesi yeni dairelerle bastan yazilir
+    if (yavas) {
+      if (!yollar) yollar = yolDaireleri(pencereBasi.x, pencereBasi.y, PENCERE);
+      engelIsVeri.fill(0);
+      engelIs = { liste: [...engelDaireleri, ...yollar], no: 0 };
+      return;
+    }
+    engelIs = null;
+    engelDoldur();
+  }
+
+  function engelIsIlerle() {
+    const k = engelIs, bas = performance.now();
+    while (k.no < k.liste.length) {
+      engelDaireYaz(engelIsVeri, pencereBasi, k.liste[k.no++]);
+      if ((k.no & 7) === 0 && performance.now() - bas > ENGEL_BUTCESI_MS) return;
+    }
+    engelVeri.set(engelIsVeri); // hazir: tek seferde yayina alinir
+    engelDokusu.needsUpdate = true;
+    engelIs = null;
   }
 
   function kaymaBaslat(x, z) {
@@ -311,6 +336,7 @@ export function cimOlustur({
     yollar = k.yollar;
     ezikDoldur(); // pencereBasi'ndan okur
     engelVeri.set(engelYeni);
+    engelIs = null; // pencere degisti: yedek tampondaki is eski pencereye gore, yeni maske zaten guncel dairelerle yazildi
     yukseklikDokusu.needsUpdate = true;
     engelDokusu.needsUpdate = true;
     kayma = null;
@@ -644,6 +670,7 @@ export function cimOlustur({
     },
     guncelle(kameraKonumu, zaman, kar = 0) {
       pencereyiTasi(kameraKonumu.x, kameraKonumu.z);
+      if (engelIs) engelIsIlerle();
       if (Math.hypot(kameraKonumu.x - sonIz.x, kameraKonumu.z - sonIz.y) > 0.3) {
         sonIz.set(kameraKonumu.x, kameraKonumu.z);
         izBirak(sonIz.x, sonIz.y);
