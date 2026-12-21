@@ -16,6 +16,7 @@
 //                                 1.10.2.4: + hedef.kenar (0-1: üst yamaçtan kenarın ~3,5 m ötesine uzanan bant; kurumuş ot burada biter),
 //                                 hedef.yonx / hedef.yonz (en yakın yatak diliminin ağızdan başa doğru birim yönü; sürüklenmiş dal ve kütük buna paralel yatar)
 //   dereler()                  -> şimdiye dek kurulmuş yatakların özeti (ağız, baş, uzunluk)
+//   dereKesitleri(x, z, r)     -> (1.10.3) çevredeki yatakların 3 m'lik kesitleri (konum, yön, genişlik, derinlik); akinti.js su şeridini bununla kurar
 //
 // Döngü uyarısı: bu dosya yükseklik için harita.js'in planYuksekligi()'ni (yatak oyulmamış zemin) kullanır, yukseklik()'i DEĞİL;
 // çünkü yukseklik() bu dosyayı çağırır, yerler.js de su yerini planYuksekligi ile arar.
@@ -208,6 +209,15 @@ function hazirla(x, z) {
 // ---- Sorgu ----
 const gecici = { oyuk: 0, agirlik: 0, dis: 0 };
 
+// Ağızdan s metre ötede yatağın derinliği (m) ve üst yarı genişliği (m); dereDeger ve dereKesitleri aynı formülü kullanır (1.10.3).
+function yatakDerinligi(y, s) {
+  const kalan = y.L - s;                    // baştan uzaklık
+  return y.derinlik * duzgun(0, 14, s) * duzgun(0, 0.45 * y.L, kalan) * (0.88 + 0.24 * Math.sin(s * 0.037 + y.faz1));
+}
+function yatakGenisligi(y, s) {
+  return (y.genAgiz + (y.genBas - y.genAgiz) * (s / y.L)) * (0.9 + 0.2 * Math.sin(s * 0.051 + y.faz2));
+}
+
 export function dereDeger(x, z, hedef) {
   hedef.oyuk = 0; hedef.agirlik = 0; hedef.dis = 0; hedef.kenar = 0; hedef.yonx = 0; hedef.yonz = 0;
   hazirla(x, z);
@@ -234,10 +244,9 @@ export function dereDeger(x, z, hedef) {
 
   const y = en.y;
   const s = en.s0 + enT * en.len;           // ağızdan (kıyıdan) uzaklık
-  const kalan = y.L - s;                    // baştan uzaklık
-  const derinlik = y.derinlik * duzgun(0, 14, s) * duzgun(0, 0.45 * y.L, kalan) * (0.88 + 0.24 * Math.sin(s * 0.037 + y.faz1));
+  const derinlik = yatakDerinligi(y, s);
   if (derinlik <= 0.001) return hedef;
-  const genislik = (y.genAgiz + (y.genBas - y.genAgiz) * (s / y.L)) * (0.9 + 0.2 * Math.sin(s * 0.051 + y.faz2));
+  const genislik = yatakGenisligi(y, s);
 
   // Yanal uzaklık ve taraf: yatağın hangi yanında olduğumuz, eğrilik işaretiyle dış/iç kıvrım.
   const yanal = Math.sqrt(enD2);
@@ -289,6 +298,35 @@ export function dereDaireleri(x0, z0, boy) {
     }
   }
   return daireler;
+}
+
+// 1.10.3: (x,z) çevresindeki (yaricap m) yatakların kesit listesi: akinti.js yatak boyunca su şeridi kurar.
+// Her yatak için KALICI bir nesne döner (aynı yatak = aynı nesne; akinti.js bunu anahtar olarak kullanır):
+//   { kutu, L, kesitler: [{ x, z, nx, nz, s, genislik, derinlik, tabanYari }] } (kesitler ağızdan başa, 3 m arayla; derinlik oba koruma payıyla azalmış)
+export function dereKesitleri(x, z, yaricap) {
+  hazirla(x, z);
+  const liste = [];
+  for (const y of tumYataklar) {
+    const k = y.kutu;
+    if (k.x1 < x - yaricap || k.x0 > x + yaricap || k.z1 < z - yaricap || k.z0 > z + yaricap) continue;
+    if (!y.kesitSeti) {
+      const kesitler = [];
+      const ekle = (px, pz, dx, dz, s) => {
+        const obaD = Math.sqrt((px - OBA.x) * (px - OBA.x) + (pz - OBA.z) * (pz - OBA.z));
+        const genislik = yatakGenisligi(y, s);
+        kesitler.push({
+          x: px, z: pz, nx: -dz, nz: dx, s, genislik, tabanYari: 0.38 * genislik,
+          derinlik: yatakDerinligi(y, s) * duzgun(OBA_KORUMA_BAS, OBA_KORUMA_SON, obaD),
+        });
+      };
+      for (const d of y.dilimler) ekle(d.ax, d.az, d.dx, d.dz, d.s0);
+      const son = y.dilimler[y.dilimler.length - 1];
+      ekle(son.bx, son.bz, son.dx, son.dz, y.L);
+      y.kesitSeti = { kutu: y.kutu, L: y.L, kesitler };
+    }
+    liste.push(y.kesitSeti);
+  }
+  return liste;
 }
 
 export function dereOyugu(x, z) {

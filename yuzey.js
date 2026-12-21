@@ -67,7 +67,9 @@ const SES_TARIFLERI = {
 };
 
 // islak: () => 0-1 (islak.js `seviye`); verilmezse hep kuru.
-export function yuzeyOlustur({ islak = () => 0, kar = () => 0 } = {}) {
+// su (1.10.3, isteğe bağlı): (x,z) için yatak akıntısındaki pay (0-1); akinti.js suKatsayisi. Tam akıntıda yürüme hızı SU_HIZ kadar düşer.
+const SU_HIZ = 0.32;
+export function yuzeyOlustur({ islak = () => 0, kar = () => 0, su = null } = {}) {
   const gecici = {}, karDurumu = {};
   let baglam = null;
   const tamponlar = {}; // yüzey adı -> 3 çeşit ses
@@ -85,6 +87,11 @@ export function yuzeyOlustur({ islak = () => 0, kar = () => 0 } = {}) {
 
   // Yumuşak geçişli hız çarpanı (zemin rengi karışımıyla aynı sırada karışır).
   function hizCarpani(x, z) {
+    const taban = hizCarpaniTemel(x, z);
+    return su ? taban * (1 - SU_HIZ * su(x, z)) : taban;
+  }
+
+  function hizCarpaniTemel(x, z) {
     const a = bolgeAgirliklari(x, z, gecici);
     const yolHam = yolAgirligi(x, z), tesviye = tesviyeAgirligi(x, z);
     const yol = Math.max(yolHam, tesviye);

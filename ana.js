@@ -44,6 +44,7 @@ import { karYiginOlustur } from "./karyigin.js"; // kar-11 (1.8.4.5e): kazılan 
 import { camurBagla } from "./camur.js";
 import { catlakBagla } from "./catlak.js"; // 1.10.1: kuruyan killi zeminde çatlak toprak (camurBagla'dan SONRA bağlanır)
 import { birikintiBagla, birikintiOlustur } from "./birikinti.js";
+import { akintiOlustur } from "./akinti.js"; // 1.10.3: yağmurda yatakta geçici akıntı
 import { fpsOlustur } from "./fps.js";
 
 // Yapı zemini sınaması (1.6.8): adreste ?tesviye=dene varsa üç sınama alanı kurulur.
@@ -117,12 +118,14 @@ const islak = islakOlustur({ hava, isikGucu: gokyuzu.isikGucu, erime: () => karO
 const karOrtusu = karOrtusuOlustur({ hava, isikGucu: gokyuzu.isikGucu });
 // Su birikintileri (1.8.3.5): uzun yağmurda alçak düz yerlerde dolar, dinince güneşle çekilir (birikinti.js).
 const birikinti = birikintiOlustur({ hava, islak, isikGucu: gokyuzu.isikGucu, erime: karOrtusu.erimeHizi }); // kar-7: eriyen kar alçak yerde su biriktirir
+const akinti = akintiOlustur({ birikinti: () => birikinti.seviye(), isikGucu: gokyuzu.isikGucu }); // yatak akıntısı (1.10.3): birikinti dolunca yatakta çamurlu su akar, yağmur dinince çekilir
 
 // Renk ve ton (1.7.3): gün saatine göre pozlama, vinyet, ince film tanesi (renk.js).
 const renk = renkOlustur({ olusturucu, gunesYonu, isikGucu: gokyuzu.isikGucu });
 
 const arazi = araziOlustur();
 sahne.add(arazi);
+sahne.add(akinti.mesh);
 
 // Acik dunya: merkez arazinin disi parca parca yuklenir (menzil = sis sonu).
 const dunya = dunyaOlustur({ arazi, menzil: 300 });
@@ -209,7 +212,7 @@ sahne.add(sicrama.mesh);
 const kar = karOlustur({ olusturucu, kamera, hava, sisRengi: sahne.fog.color, isikGucu: gokyuzu.isikGucu });
 sahne.add(kar.mesh);
 
-const yuzey = yuzeyOlustur({ islak: islak.seviye, kar: karOrtusu.seviye }); // ıslak zeminde yürüme yavaşlar (1.8.3.3b.1)
+const yuzey = yuzeyOlustur({ islak: islak.seviye, kar: karOrtusu.seviye, su: akinti.suKatsayisi }); // ıslak zeminde yürüme yavaşlar (1.8.3.3b.1)
 const bolgeler = bolgelerOlustur();
 const pusula = pusulaOlustur({ isaretler: isaret.liste });
 const miniHarita = miniHaritaOlustur({ isaretler: isaret.liste });
@@ -272,7 +275,7 @@ function dongu() {
   ates.guncelle(kamera, saat.elapsedTime, gecen); karSicakAyarla(ates.sicaklar()); // 1.9.5.3: ateşin çevresinde kar erir (karortusu.js) // 1.9.2: alev, ışık, duman; ateşin içinden geçilmez
   mesale.guncelle(kamera, saat.elapsedTime, gecen); isikHavuzu.guncelle(kamera.position, gecen); fps.isaret("mesale"); // kaynaklar (ateş, meşale) yazıldıktan SONRA: en önemli kaynaklar sabit ışıklara dağıtılır; // 1.9.3: ateş.guncelle çarpışmayı bitirdikten SONRA (kamera konumu kesinleşmiş olmalı)
   karYigin.guncelle(gecen); // kar-11: eriyen kar yığını küçülür
-  birikinti.guncelle(gecen); fps.isaret("hava-seviyeleri");
+  birikinti.guncelle(gecen); akinti.guncelle(kamera.position, gecen); fps.isaret("hava-seviyeleri");
   sahne.fog.far = islakKodla(gunesYonu.z, islak.seviye(), karOrtusu.seviye()); // gokyuzu.guncelle'nin yazdığı güneş z'sinin üzerine ıslaklık kademesi eklenir (islak.js)
   yagmur.guncelle(kamera.position, saat.elapsedTime, gecen); // gokyuzu.guncelle'den sonra: sis rengi ve ışık yenilenmiş olmalı
   sicrama.guncelle(kamera.position, saat.elapsedTime, gecen); // yagmur.guncelle'den sonra: renk yenilenmiş olmalı
