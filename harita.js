@@ -226,11 +226,12 @@ function araziDokusuUret() {
     }
   }
   ctx.putImageData(goruntu, 0, 0);
-  // Ot cizgileri: cimin bittigi uzaklikta zemin ciplak gorunmesin.
-  // 1.11.1 deneme anahtari: adreste ?doku=duz varsa cizgiler cizilmez (yapay cizik kaynagini ayirt etmek icin); yoksa eskisiyle birebir ayni.
-  const cizgiKapali = new URLSearchParams(location.search).get("doku") === "duz";
+  // Ot cizgileri (eski): hepsi ayni yone egik 6000 boyali cizgi, 512 px doku 40x40 tekrarlandigi icin
+  // zeminde yapay cizik gibi gorunuyordu. 1.11.1a: VARSAYILAN KAPALI (telefonda onaylandi).
+  // A/B icin adreste ?doku=eski varsa eski cizgiler yeniden cizilir.
+  const cizgiAcik = new URLSearchParams(location.search).get("doku") === "eski";
   ctx.lineWidth = 1.5;
-  for (let i = 0; i < (cizgiKapali ? 0 : 6000); i++) {
+  for (let i = 0; i < (cizgiAcik ? 6000 : 0); i++) {
     const x = tohumluRastgele(i, 1) * boyut, y = tohumluRastgele(i, 2) * boyut;
     ctx.strokeStyle = tohumluRastgele(i, 3) < 0.6 ? "rgba(255,255,255,0.30)" : "rgba(0,0,0,0.28)";
     ctx.beginPath();
